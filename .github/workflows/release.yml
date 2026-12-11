@@ -63,7 +63,7 @@ jobs:
       - name: Make SBOM
         run: |
           cp packages/cli/sbom.cdx.json policyascode-sbom.cdx.json
-          node -e 'const b=require("./policyascode-sbom.cdx.json"); if (b.bomFormat!=="CycloneDX" || !b.components.length) process.exit(1); console.log(b.components.length + " bundled packages")'
+          node -e 'const b=require("./policyascode-sbom.cdx.json"); if (b.bomFormat!=="CycloneDX" || !b.specVersion || !b.serialNumber || !b.components.length) process.exit(1); console.log(b.components.length + " bundled packages")'
 
       # Pack once, then attest and publish these exact files.
       - name: Pack the packages
