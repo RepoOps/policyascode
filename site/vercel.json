@@ -252,6 +252,28 @@
       ]
     },
     {
+      "source": "/docs/glossary",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "</docs/glossary.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/api-catalog>; rel=\"api-catalog\"; type=\"application/linkset+json\", </.well-known/mcp/server-card.json>; rel=\"service-desc\"; type=\"application/json\", </docs>; rel=\"service-doc\"; type=\"text/html\""
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/glossary.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://policyascode.com/docs/glossary>; rel=\"canonical\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+        }
+      ]
+    },
+    {
       "source": "/docs/guides/claude-code",
       "headers": [
         {

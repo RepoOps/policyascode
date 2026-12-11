@@ -1,8 +1,9 @@
 {
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.policyascode/policyascode",
   "title": "policyascode",
   "version": "",
-  "description": "Local MCP server for POLICY.md. Tells an agent what the repository's POLICY.md decides for an action (auto_approve, require_approval or deny), which rule decided it and who approves, and serves the merged policy. Runs over stdio on your machine; no account, no network calls.",
+  "description": "Local stdio MCP server: what POLICY.md decides for an agent action, and who approves.",
   "websiteUrl": "https://policyascode.com",
   "documentationUrl": "https://policyascode.com/docs/for-tool-builders",
   "repository": {
