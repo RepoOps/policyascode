@@ -1,18 +1,18 @@
 ---
 title: Compilers
-description: The v0.1 targets, the files they write, which rules each one enforces, and how to publish your own target.
+description: The targets, the files they write, which rules each one enforces, and how to publish your own target.
 order: 3
 section: Reference
 ---
 
 A compiler, also called a target, turns the merged policy into the files one tool reads.
-`policyascode build` runs them. v0.1 ships five targets.
+`policyascode build` runs them. There are five targets.
 
-## Targets in v0.1
+## Targets
 
 | Target | Files it writes | What the tool gets |
 |---|---|---|
-| `claude-code` | `CLAUDE.md` (managed block), `.claude/settings.json` (`permissions.deny` and `permissions.ask` entries) | Prose and a rules summary in `CLAUDE.md`; enforceable `Bash(...)`, `Read(...)` and `Edit(...)` patterns in settings |
+| `claude-code` | `CLAUDE.md` (managed block), `.claude/settings.json` (a `PreToolUse` hook entry, and `permissions.deny` and `permissions.ask` entries) | Prose and a rules summary in `CLAUDE.md`; a hook that checks the tool calls it maps against POLICY.md; `Bash(...)`, `Read(...)` and `Edit(...)` patterns where a pattern means exactly what the rule means |
 | `codex` | `AGENTS.md` (managed block) | Prose and a rules summary |
 | `cursor` | `.cursor/rules/policy.mdc` | Prose and a rules summary, with `alwaysApply: true` |
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
@@ -39,27 +39,47 @@ rules in other files in `.cursor/rules/`.
 
 ## Enforced and advice
 
-A rule is enforced for a target only when the target writes a setting that the tool itself
-checks. Everything else reaches the tool as text in the rules summary.
+A rule is enforced for a target only when the tool itself checks it before the agent acts.
+Everything else reaches the tool as text in the rules summary.
 
-| Rule shape | claude-code | codex | cursor | copilot | json |
+For `claude-code`, `build` installs a `PreToolUse` hook that runs `policyascode hook
+claude-code` before each tool call. The hook maps shell commands, git pushes, file tools,
+web fetches and searches, and MCP tool calls to POLICY.md actions and checks them against the
+merged policy. Shell commands are read best effort: the hook cannot see values only known at
+run time, scripts in files, or programs that build commands from their input, and file rules
+reach shell commands only where the command's words name the file. See the
+[Claude Code guide](guides/claude-code.md) for exactly what it maps and what it cannot see.
+
+| Rule | claude-code | codex | cursor | copilot | json |
 |---|---|---|---|---|---|
-| `shell.exec` with `when: "args.command == '<cmd>'"` | Enforced: `Bash(<cmd>)` | Advice | Advice | Advice | Data |
-| `shell.exec` with `when: "args.command.startsWith('<prefix>')"` | Enforced: `Bash(<prefix>:*)` | Advice | Advice | Advice | Data |
-| `file.read` with `when: "glob(args.path, '<glob>')"` | Enforced: `Read(<glob>)` | Advice | Advice | Advice | Data |
-| `file.write` with `when: "glob(args.path, '<glob>')"` | Enforced: `Edit(<glob>)` | Advice | Advice | Advice | Data |
-| `git.push` with `args.force && args.branch == 'main'`, effect `deny` | Enforced: `Bash(git push --force*)` deny | Advice | Advice | Advice | Data |
-| Any other rule | Advice | Advice | Advice | Advice | Data |
+| `deny` or `require_approval` on `shell.exec`, `git.push`, `file.read`, `file.write`, `web.fetch`, `web.search` or `mcp.<server>.<tool>`, reading only the `args` the hook fills in | Enforced by the hook, for the tool calls it maps | Advice | Advice | Advice | Data |
+| A rule that reads `env` | Advice | Advice | Advice | Advice | Data |
+| A rule on any other action, such as `code.deploy.*` or `payment.refund` | Advice | Advice | Advice | Advice | Data |
+| `auto_approve` | Claude Code's own settings decide | Advice | Advice | Advice | Data |
 
-For `claude-code`, a `deny` rule becomes a `permissions.deny` entry and a
-`require_approval` rule becomes a `permissions.ask` entry. An `auto_approve` rule stays in
-the summary as text.
+For `claude-code`, a `deny` rule becomes "deny" from the hook and a `require_approval` rule
+becomes "ask". The hook never answers "allow": an `auto_approve` rule, or a call no rule
+matches, leaves the decision to Claude Code's permission settings. Where a permission pattern
+means exactly what a rule means, `build` also writes it to `permissions.deny` or
+`permissions.ask` as a second check, and never a pattern broader than the rule.
 
 "Data" means the `json` target writes the rule in full. Whether it is enforced depends on
 the program that reads the file. See [For tool builders](for-tool-builders.md).
 
 `build` prints this split for your own policy, rule by rule. It asks each target's
 `enforces` and `advises` functions.
+
+### Next: Codex and Cursor hooks
+
+Both tools now document a hook that runs before a tool call and can block it. The `codex` and
+`cursor` targets do not use them yet, so every rule is still advice for them.
+
+- **Codex** runs `PreToolUse` hooks from `.codex/hooks.json` or `.codex/config.toml`, for
+  shell commands, `apply_patch` and MCP tools. A hook can deny a call; Codex does not support
+  "ask" from a hook. See [Codex hooks](https://developers.openai.com/codex/hooks).
+- **Cursor** runs hooks from `.cursor/hooks.json`, such as `beforeShellExecution`,
+  `beforeMCPExecution` and `beforeReadFile`, which can answer allow, deny or ask. See
+  [Cursor hooks](https://cursor.com/docs/agent/hooks).
 
 ## The target interface
 
@@ -91,7 +111,7 @@ change text outside it. Every rule it does not turn into a tool setting belongs 
 
 ## Publishing a target (coming)
 
-In v0.1 the CLI loads only its built-in targets. Targets installed as their own npm
+The CLI loads only its built-in targets. Targets installed as their own npm
 packages are coming; until then, add a target with a pull request (see
 [Contributing](../CONTRIBUTING.md)).
 

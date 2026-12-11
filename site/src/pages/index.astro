@@ -18,7 +18,7 @@ const targets = [
 
 const commands = [
   { cmd: 'npx policyascode', text: 'Finds the AI tools in the repo (CLAUDE.md, .claude/, AGENTS.md, .cursor/, Copilot instructions) and writes a starter POLICY.md that keeps their prose and adds two starter rules with tests.' },
-  { cmd: 'policyascode build', text: 'Writes the CLAUDE.md and AGENTS.md blocks, Claude Code permissions, Cursor rules and Copilot instructions, then prints which rules each tool enforces and which it reads as advice. Add --target json for policy.json.' },
+  { cmd: 'policyascode build', text: 'Writes the CLAUDE.md and AGENTS.md blocks, the Claude Code hook and permissions, Cursor rules and Copilot instructions, then prints which rules each tool enforces and which it reads as advice. Add --target json for policy.json.' },
   { cmd: 'policyascode test', text: 'Runs every tests block against the merged policy and exits 1 on a miss, so CI fails.' },
   { cmd: 'policyascode diff', text: 'Shows what each tool file would change, without writing anything.' },
   { cmd: 'policyascode learn', text: 'Will read recent agent sessions and suggest rules from what your agents did.', coming: true },
@@ -73,6 +73,14 @@ you open a PR. Never edit a migration that shipped.</span>
     </div>
   </section>
 
+  <section id="enforcement" class="wrap stack sec-48">
+    <h2 class="h2-md">Who enforces it?</h2>
+    <p><strong>The model</strong> reads the prose as guidance.</p>
+    <p><strong>The agent runtime</strong> enforces the rules. In Claude Code, a hook checks shell commands, file edits and reads, web fetches and MCP calls against POLICY.md before they run. It reads shell commands best effort and cannot see inside scripts or values set at run time, so it catches mistakes and injected instructions, not an agent set on getting around it; for that, use a sandbox. Codex, Cursor and Copilot get the rules as text for now; Codex and Cursor hooks are next.</p>
+    <p><strong><code>policyascode build</code></strong> prints which rules each tool enforces and which it reads as advice.</p>
+    <p><strong>PromptReports and MCP gateways</strong> will enforce the same rules for actions routed through them. <Badge kind="coming" /></p>
+  </section>
+
   <section id="compile" class="band-white">
     <div class="wrap stack sec-48">
       <h2 class="h2-md">Compiles to the files your tools already read</h2>
@@ -91,7 +99,7 @@ you open a PR. Never edit a migration that shipped.</span>
           );
         })}
       </div>
-      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. In v0.1, Claude Code enforces deny and ask rules for shell and file actions; the other tools read the rules as instructions.</p>
+      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. Claude Code enforces deny and ask rules through a hook that checks the tool calls it maps; the other tools read the rules as instructions.</p>
     </div>
   </section>
 

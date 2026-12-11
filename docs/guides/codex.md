@@ -21,7 +21,7 @@ Other agents that read `AGENTS.md` see the same block.
 
 ## What Codex enforces
 
-In v0.1, nothing. Every rule reaches Codex as text in `AGENTS.md`. That is advice: the
+Nothing yet. Every rule reaches Codex as text in `AGENTS.md`. That is advice: the
 model reads it and should follow it, and no setting stops it if it does not.
 
 `build` prints the advice list for the `codex` target. If a rule must hold, do one of
@@ -30,6 +30,10 @@ these:
 - Run the action through a system that enforces approvals, such as PromptReports.
 - Have your own wrapper check the action with the [json target or the MCP
   server](../for-tool-builders.md) before it runs.
+
+Codex now runs `PreToolUse` hooks for shell commands, `apply_patch` and MCP tools, and a hook
+can deny a call. A later version of the `codex` target will use them the way the
+`claude-code` target does. See [Compilers](../compilers.md#next-codex-and-cursor-hooks).
 
 ## Getting it to every machine
 

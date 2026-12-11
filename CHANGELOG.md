@@ -6,6 +6,83 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+### Added
+
+- What the hook is for, stated in the docs: it stops an agent from breaking a rule by mistake
+  or because injected instructions told it to. It is not a sandbox against an agent that sets
+  out to get around it; run agents in a sandbox, container or separate OS account for that.
+- `policyascode hook claude-code`, a Claude Code `PreToolUse` hook. It reads one tool call as
+  JSON on stdin, maps it to POLICY.md actions, checks them with the same engine as `test` and
+  `policy_explain`, and prints `deny` for a matching `deny` rule and `ask` for a matching
+  `require_approval` rule. It prints nothing for `auto_approve`, for the policy's `default`
+  and for calls no action maps to, so Claude Code's own settings decide those. It never
+  prints `allow`. When POLICY.md is missing or has errors it prints `ask` with the reason. It
+  makes no network call. In a `bypassPermissions` session, where Claude Code runs an "ask"
+  without asking (tested with Claude Code 2.1.321), it answers `deny` instead. The guide
+  records what each permission mode did with an "ask".
+- Built-in protections: the hook asks before a write, delete or move of any `POLICY.md` in
+  the repo, the project's and the user's `.claude/settings.json` and `settings.local.json`,
+  or the hook's own code; before deleting or moving a folder that holds one (globs included);
+  before a copy, move or sync whose destination would replace one; before git commands that
+  would change one, checked by asking git (`checkout`, `restore`, `switch`, `reset --hard`,
+  `merge`, `rebase`, `pull`, `revert`, `cherry-pick`, `stash`, `clean`, `rm`, `mv`, `apply`);
+  before `policyascode build`; and before a write to a path with a variable it cannot expand
+  when the rest of the path could name one. Deleting `node_modules` does not ask.
+- The mapping. `Bash`, `PowerShell` and `Monitor` become `shell.exec` for the whole command
+  line and for each command found in it, `git.push` with `force`, `branch` and `remote` for
+  each `git push`, and `file.write` or `file.read` for files a command plainly names
+  (redirections, `tee`, `cp`, `mv`, `sed -i`, `rm`, `cat`, `head` and the like). The reader
+  splits command lists, reads `$( )`, backticks, function bodies, `sh -c`, `eval`, `env -S`,
+  `find -exec`, `pwsh -EncodedCommand`, PowerShell `iex`, `Start-Process` and script blocks,
+  expands variables assigned in the same line and `~`, `$HOME`, `$PWD` in paths, strips
+  wrappers (`env`, `sudo`, `exec`, `timeout`, `npx` and others), and scans `python -c` style
+  code and here-documents fed to interpreters. It is best effort: it cannot see values only
+  known at run time, scripts in files, or programs that build commands from their input.
+  The Claude Code guide lists these limits. `Write`, `Edit`, `MultiEdit` and `NotebookEdit`
+  become `file.write`; `Read`, `Grep` and `Glob` become `file.read`.
+- The policy comes from `CLAUDE_PROJECT_DIR` (or the git root). A folder POLICY.md counts
+  only when its `extends` chain reaches that file. Paths are relative to the org POLICY.md's
+  folder, with forward slashes, after links are resolved; on Windows NTFS stream suffixes and
+  trailing dots are dropped, and on Windows and macOS paths and program names are also
+  compared in lower case. A push whose branch the command does not say is checked against
+  every branch the git push rules name.
+- New action keys for the Claude Code compiler, added to the spec's action key table:
+  `web.fetch` (`args.url`, `args.host`), `web.search` (`args.query`) and
+  `mcp.<server>.<tool>` (`args.server`, `args.tool`, `args.input`). `git.push` also gets
+  `args.remote`. The format version stays 0.1: v0.1 never fixed a list of keys.
+- `build --hook-command <command>` and `--hook-fail-open`, and the same for `diff`.
+- `THIRD_PARTY_NOTICES.md` in both packages, and a CycloneDX SBOM of the bundled packages,
+  made from the bundle itself and attested for both tarballs on release.
+
+### Changed
+
+- The `claude-code` target adds a `PreToolUse` hook entry for all tools to
+  `.claude/settings.json`, with `"onFailure": "block"` so a hook that cannot run blocks the
+  call (Claude Code 2.1.295 or later); `--hook-fail-open` leaves that out. The entry runs the
+  local copy with `node` when `package.json` lists `policyascode` or `@policyascode/cli`, a
+  global `policyascode` when one is installed, and otherwise
+  `npx -y --prefer-offline policyascode@0.2.0`, pinned to the exact version. `init` and
+  `build` print the install command when the hook would use npx, which costs seconds per tool
+  call. `build` reports every `deny` and `require_approval` rule the hook can check as
+  enforced for Claude Code; rules that read `env`, rules on other actions, and `auto_approve`
+  rules stay advice.
+- `build` edits `.claude/settings.json` in place and keeps every byte it does not own. It
+  changes only hook entries in the forms it writes, or a `--hook-command` value it recorded.
+  It removes a permission entry only when both `.policyascode/claude-code.json` and the
+  record in the CLAUDE.md block list it, and prints each removal; in a fresh clone it removes
+  nothing and names the entries it kept. On the first build in a repo 0.1 built, the entries
+  0.1 would write for the current rules are replaced. It no longer rewrites the whole file.
+- Permission entries are never broader than the rule. A force push rule for one branch gets
+  the four exact force push commands for that branch instead of `Bash(git push --force*)`,
+  which blocked force pushes to every branch. Path entries start with `/` so they match only
+  at the repo root, and a path pattern whose last part has a single `*` gets no entry.
+- Both npm packages are one esbuild bundle with no runtime dependencies. `policyascode` ships
+  the same bundle as `@policyascode/cli` and no longer depends on it, so `npx policyascode`
+  installs one package (about 240 kB packed) instead of 98.
+- The release workflow checks that the tag matches both package versions.
+
 ## [0.1.2] - 2026-12-11
 
 ### Changed

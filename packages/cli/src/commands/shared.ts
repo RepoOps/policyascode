@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { loadPolicy, hasErrors } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import { DEFAULT_TARGETS, TARGETS, TargetError, getTarget, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
@@ -22,12 +22,35 @@ export interface CommandOptions {
   file?: string;
   target?: string;
   exitCode?: boolean;
+  /** build and diff: the command the claude-code hook entry runs. */
+  hookCommand?: string;
+  /** build and diff: leave "onFailure": "block" out of the claude-code hook entry. */
+  hookFailOpen?: boolean;
   io: Io;
 }
 
-export function fsContext(cwd: string): TargetContext {
+/** True when an executable with this name is installed on PATH. A node_modules/.bin folder that npm puts on PATH for a script does not count. */
+export function onPath(name: string): boolean {
+  const exts = process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').concat(['']) : [''];
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!dir || /node_modules[\\/]\.bin/.test(dir)) continue;
+    for (const ext of exts) {
+      try {
+        if (statSync(join(dir, name + ext.toLowerCase())).isFile()) return true;
+      } catch {
+        // not here
+      }
+    }
+  }
+  return false;
+}
+
+export function fsContext(cwd: string, opts: { hookCommand?: string; hookFailOpen?: boolean } = {}): TargetContext {
   return {
     cwd,
+    ...(opts.hookCommand !== undefined ? { hookCommand: opts.hookCommand } : {}),
+    ...(opts.hookFailOpen ? { hookFailOpen: true } : {}),
+    onPath,
     read: (rel) => {
       const p = join(cwd, rel);
       try {

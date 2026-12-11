@@ -33,6 +33,21 @@ jobs:
       - run: npm test
       - run: npm -w packages/cli run build
 
+      # The published packages carry one bundle and no dependencies. Pack the thin package and
+      # run it from the tarball, outside the repo, with nothing else installed.
+      - name: Run the packed policyascode package
+        run: |
+          npm pack -w packages/policyascode --pack-destination "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke" && git init -q
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/policyascode-*.tgz
+          test "$(npm ls --all --parseable | wc -l)" -eq 2
+          npx --no policyascode init
+          npx --no policyascode test
+          npx --no policyascode build
+          echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -f origin main"},"cwd":"'"$PWD"'"}' \
+            | npx --no policyascode hook claude-code | grep '"permissionDecision":"deny"'
+
       # The site needs Node 22 or later (Astro); the CLI supports Node 20.
       - name: Build the site
         if: matrix.node != 20
@@ -42,7 +57,7 @@ jobs:
       - name: Check this repo's POLICY.md
         run: |
           node packages/cli/dist/cli.js test
-          node packages/cli/dist/cli.js diff --exit-code --target claude-code,codex,cursor,copilot
+          npm run policy:diff
 
       # Run each example's tests blocks with the CLI built above.
       - name: Test examples
@@ -85,11 +100,18 @@ jobs:
       - run: npm test
       - run: npm -w packages/cli run build
       - name: Make SBOM
-        run: npm sbom -w packages/cli --sbom-format cyclonedx > policyascode-sbom.cdx.json
+        run: |
+          cp packages/cli/sbom.cdx.json policyascode-sbom.cdx.json
+          node -e 'const b=require("./policyascode-sbom.cdx.json"); if (b.bomFormat!=="CycloneDX" || !b.components.length) process.exit(1); console.log(b.components.length + " bundled packages")'
       - name: Pack the packages
         run: |
           mkdir -p dist/cli dist/wrapper
           npm pack -w packages/cli --pack-destination dist/cli
           npm pack -w packages/policyascode --pack-destination dist/wrapper
-          tar -tzf dist/cli/*.tgz | grep -q '^package/dist/cli.js$'
-          tar -tzf dist/wrapper/*.tgz | grep -q '^package/bin.js$'
+          # Both packages ship the same bundle and its license notices. List to a file first:
+          # grep -q stops reading early, and tar then fails on the closed pipe.
+          for pkg in dist/cli dist/wrapper; do
+            tar -tzf "$pkg"/*.tgz > "$pkg/files.txt"
+            grep -qx 'package/dist/cli.js' "$pkg/files.txt"
+            grep -qx 'package/THIRD_PARTY_NOTICES.md' "$pkg/files.txt"
+          done

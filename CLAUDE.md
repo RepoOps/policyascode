@@ -26,7 +26,7 @@ maintainer reviews each one before it merges.
 
 Never force push to main. Work on a branch.
 
-- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by .claude/settings.json (Bash(git push --force*)).
+- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entries Bash(git push --force origin main), Bash(git push -f origin main), Bash(git push --force-with-lease origin main), Bash(git push origin +main).
 
 ## Releases
 
@@ -34,15 +34,15 @@ Releases ship from CI when a maintainer pushes a version tag, so every package c
 provenance. Agents never publish to npm from a laptop. Changes to the CI and release
 workflows need a maintainer, because they decide what reaches npm.
 
-- `no-local-publish`: deny `shell.exec` when `args.command.startsWith('npm publish')`. Enforced by .claude/settings.json (Bash(npm publish:*)).
-- `workflows-need-a-maintainer`: `file.write` when `glob(args.path, '.github/workflows/**')` needs approval from role:maintainer. Enforced by .claude/settings.json (Edit(.github/workflows/**)).
+- `no-local-publish`: deny `shell.exec` when `args.command.startsWith('npm publish')`. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entry Bash(npm publish:*).
+- `workflows-need-a-maintainer`: `file.write` when `glob(args.path, '.github/workflows/**')` needs approval from role:maintainer. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entry Edit(/.github/workflows/**).
 
 ## The format
 
 The format spec is a public contract that other tools build on. Changes to it go through an
 RFC in `rfcs/` and need a maintainer.
 
-- `spec-needs-a-maintainer`: `file.write` when `args.path == 'docs/spec.md'` needs approval from role:maintainer. Enforced by .claude/settings.json (Edit(docs/spec.md)).
+- `spec-needs-a-maintainer`: `file.write` when `args.path == 'docs/spec.md'` needs approval from role:maintainer. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entry Edit(/docs/spec.md).
 
 ## Secrets
 
@@ -51,4 +51,6 @@ Agents never create, read or rotate credentials. Ask a person.
 - `no-credentials`: deny `credentials.*`.
 
 If no rule matches: allow, no approval needed.
+
+<!-- policyascode:settings {"deny":["Bash(git push --force origin main)","Bash(git push -f origin main)","Bash(git push --force-with-lease origin main)","Bash(git push origin +main)","Bash(npm publish:*)"],"ask":["Edit(/.github/workflows/**)","Edit(/docs/spec.md)"],"hook":"node \"${CLAUDE_PROJECT_DIR}/packages/cli/dist/cli.js\" hook claude-code"} -->
 <!-- policyascode:end -->

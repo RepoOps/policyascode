@@ -1,7 +1,7 @@
 {
   "name": "policyascode",
-  "version": "0.1.2",
-  "description": "Runs @policyascode/cli, so `npx policyascode` works. One POLICY.md for every AI agent.",
+  "version": "0.2.0",
+  "description": "The policyascode CLI, so `npx policyascode` works. One POLICY.md for every AI agent. Same code as @policyascode/cli, with no dependencies.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
@@ -11,17 +11,16 @@
   },
   "homepage": "https://policyascode.com",
   "bin": {
-    "policyascode": "bin.js"
+    "policyascode": "dist/cli.js"
   },
   "files": [
-    "bin.js",
+    "dist",
+    "policy.schema.json",
+    "THIRD_PARTY_NOTICES.md",
     "README.md"
   ],
   "engines": {
     "node": ">=20"
-  },
-  "dependencies": {
-    "@policyascode/cli": "0.1.2"
   },
   "publishConfig": {
     "access": "public"

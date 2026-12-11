@@ -8,7 +8,7 @@
 
 [Website](https://policyascode.com) &middot; [Quickstart](https://policyascode.com/docs/quickstart) &middot; [Format spec](https://policyascode.com/spec) &middot; [GitHub](https://github.com/RepoOps/policyascode)
 
-This package gives you the short command, `npx policyascode`. It runs [`@policyascode/cli`](https://www.npmjs.com/package/@policyascode/cli), and both packages ship at the same version from the same repository.
+This package gives you the short command, `npx policyascode`. It ships the same bundled code as [`@policyascode/cli`](https://www.npmjs.com/package/@policyascode/cli), with no dependencies of its own, and both packages ship at the same version from the same repository.
 
 ## Start
 
@@ -66,6 +66,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `diff` | Shows what `build` would change. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
+| `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks the tool calls it maps against POLICY.md and blocks or asks before they run. Install the package in the repo (`npm install --save-dev policyascode`) so the hook does not start npx on each call. |
 
 Add it to any MCP client:
 

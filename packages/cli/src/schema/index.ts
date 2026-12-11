@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { packageRoot } from '../version.js';
 import type { Diagnostic, Effect, Loc, ParsedPolicy, ParsedRule, RuleBody } from '../types.js';
 import { EFFECTS } from '../types.js';
 import { checkActionPattern } from '../eval/index.js';
@@ -20,7 +21,7 @@ export const CRITICAL_PREFIXES = [
 ] as const;
 
 /** Path of the JSON Schema shipped with the package. */
-export const schemaPath = fileURLToPath(new URL('../../policy.schema.json', import.meta.url));
+export const schemaPath = join(packageRoot(), 'policy.schema.json');
 
 export function loadSchema(): Record<string, unknown> {
   return JSON.parse(readFileSync(schemaPath, 'utf8')) as Record<string, unknown>;

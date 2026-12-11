@@ -1,6 +1,6 @@
 {
   "name": "@policyascode/cli",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "One POLICY.md for every AI agent: compile it to Claude Code, Codex, Cursor, Copilot and JSON, and test it.",
   "type": "module",
   "license": "Apache-2.0",
@@ -27,6 +27,7 @@
   "files": [
     "dist",
     "policy.schema.json",
+    "THIRD_PARTY_NOTICES.md",
     "README.md"
   ],
   "engines": {
@@ -43,21 +44,21 @@
     "policy-as-code"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json --emitDeclarationOnly && node scripts/bundle.mjs",
     "test": "npm run build && vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run build"
   },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
-  },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.12",
     "ajv": "^8.20.0",
+    "esbuild": "^0.28.2",
+    "jsonc-parser": "^3.3.1",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "publishConfig": {
     "access": "public"

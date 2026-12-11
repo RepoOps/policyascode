@@ -98,14 +98,14 @@ npx policyascode diff     # see what would change, write nothing
 
 | Tool | Files written | Enforced by the tool | Read as advice |
 |---|---|---|---|
-| Claude Code | `CLAUDE.md`, `.claude/settings.json` | Shell and file deny rules | Everything else |
-| Codex | `AGENTS.md` | None in v0.1 | All rules and prose |
-| Cursor | `.cursor/rules/policy.mdc` | None in v0.1 | All rules and prose |
-| GitHub Copilot | `.github/copilot-instructions.md` | None in v0.1 | All rules and prose |
+| Claude Code | `CLAUDE.md`, `.claude/settings.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file tools, web fetches and MCP tool calls, checked by a hook before the call runs | Prose, and rules on other actions |
+| Codex | `AGENTS.md` | None yet | All rules and prose |
+| Cursor | `.cursor/rules/policy.mdc` | None yet | All rules and prose |
+| GitHub Copilot | `.github/copilot-instructions.md` | None yet | All rules and prose |
 | Any agent | `.policyascode/policy.json` | Whatever your code checks | |
 | Any MCP client | `policyascode mcp` | Whatever your agent checks | |
 
-We print that table because a rule an agent can ignore is advice, and you should know which is which. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
+We print that table because a rule an agent can ignore is advice, and you should know which is which. The Claude Code hook stops an agent from breaking a rule by mistake or because injected instructions told it to; it is not a sandbox against an agent that sets out to get around it. For that, run agents in a sandbox, container or separate OS account with no access to what you need to protect. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
 
 ## Any agent, any vendor
 
@@ -139,6 +139,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode diff` | Shows what `build` would change. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
+| `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks the tool calls it maps against POLICY.md before they run. |
 
 Every command runs on your machine. Nothing is sent anywhere, and there is no telemetry. Details are on the [trust page](https://policyascode.com/trust).
 

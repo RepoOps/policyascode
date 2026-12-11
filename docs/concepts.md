@@ -23,18 +23,21 @@ A `rules` block is a YAML list. Each rule matches an action (such as `git.push` 
 `payment.refund`), may test the action's arguments, and gives an effect: `auto_approve`,
 `require_approval` or `deny`. Within a file, rules are checked in order and the first match wins.
 
-A rule is only as strong as the thing that checks it. There are three cases in v0.1.
+A rule is only as strong as the thing that checks it. There are three cases.
 
 | Where the rule lands | What happens | Example |
 |---|---|---|
-| A tool setting that blocks or asks | Enforced by the tool | Claude Code `permissions.deny` entry `Bash(git push --force*)` |
+| A hook or setting the tool runs before each action | Enforced by the tool | Claude Code runs the policyascode `PreToolUse` hook, which denies `git push --force origin main` |
 | A system that holds actions for approval | Enforced by that system | PromptReports reads the same rules and holds an action until the approvers answer |
 | Text in an instructions file | Advice only | The rules summary in `AGENTS.md`, `.cursor/rules/policy.mdc` or `copilot-instructions.md` |
 
-In v0.1 only the Claude Code target turns rules into tool settings, and only for shell
-commands, file reads and writes, and force pushes to main. Every other rule reaches the
-other three tools as text. `policyascode build` prints a table with the split for each
-target, so you never have to guess. See [Compilers](compilers.md) for the details.
+Today only the Claude Code target enforces rules. Its hook checks tool calls against
+POLICY.md before they run: shell commands (read best effort), git pushes, the file tools and
+the files a command names, web fetches and searches, and MCP tool calls. A rule on an action no tool call maps to, such as
+`code.deploy.prod`, or one that reads `env`, stays advice. Codex, Cursor and Copilot get every
+rule as text; Codex and Cursor now offer hooks, which are the next targets. `policyascode build` prints a table with the
+split for each target, so you never have to guess. See [Compilers](compilers.md) for the
+details.
 
 An agent framework, or your own code, can also enforce the rules by reading
 `POLICY.md` before it acts. [For tool builders](for-tool-builders.md) shows how.

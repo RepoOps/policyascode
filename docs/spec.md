@@ -141,14 +141,21 @@ default:
 ### Action keys
 
 An action key is a dot-separated name, such as `shell.exec` or `payment.refund`. v0.1 does
-not fix a list of keys. These keys have a meaning for the Claude Code compiler:
+not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
+sends them for Claude Code's tool calls:
 
 | Action key | Arguments it reads |
 |---|---|
 | `shell.exec` | `args.command` |
 | `file.read` | `args.path` |
 | `file.write` | `args.path` |
-| `git.push` | `args.force`, `args.branch` |
+| `git.push` | `args.force`, `args.branch`, `args.remote` |
+| `web.fetch` | `args.url`, `args.host` |
+| `web.search` | `args.query` |
+| `mcp.<server>.<tool>` | `args.server`, `args.tool`, `args.input` |
+
+`args.path` is relative to the folder of the org file, with forward slashes. A path outside
+that folder is absolute, also with forward slashes.
 
 Other keys are free for you and for tools to define. Keep them short and stable, and put
 the most general part first (`payment.refund`, not `refund.payment`), so `*` patterns work.
