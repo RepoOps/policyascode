@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://policyascode.com/schema/v0.1.json",
+  "title": "POLICY.md 0.1",
+  "description": "The front matter of a POLICY.md file plus the contents of its rules and tests blocks, as JSON. Prose is not covered here.",
+  "type": "object",
+  "required": ["policy"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "policy": { "type": "string", "minLength": 1, "description": "Name of the policy." },
+    "spec": { "type": "string", "enum": ["0.1"], "description": "Version of the POLICY.md format." },
+    "applies_to": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["claude-code", "codex", "cursor", "copilot", "json"] },
+      "uniqueItems": true,
+      "description": "Targets to build. When missing, build uses the tools it finds in the repo."
+    },
+    "extends": { "type": "string", "minLength": 1, "description": "Path to a parent POLICY.md, relative to this file." },
+    "default": { "$ref": "#/$defs/defaultRule" },
+    "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
+    "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
+  },
+  "$defs": {
+    "effect": { "type": "string", "enum": ["auto_approve", "require_approval", "deny"] },
+    "actionPattern": {
+      "type": "string",
+      "pattern": "^(\\*|[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(\\.\\*)?)$",
+      "description": "Action key. A final \"*\" segment matches one or more segments, as in code.deploy.*"
+    },
+    "actionKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+    },
+    "duration": { "type": "string", "pattern": "^([0-9]+(s|m|h|d|w))+$", "description": "For example 30m, 4h, 1d." },
+    "approver": { "type": "string", "pattern": "^(group|role):\\S+$" },
+    "ruleFields": {
+      "type": "object",
+      "properties": {
+        "effect": { "$ref": "#/$defs/effect" },
+        "approvers": { "type": "array", "items": { "$ref": "#/$defs/approver" }, "minItems": 1 },
+        "required_approvals": { "type": "integer", "minimum": 1 },
+        "timeout": { "$ref": "#/$defs/duration" },
+        "escalate": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["after", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "after": { "$ref": "#/$defs/duration" },
+              "to": {
+                "oneOf": [
+                  { "type": "string", "minLength": 1 },
+                  { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 }
+                ]
+              }
+            }
+          }
+        },
+        "on_expire": { "type": "string", "enum": ["reject", "deny"] },
+        "risk": { "type": "string", "enum": ["high", "critical"] }
+      },
+      "if": { "properties": { "effect": { "const": "require_approval" } }, "required": ["effect"] },
+      "then": { "required": ["approvers"] }
+    },
+    "rule": {
+      "allOf": [{ "$ref": "#/$defs/ruleFields" }],
+      "type": "object",
+      "required": ["id", "match", "effect"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "match": {
+          "type": "object",
+          "required": ["action"],
+          "additionalProperties": false,
+          "properties": {
+            "action": { "$ref": "#/$defs/actionPattern" },
+            "when": { "type": "string", "description": "CEL subset over args and env: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
+          }
+        },
+        "effect": true,
+        "approvers": true,
+        "required_approvals": true,
+        "timeout": true,
+        "escalate": true,
+        "on_expire": true,
+        "risk": true,
+        "section": { "type": ["string", "null"], "description": "Set in .policyascode/policy.json: heading of the section the rule sits in." },
+        "source": { "type": "string", "description": "Set in .policyascode/policy.json: the file the rule came from." }
+      },
+      "additionalProperties": false
+    },
+    "defaultRule": {
+      "allOf": [{ "$ref": "#/$defs/ruleFields" }],
+      "type": "object",
+      "required": ["effect"],
+      "properties": {
+        "effect": true,
+        "approvers": true,
+        "required_approvals": true,
+        "timeout": true,
+        "escalate": true,
+        "on_expire": true,
+        "risk": true
+      },
+      "additionalProperties": false
+    },
+    "test": {
+      "type": "object",
+      "required": ["action", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "action": { "$ref": "#/$defs/actionKey" },
+        "args": { "type": "object" },
+        "env": { "type": "object" },
+        "expect": { "$ref": "#/$defs/effect" }
+      }
+    }
+  }
+}

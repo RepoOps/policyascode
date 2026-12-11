@@ -1,0 +1,141 @@
+---
+policy: regulated-bank-eng
+spec: "0.1"
+default:
+  effect: deny
+---
+
+# Engineering policy for a regulated team
+
+Anything this file does not name is denied. Every rule that lets an agent act on its own
+is listed here, so an auditor can read the whole list in one sitting. The `tests` block at
+the end is the evidence that the rules do what the prose says.
+
+## Read-only work
+
+Agents may check status and diffs and read source files. Two files hold secrets or
+customer data and are never read.
+
+```rules
+- id: read-only-git
+  match:
+    action: shell.exec
+    when: "args.command == 'git status' || args.command == 'git diff'"
+  effect: auto_approve
+- id: no-env-read
+  match:
+    action: file.read
+    when: "args.path == '.env' || args.path == 'data/customers.csv'"
+  effect: deny
+- id: read-source
+  match:
+    action: file.read
+  effect: auto_approve
+```
+
+## Changes
+
+Every file write needs a person from engineering. Migrations and deploys need two people,
+one of them from compliance, and expire as a denial.
+
+```rules
+- id: writes
+  match:
+    action: file.write
+  effect: require_approval
+  approvers: [group:engineering]
+  timeout: 4h
+  on_expire: reject
+- id: migrations
+  match:
+    action: database.migration.*
+  effect: require_approval
+  approvers: [group:dba, group:compliance]
+  required_approvals: 2
+  timeout: 1d
+  escalate:
+    - after: 4h
+      to: [role:cto, group:compliance]
+  on_expire: deny
+  risk: critical
+- id: deploys
+  match:
+    action: code.deploy.*
+  effect: require_approval
+  approvers: [group:release-managers, group:compliance]
+  required_approvals: 2
+  timeout: 1d
+  on_expire: deny
+  risk: critical
+```
+
+## Data, access and statements
+
+Exports that carry personal data are denied. Other exports go to compliance. Agents never
+touch credentials or make public statements. Access requests need two people from
+security.
+
+```rules
+- id: no-pii-export
+  match:
+    action: data.export
+    when: "args.pii == true"
+  effect: deny
+- id: export-review
+  match:
+    action: data.export
+  effect: require_approval
+  approvers: [group:compliance]
+  timeout: 1d
+  on_expire: deny
+- id: no-credentials
+  match:
+    action: credentials.*
+  effect: deny
+- id: access-requests
+  match:
+    action: access.*
+  effect: require_approval
+  approvers: [group:security]
+  required_approvals: 2
+  on_expire: deny
+  risk: critical
+- id: no-public-statements
+  match:
+    action: comms.public_statement.*
+  effect: deny
+```
+
+```tests
+- action: shell.exec
+  args: { command: "git status" }
+  expect: auto_approve
+- action: shell.exec
+  args: { command: "curl https://example.com" }
+  expect: deny
+- action: file.read
+  args: { path: "data/customers.csv" }
+  expect: deny
+- action: file.read
+  args: { path: "src/ledger.ts" }
+  expect: auto_approve
+- action: file.write
+  args: { path: "src/ledger.ts" }
+  expect: require_approval
+- action: database.migration.apply
+  expect: require_approval
+- action: code.deploy.core
+  expect: require_approval
+- action: data.export
+  args: { pii: true }
+  expect: deny
+- action: data.export
+  args: { pii: false }
+  expect: require_approval
+- action: credentials.read
+  expect: deny
+- action: comms.public_statement.post
+  expect: deny
+- action: payment.refund
+  expect: deny
+```
