@@ -1,0 +1,40 @@
+import { evaluate } from '../eval/index.js';
+import type { MergedPolicy, MergedTest } from '../types.js';
+import { loadOrReport, type CommandOptions } from './shared.js';
+
+export interface TestResult {
+  test: MergedTest;
+  pass: boolean;
+  effect: string;
+  rule: string;
+}
+
+export function runTests(policy: MergedPolicy): TestResult[] {
+  return policy.tests.map((test) => {
+    const d = evaluate(policy, test);
+    const pass = d.effect === test.expect;
+    return { test, pass, effect: d.effect, rule: d.rule };
+  });
+}
+
+export function testCommand(opts: CommandOptions): number {
+  const policy = loadOrReport(opts, true);
+  if (!policy) return 1;
+  if (policy.tests.length === 0) {
+    opts.io.out(`${policy.file} has no tests blocks. Add one to check what the rules decide.`);
+    return 0;
+  }
+  const results = runTests(policy);
+  for (const r of results) {
+    const where = `${r.test.loc.file}:${r.test.loc.line}:${r.test.loc.column}`;
+    const label = r.test.name ? `${r.test.name} (${r.test.action})` : r.test.action;
+    if (r.pass) {
+      opts.io.out(`pass  ${where} ${label} -> ${r.effect} by ${r.rule}`);
+    } else {
+      opts.io.out(`FAIL  ${where} ${label}: expected ${r.test.expect}, got ${r.effect} by ${r.rule}`);
+    }
+  }
+  const failed = results.filter((r) => !r.pass).length;
+  opts.io.out(`${results.length - failed} passed, ${failed} failed`);
+  return failed ? 1 : 0;
+}

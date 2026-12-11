@@ -1,0 +1,39 @@
+import { TargetError } from '../targets/index.js';
+import { UsageError, compileAll, fsContext, loadOrReport, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
+
+export function buildCommand(opts: CommandOptions): number {
+  const policy = loadOrReport(opts);
+  if (!policy) return 1;
+  const ctx = fsContext(opts.cwd);
+  let compiled;
+  try {
+    compiled = compileAll(policy, ctx, selectTargets(policy, ctx, opts.target));
+  } catch (e) {
+    if (e instanceof UsageError || e instanceof TargetError) {
+      opts.io.err(`error: ${e.message}`);
+      return 1;
+    }
+    throw e;
+  }
+
+  for (const c of compiled) {
+    for (const f of c.files) {
+      const changed = writeOutput(opts.cwd, f);
+      if (!f.internal) opts.io.out(`${changed ? 'wrote    ' : 'unchanged'} ${f.path} (${c.target.name})`);
+    }
+  }
+
+  opts.io.out('');
+  if (policy.rules.length === 0) {
+    opts.io.out('No rules yet. Prose was written to each target.');
+  } else {
+    const header = ['rule', ...compiled.map((c) => c.target.name)];
+    const enforced = compiled.map((c) => new Set(c.target.enforces(policy)));
+    const rows = policy.rules.map((r) => [r.id, ...enforced.map((set) => (set.has(r.id) ? 'enforced' : 'advice'))]);
+    for (const line of table([header, ...rows])) opts.io.out(line);
+    opts.io.out('');
+    opts.io.out('enforced: the tool blocks or asks on its own. advice: the agent gets the rule as text and is trusted to follow it.');
+  }
+  opts.io.out(`Policy "${policy.policy}" ${policy.digest}`);
+  return 0;
+}
