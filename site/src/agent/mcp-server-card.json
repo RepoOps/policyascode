@@ -1,0 +1,110 @@
+{
+  "name": "com.policyascode/policyascode",
+  "title": "policyascode",
+  "version": "",
+  "description": "Local MCP server for POLICY.md. Tells an agent what the repository's POLICY.md decides for an action (auto_approve, require_approval or deny), which rule decided it and who approves, and serves the merged policy. Runs over stdio on your machine; no account, no network calls.",
+  "websiteUrl": "https://policyascode.com",
+  "documentationUrl": "https://policyascode.com/docs/for-tool-builders",
+  "repository": {
+    "url": "https://github.com/RepoOps/policyascode",
+    "source": "github",
+    "subfolder": "packages/cli"
+  },
+  "license": "Apache-2.0",
+  "serverInfo": {
+    "name": "policyascode",
+    "version": ""
+  },
+  "transport": {
+    "type": "stdio",
+    "command": "npx",
+    "args": [
+      "-y",
+      "policyascode",
+      "mcp"
+    ]
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "policyascode",
+      "version": "",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ],
+  "authentication": {
+    "required": false
+  },
+  "capabilities": {
+    "resources": {
+      "listChanged": true
+    },
+    "tools": {
+      "listChanged": true
+    }
+  },
+  "tools": [
+    {
+      "name": "policy_explain",
+      "title": "Explain what POLICY.md decides for an action",
+      "description": "Evaluate an action against the merged POLICY.md in this repository. Returns the verdict (auto_approve, require_approval or deny), the rule that decided it, the approvers, the prose of the section the rule sits in, the policy name and its digest. Read only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Action key, for example shell.exec, git.push or code.deploy.prod"
+          },
+          "args": {
+            "description": "Arguments of the action, read by match.when as args.<name>",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "env": {
+            "description": "Environment facts, read by match.when as env.<name>",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    }
+  ],
+  "resources": [
+    {
+      "name": "policy",
+      "title": "Current POLICY.md",
+      "uri": "policy://current",
+      "description": "The merged POLICY.md for this repository: prose of every section, the rules in each, and the digest.",
+      "mimeType": "text/markdown"
+    }
+  ]
+}

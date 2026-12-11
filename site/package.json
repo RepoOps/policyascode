@@ -5,15 +5,19 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/check-agent-files.mjs",
     "build:fixtures": "POLICYASCODE_DOCS_DIR=src/fixtures astro build",
     "preview": "astro preview",
-    "check:dashes": "node scripts/check-dashes.mjs"
+    "check:dashes": "node scripts/check-dashes.mjs",
+    "agent:sync": "node scripts/agent-routes.mjs",
+    "check:agent": "node scripts/check-agent-files.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",
     "@astrojs/sitemap": "^3.7.7",
     "astro": "^7.5.0",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
     "unist-util-visit": "^5.2.0"
   }
 }

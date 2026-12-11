@@ -1,0 +1,34 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "policyascode",
+    "identifier": "did:web:policyascode.com",
+    "documentationUrl": "https://policyascode.com/docs"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:policyascode.com:mcp:policyascode",
+      "displayName": "policyascode MCP server",
+      "description": "Local stdio MCP server that explains what a repository's POLICY.md decides for an action. Run it with npx -y policyascode mcp.",
+      "type": "application/mcp-server-card+json",
+      "url": "https://policyascode.com/.well-known/mcp/server-card.json",
+      "representativeQueries": [
+        "may this agent force push to main under our POLICY.md",
+        "who has to approve a production deploy in this repo",
+        "show the merged POLICY.md for this repository"
+      ]
+    },
+    {
+      "identifier": "urn:air:policyascode.com:skills:index",
+      "displayName": "policyascode agent skills",
+      "description": "Agent skills index. The write-policy-md skill teaches an agent to write, test and build a POLICY.md.",
+      "type": "application/json",
+      "url": "https://policyascode.com/.well-known/agent-skills/index.json",
+      "representativeQueries": [
+        "write a POLICY.md for my repo",
+        "add a rule and a test to POLICY.md",
+        "compile POLICY.md for Claude Code and Cursor"
+      ]
+    }
+  ]
+}

@@ -3,16 +3,25 @@ import '../styles/global.css';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import { DEFAULT_DESCRIPTION, SITE_NAME } from '../lib/site';
+import { jsonLd } from '../lib/json-ld.mjs';
+import { markdownPath } from '../lib/agent-pages.mjs';
+// Inlined so agents that read the page source see the WebMCP tools.
+import webmcp from '../lib/webmcp.js?raw';
 
 interface Props {
   title?: string;
   description?: string;
   ogType?: 'website' | 'article';
+  /** False for pages with no Markdown copy, such as the 404 page. */
+  markdown?: boolean;
 }
-const { title, description = DEFAULT_DESCRIPTION, ogType = 'website' } = Astro.props;
+const { title, description = DEFAULT_DESCRIPTION, ogType = 'website', markdown = true } = Astro.props;
 const fullTitle = title ? `${title} | ${SITE_NAME}` : `${SITE_NAME}: one POLICY.md for every AI agent`;
-const canonical = new URL(Astro.url.pathname.replace(/\/$/, '') || '/', Astro.site);
+const pathname = Astro.url.pathname.replace(/\/$/, '') || '/';
+const canonical = new URL(pathname, Astro.site);
 const ogImage = new URL('/og.png', Astro.site);
+const mdHref = markdown ? markdownPath(pathname) : null;
+const structured = markdown ? jsonLd({ pathname, title: title ?? fullTitle, description, article: ogType === 'article' || pathname.startsWith('/docs/') }) : null;
 ---
 <!doctype html>
 <html lang="en">
@@ -26,6 +35,10 @@ const ogImage = new URL('/og.png', Astro.site);
     <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    {mdHref && <link rel="alternate" type="text/markdown" href={mdHref} title="This page in Markdown" />}
+    <link rel="describedby" type="text/plain" href="/llms.txt" title="llms.txt" />
+    <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
+    <meta name="robots" content="max-snippet:-1, max-image-preview:large" />
     <meta name="theme-color" content="#F7F7F4" />
 
     <meta property="og:site_name" content={SITE_NAME} />
@@ -45,6 +58,7 @@ const ogImage = new URL('/og.png', Astro.site);
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    {structured?.map((node) => <script type="application/ld+json" set:html={JSON.stringify(node).replace(/</g, "\\u003c")} />)}
     <slot name="head" />
   </head>
   <body>
@@ -53,5 +67,6 @@ const ogImage = new URL('/og.png', Astro.site);
       <slot />
     </main>
     <SiteFooter />
+    <script is:inline set:html={webmcp} />
   </body>
 </html>
