@@ -30,8 +30,8 @@ In v0.1:
 - Claude Code enforces shell, file and force push rules through `.claude/settings.json`.
 - Codex, Cursor and Copilot get every rule as text. They are advice for those tools.
 - The `json` target and the MCP server give the full rules to any program that checks them.
-- PromptReports enforces approval rules for actions routed through it, and holds critical
-  actions for a person even when a rule says `auto_approve`.
+- Coming: PromptReports will enforce these rules for actions routed through it, and will hold
+  critical actions for a person even when a rule says `auto_approve`.
 
 `policyascode build` prints the split for your own policy. See [Concepts](concepts.md) and
 [Compilers](compilers.md).
