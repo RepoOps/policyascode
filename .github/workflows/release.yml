@@ -6,7 +6,7 @@ on:
 
 permissions:
   contents: write   # create the GitHub release and attach the SBOM
-  id-token: write   # npm provenance
+  id-token: write   # npm trusted publishing and provenance, no token stored
 
 jobs:
   publish:
@@ -19,6 +19,9 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
+      # Trusted publishing needs npm 11.5 or later; Node 22 ships npm 10.
+      - run: npm install -g npm@latest
+
       - run: npm ci
       - run: npm test
       - run: npm -w packages/cli run build
@@ -29,15 +32,11 @@ jobs:
       - name: Publish @policyascode/cli to npm with provenance
         working-directory: packages/cli
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       # The thin "policyascode" package that makes `npx policyascode` work.
       - name: Publish policyascode wrapper to npm with provenance
         working-directory: packages/policyascode
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Create GitHub release with SBOM
         run: gh release create "$GITHUB_REF_NAME" policyascode-sbom.cdx.json --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
