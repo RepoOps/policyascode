@@ -1,0 +1,47 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # create the GitHub release and attach the SBOM
+  id-token: write   # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+      - run: npm test
+      - run: npm -w packages/cli run build
+
+      - name: Make SBOM
+        run: npm sbom -w packages/cli --sbom-format cyclonedx > policyascode-sbom.cdx.json
+
+      - name: Publish @policyascode/cli to npm with provenance
+        working-directory: packages/cli
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # The thin "policyascode" package that makes `npx policyascode` work.
+      # Its folder is not fixed yet; update the path when it lands.
+      - name: Publish policyascode wrapper to npm with provenance
+        if: hashFiles('packages/policyascode/package.json') != ''
+        working-directory: packages/policyascode
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create GitHub release with SBOM
+        run: gh release create "$GITHUB_REF_NAME" policyascode-sbom.cdx.json --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+        env:
+          GH_TOKEN: ${{ github.token }}
