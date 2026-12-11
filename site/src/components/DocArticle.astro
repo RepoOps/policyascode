@@ -1,0 +1,39 @@
+---
+import type { MarkdownHeading } from 'astro';
+import { GITHUB } from '../lib/site';
+
+interface Props {
+  title: string;
+  description?: string;
+  eyebrow: string;
+  headings: MarkdownHeading[];
+  sourcePath?: string;
+  backHref?: string;
+  backLabel?: string;
+}
+const { title, description, eyebrow, headings, sourcePath, backHref = '/docs', backLabel = 'Docs library' } = Astro.props;
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+<div class="wrap ref">
+  <nav aria-label="On this page" class="ref-nav">
+    <a href={backHref} class="back">&#8592; {backLabel}</a>
+    {toc.length > 0 && <strong>On this page</strong>}
+    {toc.map((h) => <a href={`#${h.slug}`} class={h.depth === 3 ? 'sub' : undefined}>{h.text}</a>)}
+  </nav>
+  <article class="ref-main">
+    <header class="ref-head">
+      <span class="eyebrow">{eyebrow}</span>
+      <h1 class="h1-ref">{title}</h1>
+      {description && <p>{description}</p>}
+    </header>
+    <div class="prose">
+      <slot />
+    </div>
+    {sourcePath && (
+      <p class="edit"><a href={`${GITHUB}/blob/main/${sourcePath}`}>Edit this page on GitHub</a></p>
+    )}
+  </article>
+</div>
+<style>
+  .edit { font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>

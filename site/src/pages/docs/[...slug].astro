@@ -1,0 +1,31 @@
+---
+import { render } from 'astro:content';
+import Layout from '../../layouts/Layout.astro';
+import DocArticle from '../../components/DocArticle.astro';
+import { allDocs, docSlug, type Doc } from '../../lib/docs';
+
+export async function getStaticPaths() {
+  const docs = await allDocs();
+  return docs
+    .filter((d) => {
+      const s = docSlug(d);
+      return s !== '' && s !== 'spec';
+    })
+    .map((doc) => ({ params: { slug: docSlug(doc) }, props: { doc } }));
+}
+
+const { doc } = Astro.props as { doc: Doc };
+const { Content, headings } = await render(doc);
+const section = doc.data.section ? doc.data.section.toUpperCase() : 'DOCS';
+---
+<Layout title={doc.data.title} description={doc.data.description} ogType="article">
+  <DocArticle
+    title={doc.data.title}
+    description={doc.data.description}
+    eyebrow={`${section} \u00b7 v0.1`}
+    headings={headings}
+    sourcePath={`docs/${doc.id.replace(/\\/g, '/').replace(/\.md$/i, '')}.md`}
+  >
+    <Content />
+  </DocArticle>
+</Layout>

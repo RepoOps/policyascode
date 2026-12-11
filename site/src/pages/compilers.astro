@@ -1,0 +1,106 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Badge from '../components/Badge.astro';
+import { GITHUB } from '../lib/site';
+---
+<Layout title="Compiler interface" description="A compiler turns one merged POLICY.md into the files a tool reads. See the v0.1 targets for Claude Code, Codex, Cursor, Copilot and JSON, and what each one enforces.">
+  <div class="wrap ref">
+    <nav aria-label="Compiler sections" class="ref-nav">
+      <a href="/docs" class="back">&#8592; Docs library</a>
+      <strong>Compilers</strong>
+      <a href="#targets">Targets in v0.1</a>
+      <a href="#permissions">What Claude Code enforces</a>
+      <a href="#interface">The interface</a>
+      <a href="#output">Output rules</a>
+      <a href="#next">Coming targets</a>
+      <a href="#publish">Publish a target</a>
+    </nav>
+
+    <div class="ref-main">
+      <header class="ref-head">
+        <span class="eyebrow">REFERENCE &#183; compiler interface v0.1</span>
+        <h1 class="h1-ref">One policy in, every tool's files out</h1>
+        <p>A compiler turns one merged POLICY.md into the files a tool reads. Each tool enforces some rules itself and reads the rest as advice. Every target says which is which, so nobody thinks a rule is enforced when it is not.</p>
+      </header>
+
+      <section id="targets">
+        <h2 class="h2-ref">Targets in v0.1</h2>
+        <div class="table-wrap">
+          <table class="table" style="min-width:680px">
+            <thead><tr><th scope="col">Target</th><th scope="col">Files written</th><th scope="col">Rules</th><th scope="col">Prose</th></tr></thead>
+            <tbody>
+              <tr><td><strong>claude-code</strong></td><td class="mono">CLAUDE.md (managed block), .claude/settings.json</td><td><span class="strong">Enforced</span> for shell and file rules, as <code>permissions.deny</code> and <code>permissions.ask</code>; the rest as a summary</td><td>Advice</td></tr>
+              <tr><td><strong>codex</strong></td><td class="mono">AGENTS.md (managed block)</td><td>Rules summary, advice</td><td>Advice</td></tr>
+              <tr><td><strong>cursor</strong></td><td class="mono">.cursor/rules/policy.mdc</td><td>Rules summary, advice, with <code>alwaysApply: true</code></td><td>Advice</td></tr>
+              <tr><td><strong>copilot</strong></td><td class="mono">.github/copilot-instructions.md (managed block)</td><td>Rules summary, advice</td><td>Advice</td></tr>
+              <tr><td><strong>json</strong></td><td class="mono">.policyascode/policy.json</td><td>The full merged policy, for any agent or tool that checks it</td><td>Included</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Any MCP client can also ask the local server, <code>policyascode mcp</code>, through the <code>policy_explain</code> tool. <code>policyascode build</code> prints, for each target, which rules it enforces and which are advice only.</p>
+      </section>
+
+      <section id="permissions">
+        <h2 class="h2-ref">What Claude Code enforces</h2>
+        <p>In v0.1 these rule shapes become Claude Code permission entries. Everything else goes in the rules summary as text.</p>
+        <div class="table-wrap">
+          <table class="table" style="min-width:560px">
+            <thead><tr><th scope="col">Rule in POLICY.md</th><th scope="col">Claude Code entry</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">shell.exec, when: args.command == '&lt;cmd&gt;'</td><td class="mono">Bash(&lt;cmd&gt;)</td></tr>
+              <tr><td class="mono">shell.exec, when: args.command.startsWith('&lt;prefix&gt;')</td><td class="mono">Bash(&lt;prefix&gt;:*)</td></tr>
+              <tr><td class="mono">file.read with an args.path glob</td><td class="mono">Read(&lt;glob&gt;)</td></tr>
+              <tr><td class="mono">file.write with an args.path glob</td><td class="mono">Edit(&lt;glob&gt;)</td></tr>
+              <tr><td class="mono">git.push, when: args.force &amp;&amp; args.branch == 'main'</td><td class="mono">Bash(git push --force*), deny</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>A <code>deny</code> rule lands in <code>permissions.deny</code> and a <code>require_approval</code> rule in <code>permissions.ask</code>.</p>
+      </section>
+
+      <section id="interface">
+        <h2 class="h2-ref">The interface</h2>
+        <p>Each target is a folder in <a href={`${GITHUB}/tree/main/packages/cli/src/targets`}>packages/cli/src/targets</a>. The CLI parses, merges and validates the policy first, so a target never sees a file that fails the spec. Each target exports the files it writes and two lists: <code>enforces</code>, the rules the tool checks itself, and <code>advises</code>, the rules it only reads. The shape below is a sketch; the source is the reference.</p>
+<pre class="code"><span class="c-dim">// a sketch of a target, see packages/cli/src/targets for the real types</span>
+export const target = &#123;
+  name: "example",
+  compile(policy) &#123;
+    return &#123;
+      files: [&#123; path: ".example/config.json", contents: render(policy) &#125;],
+      enforces: ["no-force-push-main"],   <span class="c-dim">// checked by the tool itself</span>
+      advises: ["prod-deploy"],           <span class="c-dim">// passed on as text only</span>
+    &#125;;
+  &#125;,
+&#125;;</pre>
+      </section>
+
+      <section id="output">
+        <h2 class="h2-ref">Output rules</h2>
+        <p>A target writes a managed block between <code>&lt;!-- policyascode:begin --&gt;</code> and <code>&lt;!-- policyascode:end --&gt;</code>. The block starts with a header naming the policy and the sha256 digest of the merged policy, so drift is easy to find. Text outside the block is never touched. A target never loosens a rule to fit a tool; it marks the rule as advice there.</p>
+<pre class="code">&lt;!-- policyascode:begin --&gt;
+<span class="c-dim">&lt;!-- policy acme-coding-agents, sha256:&lt;digest of the merged policy&gt;
+     edit POLICY.md, not this file --&gt;</span>
+...
+&lt;!-- policyascode:end --&gt;</pre>
+      </section>
+
+      <section id="next">
+        <h2 class="h2-ref">Coming targets</h2>
+        <div class="grid grid-220">
+          <div class="card"><span class="card-title">cedar <Badge kind="coming" /></span><span class="card-sub">Amazon Verified Permissions, AgentCore Policy</span></div>
+          <div class="card"><span class="card-title">MCP gateways <Badge kind="coming" /></span><span class="card-sub">tool allow lists, AuthZEN decisions</span></div>
+          <div class="card"><span class="card-title">promptreports <Badge kind="pr" /></span><span class="card-sub">org policy, published as a version and enforced with a person</span></div>
+          <a href="/terraform" class="card"><span class="card-title">Terraform <Badge kind="planned" /></span><span class="card-sub">promptreports provider</span></a>
+        </div>
+      </section>
+
+      <section id="publish">
+        <h2 class="h2-ref">Publish a target <Badge kind="coming" /></h2>
+        <p>Targets installed as their own npm packages, and a conformance test that checks every output carries its header and that no rule ends up looser than the source, are not in v0.1. Until then, add a target with a pull request to <a href={GITHUB}>the repo</a>.</p>
+      </section>
+    </div>
+  </div>
+</Layout>
+<style>
+  h2 :global(.badge) { font-size: 12px; margin-left: 6px; }
+</style>

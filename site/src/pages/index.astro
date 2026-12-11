@@ -1,0 +1,341 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Badge from '../components/Badge.astro';
+import { GITHUB, PRICING } from '../lib/site';
+
+const targets = [
+  { name: 'Claude Code', files: 'CLAUDE.md, .claude/settings.json', status: 'live' },
+  { name: 'Codex', files: 'AGENTS.md', status: 'live' },
+  { name: 'Cursor', files: '.cursor/rules/policy.mdc', status: 'live' },
+  { name: 'GitHub Copilot', files: '.github/copilot-instructions.md', status: 'live' },
+  { name: 'Any agent: JSON', files: '.policyascode/policy.json', status: 'live' },
+  { name: 'Any MCP client', files: 'policyascode mcp, tool policy_explain', status: 'live' },
+  { name: 'Cedar', files: 'Amazon Verified Permissions, AgentCore Policy', status: 'coming' },
+  { name: 'MCP gateways', files: 'tool allow lists, AuthZEN decisions', status: 'coming' },
+  { name: 'Terraform', files: 'promptreports provider', status: 'planned', href: '/terraform' },
+  { name: 'Your gateway', files: 'open compiler interface', status: 'coming', dashed: true, href: '/compilers' },
+] as const;
+
+const commands = [
+  { cmd: 'npx policyascode', text: 'Finds the AI tools in the repo (CLAUDE.md, .claude/, AGENTS.md, .cursor/, Copilot instructions) and writes a starter POLICY.md that keeps their prose and adds two starter rules with tests.' },
+  { cmd: 'policyascode build', text: 'Writes the CLAUDE.md and AGENTS.md blocks, Claude Code permissions, Cursor rules and Copilot instructions, then prints which rules each tool enforces and which it reads as advice. Add --target json for policy.json.' },
+  { cmd: 'policyascode test', text: 'Runs every tests block against the merged policy and exits 1 on a miss, so CI fails.' },
+  { cmd: 'policyascode diff', text: 'Shows what each tool file would change, without writing anything.' },
+  { cmd: 'policyascode learn', text: 'Will read recent agent sessions and suggest rules from what your agents did.', coming: true },
+  { cmd: 'policyascode say "never let agents touch billing tables"', text: 'Will turn a sentence into a draft rule and a test.', coming: true },
+  { cmd: 'policyascode watch', text: 'Will rebuild every file on save.', coming: true },
+];
+---
+<Layout
+  description="POLICY.md tells every AI agent, from any vendor, what it may do and who approves. Free and open source. One command compiles it for Claude Code, Codex, Cursor and Copilot, and any agent can read it as JSON or over MCP."
+>
+  <section id="top" class="wrap hero">
+    <div class="hero-copy">
+      <span class="pill">Free and open source. Made by PromptReports.</span>
+      <h1 class="h1-hero">One POLICY.md for every AI agent.</h1>
+      <p class="lead">AGENTS.md and CLAUDE.md tell agents how to work; POLICY.md tells every agent, from any vendor, what it may do and who approves. One command compiles it for Claude Code, Codex, Cursor and Copilot, and any agent can read it as JSON or over MCP.</p>
+      <div class="row">
+        <a href="/docs/quickstart" class="btn btn-green">Get started free</a>
+        <a href="/spec" class="btn btn-outline">Read the format</a>
+      </div>
+      <p class="install"><code>npx policyascode</code> <span aria-hidden="true">&#183;</span> finds your AI tools and writes a starter POLICY.md</p>
+      <p class="install alt">or <code>npx @policyascode/cli</code></p>
+    </div>
+    <div class="term hero-term">
+      <div class="term-bar"><span>POLICY.md</span><span>example</span></div>
+<pre><span class="c-dim">---
+policy: acme-coding-agents
+applies_to: [claude-code, codex, cursor, copilot]
+---</span>
+
+<span class="c-orange"># How we ship</span>
+<span class="c-prose">Small changes behind flags. Run the tests before
+you open a PR. Never edit a migration that shipped.</span>
+
+<span class="c-green">```rules</span>
+- id: no-force-push-main
+  match: {"{"} action: "git.push",
+           when: "args.force &amp;&amp; args.branch == 'main'" {"}"}
+  effect: deny
+- id: prod-deploy
+  match: {"{"} action: "code.deploy.*",
+           when: "args.environment == 'production'" {"}"}
+  effect: require_approval
+  approvers: [group:platform-oncall]
+  timeout: 30m
+  on_expire: reject
+<span class="c-green">```</span>
+
+<span class="c-green">```tests</span>
+- {"{"} action: git.push, args: {"{"} force: true, branch: main {"}"},
+    expect: deny {"}"}
+<span class="c-green">```</span></pre>
+    </div>
+  </section>
+
+  <section id="compile" class="band-white">
+    <div class="wrap stack sec-48">
+      <h2 class="h2-md">Compiles to the files your tools already read</h2>
+      <div class="grid grid-220">
+        {targets.map((t) => {
+          const Tag = 'href' in t && t.href ? 'a' : 'div';
+          return (
+            <Tag href={'href' in t ? t.href : undefined} class:list={['card', { 'card-dashed': 'dashed' in t && t.dashed }]}>
+              <span class="card-title">
+                {t.name}
+                {t.status === 'coming' && <Badge kind="coming" />}
+                {t.status === 'planned' && <Badge kind="planned" />}
+              </span>
+              <span class="card-sub">{t.files}</span>
+            </Tag>
+          );
+        })}
+      </div>
+      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. In v0.1, Claude Code enforces deny and ask rules for shell and file actions; the other tools read the rules as instructions.</p>
+    </div>
+  </section>
+
+  <section id="standard" class="wrap stack sec-72">
+    <div class="split">
+      <div class="stack gap-14 split-copy">
+        <h2 class="h2-xl">Built to be a standard, not a product</h2>
+        <p class="lead-sm">POLICY.md belongs to no single vendor. The spec is open under CC BY 4.0, the CLI and compilers are open source under Apache 2.0, and the format changes through public RFCs. Any agent or tool can read POLICY.md natively, with no account and no SDK.</p>
+        <div class="row">
+          <a href="/docs/for-tool-builders" class="btn btn-outline">For tool builders</a>
+          <a href="/docs/why" class="btn btn-outline">Why POLICY.md</a>
+        </div>
+      </div>
+      <div class="grid grid-240 split-cards">
+        <div class="card"><span class="card-title">Open spec</span><span class="card-text">The format and its JSON Schema, under CC BY 4.0. <a href="/spec">Read the spec</a>.</span></div>
+        <div class="card"><span class="card-title">Open source CLI</span><span class="card-text">Parser, merge, tests and every compiler, under Apache 2.0. <a href={GITHUB}>On GitHub</a>.</span></div>
+        <div class="card"><span class="card-title">Public RFCs</span><span class="card-text">Changes to the format are proposed and discussed in the open. <a href="/docs#contributing">How to propose one</a>.</span></div>
+        <div class="card"><span class="card-title">Read natively</span><span class="card-text">Any vendor can parse POLICY.md or the compiled policy.json directly, or ask over MCP.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="cli" class="wrap stack gap-24 sec-top">
+    <h2 class="h2-xl">A starter policy in one command</h2>
+    <p class="lead-sm">Nobody likes writing policy. <code>npx policyascode</code> drafts one from the files your tools already read, and a person reviews it like any other change.</p>
+    <div class="grid grid-340">
+      {commands.map((c) => (
+        <div class="card">
+          <span class="cmd"><code>{c.cmd}</code>{c.coming && <Badge kind="coming" />}</span>
+          <span class="card-text">{c.text}</span>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section id="any-agent" class="wrap sec-72">
+    <div class="split">
+      <div class="stack gap-14 split-copy">
+        <span class="eyebrow">NOT ONLY FOR CODE</span>
+        <h2 class="h2-xl">The same file for a support agent</h2>
+        <p class="lead-sm">Coding assistants come first, but the rules know nothing about code. This support agent answers customer tickets. It never refunds more than $1,000, larger refunds wait for a support lead, routine emails go out on their own, and it never posts a public statement.</p>
+        <p class="note">Its framework reads the compiled <code>.policyascode/policy.json</code>, or asks the local MCP server with <code>policy_explain</code>. This is part of the <a href={`${GITHUB}/tree/main/examples/support-agent`}>support-agent example</a> in the repo.</p>
+      </div>
+      <div class="term split-cards">
+        <div class="term-bar"><span>examples/support-agent/POLICY.md</span><span>excerpt</span></div>
+<pre><span class="c-dim">---
+policy: support-agent
+applies_to: [json]
+---</span>
+
+<span class="c-orange">## Refunds</span>
+<span class="c-prose">Refunds over $1,000 are never issued by the agent;
+it hands the ticket to a person.</span>
+
+<span class="c-green">```rules</span>
+- id: refund-over-limit
+  match: {"{"} action: payment.refund,
+           when: "args.amount &gt; 1000" {"}"}
+  effect: deny
+- id: refund-large
+  match: {"{"} action: payment.refund,
+           when: "args.amount &gt; 100" {"}"}
+  effect: require_approval
+  approvers: [group:support-leads]
+  timeout: 4h
+  escalate: [{"{"} after: 2h, to: group:finance {"}"}]
+  on_expire: reject
+- id: routine-email
+  match: {"{"} action: comms.email.send,
+           when: "args.template == 'order_status'" {"}"}
+  effect: auto_approve
+- id: no-public-statements
+  match: {"{"} action: comms.public_statement.* {"}"}
+  effect: deny
+<span class="c-green">```</span>
+
+<span class="c-green">```tests</span>
+- {"{"} action: payment.refund, args: {"{"} amount: 2500 {"}"},
+    expect: deny {"}"}
+<span class="c-green">```</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="format" class="wrap stack gap-32 sec-72 sec-flush-top">
+    <h2 class="h2-xl">Write, preview, serve</h2>
+    <div class="grid grid-300">
+      <div class="card card-lg">
+        <span class="eyebrow">01 WRITE</span>
+        <h3 class="h3">Rules live in git</h3>
+        <p class="card-text big">POLICY.md sits in your repo. Prose is guidance agents read. Fenced rules blocks use the PromptCompute rule format, and tests blocks prove they do what you meant. Changes go through pull requests like any other code.</p>
+      </div>
+      <div id="preview" class="card card-lg">
+        <span class="eyebrow">02 PREVIEW <Badge kind="pr" /></span>
+        <h3 class="h3">See what a change would flip</h3>
+        <p class="card-text big">Before merge, a CI check will replay the last 30 days of real decisions against the new file and list every action that would change from allowed to blocked, or back. Today, <code>policyascode diff</code> shows what each tool file would change.</p>
+      </div>
+      <div class="card card-lg">
+        <span class="eyebrow">03 SERVE</span>
+        <h3 class="h3">Agents read it before they act</h3>
+        <p class="card-text big">Agents read the compiled files, the policy.json, or ask <code>policy_explain</code> over MCP which rule applies and who approves. Gateway checks on every action and the PromptCompute ledger are coming with PromptReports.</p>
+      </div>
+    </div>
+
+    <div class="term">
+      <div class="term-bar"><span>policyascode preview <Badge kind="pr" /></span><span>example output, made-up numbers</span></div>
+<pre>change: POLICY.md adds rule read-prod-secrets
+
+<span class="c-orange">allowed  -&gt; waits for a person</span>   3 actions by 2 agents
+  codex-ci         read .env.production          repo: billing-api
+  claude-code      vault kv get payments/stripe  repo: checkout
+<span class="c-green">blocked  -&gt; allowed</span>             0 actions
+
+targets rebuilt: claude-code, codex, cursor, copilot, json</pre>
+    </div>
+  </section>
+
+  <section id="agents" class="band-dark">
+    <div class="wrap sec-72 agents">
+      <div class="stack gap-20 agents-copy">
+        <h2 class="h2-xl">Built for the agent first</h2>
+        <p class="dark-lead">An agent that knows the rules before it plans wastes fewer runs on actions that get blocked. Run <code>policyascode mcp</code> and any MCP client can ask <code>policy_explain</code> what applies to its next step, and why. It reads your local POLICY.md and needs no account.</p>
+        <div class="stack gap-14 musts">
+          <div><span class="c-green mono">MUST</span><span>Answers come back with the effect the rule sets, the rule id and who approves.</span></div>
+          <div><span class="c-orange mono">SHOULD</span><span>Prose stays guidance. The agent reads the reasons in CLAUDE.md, AGENTS.md or policy.json, and prose never grants a permission.</span></div>
+          <div><span class="mono" style="color:#9AA3AD">NEVER</span><span>No agent can change the policy that gates it. A change to POLICY.md is a pull request a person merges.</span></div>
+        </div>
+        <p class="dark-note">The connected org policy, ContextFile packets and the decision ledger <Badge kind="pr" /></p>
+        <p class="dark-note"><a href="/docs/for-tool-builders">How tool builders read POLICY.md</a></p>
+      </div>
+      <div class="term agents-term">
+        <div class="term-bar"><span>MCP tool call &#183; policy_explain</span><span>example</span></div>
+<pre><span class="c-dim">// agent asks before it plans</span>
+action:   "code.deploy.service"
+args:     {"{"} environment: "production" {"}"}
+
+<span class="c-dim">// policyascode answers from POLICY.md</span>
+effect:    <span class="c-orange">require_approval</span>
+rule:      prod-deploy
+approvers: [group:platform-oncall]</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="family" class="wrap stack gap-28 sec-72">
+    <div class="stack gap-12" style="max-width:760px">
+      <h2 class="h2-xl">One file over the products you already use <Badge kind="pr" /></h2>
+      <p class="lead-sm">policyascode will add no second place where decisions are made. Connected to PromptReports, it will set what the family already enforces and read back what they record.</p>
+    </div>
+    <div class="grid grid-260 fam">
+      <div class="card card-md">
+        <strong class="fam-name">PromptCompute</strong>
+        <span class="eyebrow">decides and records</span>
+        <p class="card-text">Approvals, critical classes, spend policy and the decision ledger. POLICY.md uses its rule format, so a rule that passes here reads the same there.</p>
+      </div>
+      <div class="card card-md">
+        <strong class="fam-name">ContextFile</strong>
+        <span class="eyebrow">serves what the team knows</span>
+        <p class="card-text">Reviewed context packets that ride along with each rule, so agents get the why and the how, not only a yes or no.</p>
+      </div>
+      <div class="card card-md">
+        <strong class="fam-name">RepoOps</strong>
+        <span class="eyebrow">learns from what broke</span>
+        <p class="card-text">Fixed incidents become lessons, and lessons become pull requests against POLICY.md that can only tighten it.</p>
+      </div>
+      <div class="card card-md">
+        <strong class="fam-name">PromptReports</strong>
+        <span class="eyebrow">one connection</span>
+        <p class="card-text">One MCP server, one console, one bill. Sign-in, teams and approvals live there.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band-white">
+    <div class="wrap sec-56 grid grid-240 tiles">
+      <div class="stack gap-8"><strong>Tighten only</strong><span>A folder POLICY.md can add deny and require_approval rules. A child rule that tries to auto_approve fails validation and names the parent policy.</span></div>
+      <div class="stack gap-8"><strong>Critical classes get flagged</strong><span>Deploys, migrations, access, credentials, money, members and public statements. Validation warns when a rule lets one through on its own.</span></div>
+      <div class="stack gap-8"><strong>Tests in the file</strong><span>Each tests block names an action and the effect you expect. <code>policyascode test</code> fails CI on a miss.</span></div>
+      <div class="stack gap-8"><strong>Every output is stamped</strong><span>Each compiled block names the policy and the sha256 digest of the merged policy, so you can tell which rules a tool had.</span></div>
+    </div>
+  </section>
+
+  <section id="pricing" class="wrap sec-72 pricing">
+    <div class="stack gap-14 pricing-copy">
+      <h2 class="h2-xl">POLICY.md is free and open source</h2>
+      <p class="lead-sm">POLICY.md, the CLI and the compilers are free and open source. Run them on your laptop or in CI, with no account. PromptReports is the paid step when your team wants approvals from a person, the 30-day preview and a signed record of every decision.</p>
+    </div>
+    <div class="price-cards">
+      <div class="card card-md price">
+        <span class="price-big">$0</span>
+        <span class="card-text">POLICY.md, the CLI and the compilers. Open source.</span>
+      </div>
+      <a href={PRICING} class="card card-md price">
+        <span class="price-big price-name">PromptReports</span>
+        <span class="card-text">Approvals, the preview (coming) and the signed record. <span class="link">See pricing</span></span>
+      </a>
+    </div>
+  </section>
+</Layout>
+
+<style>
+  .hero { padding-top: 72px; padding-bottom: 56px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center; }
+  .hero-copy { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+  .hero-term { flex: 1 1 520px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; }
+  .install { margin: 0; font-family: var(--mono); font-size: 14px; color: var(--ink-3); }
+  .install code { color: var(--green); }
+  .install.alt { margin-top: -16px; font-size: 13px; }
+  .dark-note a { color: var(--code-green); }
+  .sec-48 { padding-top: 48px; padding-bottom: 48px; gap: 24px; }
+  .sec-56 { padding-top: 56px; padding-bottom: 56px; }
+  .sec-72 { padding-top: 72px; padding-bottom: 72px; }
+  .sec-top { padding-top: 72px; }
+  .sec-flush-top { padding-top: 0; }
+  .gap-8 { gap: 8px; } .gap-12 { gap: 12px; } .gap-14 { gap: 14px; } .gap-20 { gap: 20px; }
+  .gap-24 { gap: 24px; } .gap-28 { gap: 28px; } .gap-32 { gap: 32px; }
+  .note { margin: 0; font-size: 15px; color: var(--ink-3); line-height: 1.55; }
+  .split { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start; }
+  .split-copy { flex: 1 1 380px; min-width: 0; }
+  .split-cards { flex: 1 1 520px; min-width: 0; }
+  .cmd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .cmd code { font-size: 15px; color: var(--green); overflow-wrap: anywhere; }
+  .h3 { margin: 0; font-size: 22px; }
+  .card-text.big { font-size: 16px; }
+  .agents { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; }
+  .agents-copy { flex: 1 1 380px; min-width: 0; }
+  .agents-term { flex: 1 1 520px; background: #0b0d10; border: 1px solid var(--code-line); }
+  .dark-lead { margin: 0; font-size: 18px; line-height: 1.55; color: #c9cdd2; }
+  .dark-lead code { color: #e6e8eb; }
+  .dark-note { margin: 0; font-size: 14px; color: #9aa3ad; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .musts { font-size: 16px; color: #e6e8eb; }
+  .musts > div { display: flex; gap: 12px; }
+  .musts .mono { flex: 0 0 64px; }
+  .fam-name { font-family: var(--display); font-size: 20px; }
+  .tiles strong { font-size: 17px; }
+  .tiles span { font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+  .pricing { display: flex; flex-wrap: wrap; gap: 40px; align-items: center; }
+  .pricing-copy { flex: 1 1 420px; min-width: 0; }
+  .price-cards { flex: 1 1 360px; min-width: 0; display: flex; flex-wrap: wrap; gap: 16px; }
+  .price { flex: 1 1 160px; gap: 6px; }
+  .price-big { font-family: var(--display); font-size: 36px; font-weight: 700; line-height: 1.2; }
+  .price-name { font-size: 24px; }
+  .link { color: var(--green); text-decoration: underline; }
+  h2 :global(.badge) { font-size: 13px; position: relative; top: -4px; }
+  .eyebrow :global(.badge) { margin-left: 6px; }
+  .term-bar :global(.badge) { margin-left: 6px; }
+</style>

@@ -1,0 +1,102 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Badge from '../components/Badge.astro';
+---
+<Layout title="Terraform provider (planned)" description="Planned: a Terraform and OpenTofu provider that publishes POLICY.md to PromptReports and sets the guardrails in your own systems. Not released yet.">
+  <div class="wrap ref">
+    <nav aria-label="Terraform sections" class="ref-nav">
+      <a href="/docs" class="back">&#8592; Docs library</a>
+      <strong>Terraform provider</strong>
+      <a href="#setup">Set up</a>
+      <a href="#policy">promptreports_policy</a>
+      <a href="#guardrails">Guardrails in your systems</a>
+      <a href="#resources">All resources</a>
+      <a href="#plan">Plan shows what flips</a>
+    </nav>
+
+    <div class="ref-main">
+      <header class="ref-head">
+        <div class="tag-row">
+          <span class="eyebrow">REFERENCE &#183; terraform-provider-promptreports</span>
+          <Badge kind="planned" />
+        </div>
+        <h1 class="h1-ref">Manage POLICY.md from Terraform</h1>
+        <p class="notice"><strong>Planned.</strong> This provider is not released, and nothing on this page works yet. It shows the design so you can comment on it. Today, use the <a href="/docs/quickstart">CLI</a>.</p>
+        <p>For teams that already run Terraform or OpenTofu. The provider will publish your POLICY.md to PromptReports and set the guardrails that live in your own systems, so a rule holds even when an agent ignores it. The provider and the file will write through the same API, so neither keeps a second copy.</p>
+      </header>
+
+      <section id="setup">
+        <h2 class="h2-ref">Set up</h2>
+<pre class="code">terraform {"{"}
+  required_providers {"{"}
+    promptreports = {"{"}
+      source  = "promptreports/promptreports"
+      version = "~&gt; 0.1"
+    {"}"}
+  {"}"}
+{"}"}
+
+provider "promptreports" {"{"}
+  <span class="c-dim"># reads PROMPTREPORTS_API_KEY from the environment</span>
+{"}"}</pre>
+      </section>
+
+      <section id="policy">
+        <h2 class="h2-ref">promptreports_policy</h2>
+        <p>Will publish a POLICY.md as a new version. Terraform will show the version it replaces, and apply will fail if the file fails the spec or its tests.</p>
+<pre class="code">resource "promptreports_policy" "coding_agents" {"{"}
+  environment = "production"
+  source      = file("${"{"}path.root{"}"}/POLICY.md")
+  note        = "raise refund limit"
+{"}"}
+
+output "policy_version" {"{"}
+  value = promptreports_policy.coding_agents.version
+{"}"}</pre>
+      </section>
+
+      <section id="guardrails">
+        <h2 class="h2-ref">Guardrails in your systems</h2>
+        <p>These resources will read the policy and set what your own systems enforce: branch protection, read-only database roles for agents, and cloud roles scoped per workflow. A guardrail that is missing or weaker than the policy will show as drift.</p>
+<pre class="code">resource "promptreports_guardrail_github" "main" {"{"}
+  policy     = promptreports_policy.coding_agents.id
+  repository = "acme/checkout"
+  <span class="c-dim"># from rule no-force-push-main</span>
+{"}"}
+
+resource "promptreports_agent_key_broker" "stripe" {"{"}
+  policy  = promptreports_policy.coding_agents.id
+  tool    = "stripe"
+  <span class="c-dim"># agents never hold the key; the gateway mints a short token per call</span>
+{"}"}</pre>
+      </section>
+
+      <section id="resources">
+        <h2 class="h2-ref">All resources</h2>
+        <div class="table-wrap">
+          <table class="table" style="min-width:520px">
+            <thead><tr><th scope="col">Resource</th><th scope="col">What it will manage</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">promptreports_policy</td><td>A POLICY.md published as a version</td></tr>
+              <tr><td class="mono">promptreports_approval_group</td><td>An approver group, its members and business hours</td></tr>
+              <tr><td class="mono">promptreports_toolset</td><td>Which tools an agent or workflow may use</td></tr>
+              <tr><td class="mono">promptreports_allowed_hosts</td><td>Hosts agents may reach; others are refused</td></tr>
+              <tr><td class="mono">promptreports_agent_key_broker</td><td>A tool credential the broker holds for agents</td></tr>
+              <tr><td class="mono">promptreports_guardrail_github</td><td>Branch protection that matches the policy</td></tr>
+              <tr><td class="mono">data.promptreports_coverage</td><td>Which agents and seats the policy reaches, and which it does not</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="plan">
+        <h2 class="h2-ref">Plan shows what flips</h2>
+        <p>With a PromptReports account, <code>terraform plan</code> on a policy change will list the decisions from the last 30 days that the new version would flip, next to the usual diff.</p>
+      </section>
+    </div>
+  </div>
+</Layout>
+<style>
+  .tag-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .ref-head .notice { font-size: 15px; }
+</style>

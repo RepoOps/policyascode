@@ -1,0 +1,28 @@
+---
+import { getCollection, render } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+import DocArticle from '../components/DocArticle.astro';
+import { docSlug } from '../lib/docs';
+import { GITHUB } from '../lib/site';
+
+const spec = (await getCollection('docs')).find((d) => docSlug(d) === 'spec');
+const rendered = spec ? await render(spec) : null;
+const title = spec?.data.title ?? 'The POLICY.md format';
+const description =
+  spec?.data.description ??
+  'POLICY.md is Markdown with optional YAML front matter. Prose is guidance, rules blocks are enforced, tests blocks prove the rules do what you meant.';
+const Content = rendered?.Content;
+---
+<Layout title={title} description={description} ogType="article">
+  <DocArticle
+    title={title}
+    description={description}
+    eyebrow={'SPEC \u00b7 v0.1 \u00b7 JSON Schema: policy.schema.json'}
+    headings={rendered?.headings ?? []}
+    sourcePath={spec ? 'docs/spec.md' : undefined}
+  >
+    {Content ? <Content /> : (
+      <p>The spec is published with the docs in the repo. Read <a href={`${GITHUB}/blob/main/docs/spec.md`}>docs/spec.md on GitHub</a>.</p>
+    )}
+  </DocArticle>
+</Layout>

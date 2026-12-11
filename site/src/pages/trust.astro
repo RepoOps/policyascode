@@ -1,0 +1,85 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Badge from '../components/Badge.astro';
+import { GITHUB } from '../lib/site';
+---
+<Layout title="Trust" description="What the policyascode CLI reads, what it sends (nothing), and which rules are enforced and which are advice. License and how to report a security issue.">
+  <section class="band-white top">
+    <div class="wrap stack hero">
+      <span class="eyebrow">TRUST</span>
+      <h1 class="h1-page">What runs, what it reads, what it enforces</h1>
+      <p class="lead-sm">policyascode sits between your agents and your systems, so you should know what it does. This page says it plainly, including where a rule is only advice.</p>
+    </div>
+  </section>
+
+  <div class="wrap body">
+    <section id="data">
+      <h2 class="h2-md">What the CLI reads and sends</h2>
+      <div class="table-wrap">
+        <table class="table" style="min-width:640px">
+          <thead><tr><th scope="col">Command</th><th scope="col">Reads</th><th scope="col">Sends</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">init, build, test, diff, validate</td><td>POLICY.md and your tools' config files</td><td><strong class="ink">Nothing. Runs on your machine.</strong></td></tr>
+            <tr><td class="mono">mcp</td><td>POLICY.md</td><td><strong class="ink">Nothing.</strong> Answers the MCP client that started it, over stdio.</td></tr>
+            <tr><td class="mono">learn <Badge kind="coming" /></td><td>Agent session logs on your machine</td><td>Planned to send nothing; suggestions made locally.</td></tr>
+            <tr><td class="mono">say <Badge kind="coming" /></td><td>Your sentence and the rule fields</td><td>Planned to send those to the model provider whose key you set. Never to us.</td></tr>
+            <tr><td class="mono">preview, publish <Badge kind="pr" /></td><td>The merged policy</td><td>Will send the policy to your PromptReports org, only after you sign in.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The v0.1 CLI makes no network calls and collects no usage data. There is no telemetry to turn off.</p>
+    </section>
+
+    <section id="enforced">
+      <h2 class="h2-md">What is enforced, and what is advice</h2>
+      <p>A rule is only as strong as the place that checks it. From strongest to weakest:</p>
+      <div class="grid grid-220">
+        <div class="card"><span class="eyebrow">ENFORCED</span><strong class="ink">Your own systems</strong><span class="sm">Branch protection, database roles, cloud roles. Holds even if every other layer fails. You set these yourself today.</span></div>
+        <div class="card"><span class="eyebrow">ENFORCED <Badge kind="pr" /></span><strong class="ink">PromptReports gateway</strong><span class="sm">Agents will hold no keys; each approved call will get a short token.</span></div>
+        <div class="card"><span class="eyebrow">ENFORCED</span><strong class="ink">Claude Code permissions</strong><span class="sm"><code>permissions.deny</code> and <code>permissions.ask</code> entries that <code>build</code> writes to .claude/settings.json for shell and file rules.</span></div>
+        <div class="card card-dashed"><span class="eyebrow advice">ADVICE</span><strong class="ink">Prose and instruction files</strong><span class="sm">CLAUDE.md, AGENTS.md, Cursor rules, Copilot instructions. Agents usually follow them; nothing makes them.</span></div>
+      </div>
+      <p><code>policyascode build</code> prints, for each tool, which rules it enforces and which are advice only.</p>
+    </section>
+
+    <section id="supply">
+      <h2 class="h2-md">How releases are built</h2>
+      <p>The source is public on <a href={GITHUB}>GitHub</a>, and the CLI has a short dependency list. Releases will be built in public CI from tagged commits and published to npm with provenance, so you can check which commit built the package you installed.</p>
+    </section>
+
+    <section id="license">
+      <h2 class="h2-md">License and governance</h2>
+      <p>The CLI, the compilers and the JSON Schema are under the Apache 2.0 license. The spec and the docs are under CC BY 4.0. PromptReports maintains the project; changes to the format go through public proposals, and anyone can write a compiler target.</p>
+    </section>
+
+    <section id="security" class="sec-dark">
+      <div class="stack sec-copy">
+        <h2 class="h2-ref dark">Report a security issue</h2>
+        <p>Report privately through GitHub security advisories on the repo, or through the PromptReports trust center. Please do not open a public issue for a security problem.</p>
+      </div>
+      <div class="btns">
+        <a href={`${GITHUB}/security/advisories/new`} class="btn btn-sm white">Report on GitHub</a>
+        <a href="https://promptreports.ai/trust/" class="btn btn-sm ghost-dark">PromptReports trust center</a>
+      </div>
+    </section>
+  </div>
+</Layout>
+<style>
+  .hero { padding-top: 48px; padding-bottom: 40px; gap: 14px; }
+  .body { padding-top: 48px; padding-bottom: 72px; display: flex; flex-direction: column; gap: 48px; font-size: 16px; line-height: 1.6; color: var(--ink-2); }
+  .body section { display: flex; flex-direction: column; gap: 16px; scroll-margin-top: 16px; }
+  .body p { margin: 0; }
+  .ink { color: var(--ink); }
+  .sm { font-size: 14px; }
+  .advice { color: #8a4b00; }
+  .sec-dark { background: var(--ink); color: #f2f3f4; border-radius: 12px; padding: 28px; flex-direction: row !important; flex-wrap: wrap; gap: 20px !important; align-items: center; }
+  .sec-copy { flex: 1 1 360px; min-width: 0; gap: 8px; }
+  .sec-copy p { color: #c9cdd2; font-size: 15px; }
+  .h2-ref.dark { color: #f2f3f4; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; }
+  .white { background: #fff; color: var(--ink); font-weight: 600; }
+  .white:hover { color: var(--ink); background: #eef0f2; }
+  .ghost-dark { border: 1px solid var(--ink-3); color: #f2f3f4; font-weight: 600; }
+  .ghost-dark:hover { color: #fff; border-color: #9aa3ad; }
+  .eyebrow :global(.badge) { margin-left: 6px; }
+</style>
