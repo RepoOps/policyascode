@@ -6,8 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-11
+
 ### Changed
 
+- The `policyascode` package's npm page now carries the full README: the format, an
+  example, every command, MCP setup and use in CI. It was a two-line pointer to
+  `@policyascode/cli`.
 - `init` now says when an existing POLICY.md is some other kind of policy document, and
   suggests writing yours to another file with `--file`, instead of telling you to run `build`.
 
