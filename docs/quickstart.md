@@ -13,6 +13,9 @@ You need Node.js 20 or later. Run these commands in the root of a repo.
 npx policyascode
 ```
 
+If your setup cannot find the `policyascode` package, run `npx @policyascode/cli` instead;
+it is the same CLI.
+
 With no command, `policyascode` runs `init`. It looks for the files your tools already
 read (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`)
 and writes a starter `POLICY.md` that keeps their existing prose and adds two starter rules

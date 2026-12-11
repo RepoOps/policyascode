@@ -26,8 +26,17 @@ jobs:
       - name: Make SBOM
         run: npm sbom -w packages/cli --sbom-format cyclonedx > policyascode-sbom.cdx.json
 
-      - name: Publish to npm with provenance
+      - name: Publish @policyascode/cli to npm with provenance
         working-directory: packages/cli
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # The thin "policyascode" package that makes `npx policyascode` work.
+      # Its folder is not fixed yet; update the path when it lands.
+      - name: Publish policyascode wrapper to npm with provenance
+        if: hashFiles('packages/policyascode/package.json') != ''
+        working-directory: packages/policyascode
         run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

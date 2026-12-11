@@ -74,16 +74,21 @@ compiler writes a rules summary, it keeps each rule next to the prose that expla
 
 A `rules` block holds a YAML list of rules. A file may have any number of `rules` blocks.
 
-Evaluation:
+Evaluation within one file:
 
-1. Collect the rules from every `rules` block, in file order. After a merge, the parent's
-   rules come first (see [Merging](#merging-and-tighten-only)).
+1. Collect the rules from every `rules` block, in file order.
 2. For an action, check each rule in order. A rule matches when its `match.action` matches
    the action key and its `match.when`, if present, is true.
-3. The first matching rule decides. Later rules are not checked.
-4. If no rule matches, the `default` rule decides.
-5. If there is no `default`, the result is `require_approval` with the rule name
-   `(no rule)`.
+3. The first matching rule gives the file's answer. Later rules in the file are not
+   checked.
+4. If no rule in the file matches, the file gives no answer.
+
+For a single file, or for a chain of files joined by `extends`, the final result is:
+
+1. The strictest answer from any file in the chain (see
+   [Merging](#merging-and-tighten-only)).
+2. If no file gives an answer, the org file's `default`.
+3. If there is no `default`, `require_approval` with the rule name `(no rule)`.
 
 ### Rule fields
 
@@ -158,26 +163,34 @@ facts about where the action runs.
 |---|---|
 | Comparison | `==` `!=` `<` `<=` `>` `>=` |
 | Logic | `&&` `\|\|` `!` |
-| Membership | `in` |
-| Size | `size(x)` |
-| Literals | strings in single or double quotes, numbers, `true`, `false` |
+| Membership | `x in ['a', 'b']`, with a list literal or a path that holds a list |
+| Functions | `size(x)`, `x.startsWith(s)`, `x.endsWith(s)`, `x.contains(s)`, `glob(x, pattern)` |
+| Literals | strings in single or double quotes, numbers, `true`, `false`, lists in `[ ]` |
 | Paths | dotted names starting at `args` or `env`, such as `args.branch` |
+
+`glob(x, pattern)` matches a path against a pattern. `*` matches any characters within one
+path segment, and `**` matches across segments: `glob(args.path, 'data/**')` matches
+`data/customers.csv` and `data/exports/2026/q4.csv`; `glob(args.path, 'src/*.ts')` matches
+`src/index.ts` but not `src/lib/util.ts`.
 
 Examples:
 
 ```text
 args.force && args.branch == 'main'
 args.amount > 100
-args.template == 'order_status' || args.template == 'shipping_update'
+args.template in ['order_status', 'shipping_update']
+args.command.startsWith('terraform apply')
+glob(args.path, 'secrets/**')
 size(args.files) > 50
 env.stage != 'production'
 ```
 
-A function not in this list is a validation error. The Claude Code compiler also reads
-`args.command.startsWith('<prefix>')` (see [Compilers](compilers.md)).
+A function not in this list is a validation error.
 
-The behavior of a path that the action does not send is not fixed in v0.1. Write a test for
-each field your rules read, and send that field in the test.
+A path the action did not send is `null`, and any comparison with `null` is false. So
+`args.amount > 100` is false when the action sends no `amount`, and so is
+`args.amount <= 100`. Write a test for each field your rules read, and send that field in
+the test.
 
 ## Tests blocks
 
@@ -198,28 +211,48 @@ A `tests` block holds a YAML list of cases:
   expect: deny
 ```
 
-Tests run against the merged policy, so a folder file's tests see the parent's rules too.
-A run fails if any case gets a different effect.
+Tests run against the whole `extends` chain, so a folder file's tests see the parent's
+rules too. A run fails if any case gets a different effect.
 
 ## Merging and tighten-only
 
-A file with `extends` is a child of the file it names. A chain may run through several
-files.
+A file with `extends` is a child of the file it names. A chain runs from the org file (the
+one with no `extends`) down through each folder file to the one nearest the work.
 
-1. Load the parent first (and its parent, and so on), then the child.
-2. The merged rule list is the parent's rules, then the child's.
-3. The `default` comes from the org file.
-4. Every `id` must be unique across the merged list.
-5. A child rule must have the effect `deny` or `require_approval`. A child rule with
-   `auto_approve` is a validation error that names the parent policy.
+1. Evaluate each file in the chain on its own, as in [Rules blocks](#rules-blocks): the
+   first matching rule in a file gives that file's answer, and a file with no matching rule
+   gives none.
+2. The strictest answer wins. Strictness order: `deny` is stricter than
+   `require_approval`, which is stricter than `auto_approve`.
+3. When two or more files give the same effect, the result names the rule from the deepest
+   file, and the approvers are all the files' approver lists together: the child's
+   approvers must approve as well as the parent's.
+4. If no file gives an answer, the org file's `default` applies. With no `default`, the
+   result is `require_approval` with the rule name `(no rule)`.
 
-Strictness order: `deny` is stricter than `require_approval`, which is stricter than
-`auto_approve`. A child rule whose match overlaps a parent rule is allowed.
+Rules for the files themselves:
 
-Because the parent's rules come first and the first match wins, a child rule takes effect
-for actions the parent's rules do not match. Actions that would fall to the parent's
-`default` are where a child rule does its work. Write tests in the child file to confirm
-each child rule fires.
+- Only the org file may set `default`.
+- Every `id` must be unique across the chain.
+- A child rule must have the effect `deny` or `require_approval`. A child rule with
+  `auto_approve` is a validation error that names the parent file, because it could only
+  ever loosen the policy.
+
+Because the strictest answer wins, a child can tighten any action, including one the
+parent already decides. Example: the org file auto-approves `infra.plan`, and a folder file
+says:
+
+```rules
+- id: payments-prod-plan
+  match:
+    action: infra.plan
+    when: "args.workspace == 'payments-prod'"
+  effect: require_approval
+  approvers: [group:payments]
+```
+
+In that folder, `infra.plan` on `payments-prod` needs approval from `group:payments`, and
+`infra.plan` on any other workspace is still auto-approved by the org file.
 
 ## Critical classes
 

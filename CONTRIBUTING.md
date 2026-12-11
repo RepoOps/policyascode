@@ -10,7 +10,7 @@ Thank you for helping. This project follows the [Code of Conduct](CODE_OF_CONDUC
 ## Repo layout
 
 ```text
-packages/cli/    the policyascode npm package
+packages/cli/    the @policyascode/cli npm package (command: policyascode)
 docs/            the docs, rendered on policyascode.com
 examples/        example POLICY.md files; each must pass `policyascode test`
 rfcs/            proposals to change the format

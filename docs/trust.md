@@ -42,15 +42,12 @@ In v0.1:
 - Releases are built and published by the public GitHub Actions workflow
   `.github/workflows/release.yml` when a maintainer pushes a `v*` tag. Nobody publishes from
   a laptop.
-- The npm package is published with `npm publish --provenance`, so npm shows which commit
+- The npm packages are published with `npm publish --provenance`, so npm shows which commit
   and workflow built it. Check it on the package page on npmjs.com, or with
   `npm audit signatures`.
 - Each release on GitHub has an SBOM attached, made by `npm sbom`.
 
 ## Licenses
-
-<!-- License choice pending owner confirmation. This section is the one place to change it;
-     README.md links here. -->
 
 - Code: [Apache License 2.0](../LICENSE).
 - Docs, including the POLICY.md spec: [CC BY 4.0](LICENSE).

@@ -39,8 +39,8 @@ account changes.
 `POLICY.md` is plain Markdown. The prose is guidance for the agent and for people. The
 `rules` blocks are short YAML that a program can check. The `tests` blocks prove the rules
 do what the prose says, and `policyascode test` runs them in CI. One rule order applies
-everywhere: rules are checked top to bottom, the first match wins, and a folder file can
-only make the org file stricter.
+everywhere: within a file the first matching rule counts, across files the strictest
+answer wins, and a folder file can only make the org file stricter.
 
 ## An open format
 

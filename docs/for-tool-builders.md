@@ -21,14 +21,17 @@ Given an action your agent is about to take, with its key, `args` and `env`:
 3. **Collect blocks in order.** In each file, take every fenced block with the info string
    `rules` or `tests`, top to bottom. Each block is a YAML list. Everything else is prose;
    show it to your model as guidance if you like.
-4. **Merge, tighten only.** Put the org file's rules first, then each child's, down to the
-   nearest file. Reject a child rule with `effect: auto_approve`. Reject duplicate `id`
-   values. Take `default` from the org file.
-5. **First match wins.** Walk the merged list. A rule matches when `match.action` equals
-   the action key (or, when it ends in `*`, the key has one or more segments after the prefix) and `match.when`, if present, is true for `args` and `env`. The first match
-   decides.
-6. **Default.** If nothing matches, use `default`. With no `default`, the answer is
-   `require_approval` with the rule name `(no rule)`.
+4. **Check the chain.** Reject a rule with `effect: auto_approve` in any file that has
+   `extends`. Reject duplicate `id` values across the chain. Take `default` from the org
+   file only.
+5. **First match within each file.** For each file, walk its rules in order. A rule
+   matches when `match.action` equals the action key (or, when it ends in `*`, the key has
+   one or more segments after the prefix) and `match.when`, if present, is true for `args`
+   and `env`. The first match is that file's answer; a file with no match gives none.
+6. **Strictest answer wins, then default.** Take the strictest answer across the files:
+   `deny`, then `require_approval`, then `auto_approve`. On a tie, name the deepest file's
+   rule and join all the approver lists. If no file gave an answer, use `default`; with no
+   `default`, the answer is `require_approval` with the rule name `(no rule)`.
 
 Then act on the effect: go ahead on `auto_approve`, stop and ask the listed `approvers` on
 `require_approval`, and refuse on `deny`. Treat the [critical classes](spec.md#critical-classes)
@@ -43,9 +46,10 @@ against the `tests` blocks in [`examples/`](../examples/); every case there must
 policyascode build --target json
 ```
 
-This writes `.policyascode/policy.json`: the merged policy as JSON, with the rules in
-order, the default, and the policy's sha256 digest. Your code skips steps 1 to 4 and runs
-steps 5 and 6 on the JSON.
+This writes `.policyascode/policy.json`, the policy and its `extends` chain as JSON. The
+file starts with `"$schema": "https://policyascode.com/schema/v0.1.json"`, so you can
+validate it before you trust it. Your code skips steps 1 to 4 and runs steps 5 and 6 on
+the JSON.
 
 Treat the file as build output. Rebuild it whenever `POLICY.md` changes, in CI or when
 your agent starts.
@@ -60,8 +64,13 @@ This starts an MCP server on standard input and output. It does all six steps fo
 
 | Name | Kind | Use |
 |---|---|---|
-| `policy_explain` | tool | Send an action key with optional `args` and `env`. Get back the effect, the rule that decided, and that rule's approvers. |
-| `policy://current` | resource | Read the merged policy. |
+| `policy_explain` | tool | Send `{ action, args?, env? }`. Get back `{ verdict, rule_id, approvers, reason, policy, digest }`. |
+| `policy://current` | resource | Read the policy the server loaded. |
+
+`verdict` is `auto_approve`, `require_approval` or `deny`. `rule_id` is the rule that
+decided, or `default` or `(no rule)`. `approvers` holds every approver list that applies.
+`reason` says why in words. `policy` and `digest` name the policy and its sha256 digest, so
+you can log which version of the policy made the call.
 
 Any agent that speaks MCP can call `policy_explain` before it acts. The server runs on the
 user's machine and makes no network calls.

@@ -61,7 +61,7 @@ support lead. The agent never posts public statements.
 - id: routine-email
   match:
     action: comms.email.send
-    when: "args.template == 'order_status' || args.template == 'shipping_update'"
+    when: "args.template in ['order_status', 'shipping_update']"
   effect: auto_approve
 - id: other-email
   match:
@@ -86,7 +86,7 @@ account.
 - id: account-contact-change
   match:
     action: account.update
-    when: "args.field == 'email' || args.field == 'phone'"
+    when: "args.field in ['email', 'phone']"
   effect: require_approval
   approvers: [group:support-leads]
   timeout: 4h

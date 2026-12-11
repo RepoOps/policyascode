@@ -26,13 +26,14 @@ to adding a new one.
 
 ## Files
 
-Read what you need. Never read the `.env` file; ask me for the value instead.
+Read what you need. Never read `.env` files or anything under `secrets/`; ask me for the
+value instead.
 
 ```rules
 - id: no-env-read
   match:
     action: file.read
-    when: "args.path == '.env'"
+    when: "glob(args.path, '**/.env') || glob(args.path, 'secrets/**')"
   effect: deny
 - id: read-files
   match:
@@ -69,7 +70,10 @@ day.
   args: { command: "npm publish" }
   expect: require_approval
 - action: file.read
-  args: { path: ".env" }
+  args: { path: "apps/web/.env" }
+  expect: deny
+- action: file.read
+  args: { path: "secrets/stripe.key" }
   expect: deny
 - action: file.read
   args: { path: "src/index.ts" }

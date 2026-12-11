@@ -21,7 +21,7 @@ prose into the files each tool reads, so the agent sees it, and that is all pros
 
 A `rules` block is a YAML list. Each rule matches an action (such as `git.push` or
 `payment.refund`), may test the action's arguments, and gives an effect: `auto_approve`,
-`require_approval` or `deny`. Rules are checked in file order and the first match wins.
+`require_approval` or `deny`. Within a file, rules are checked in order and the first match wins.
 
 A rule is only as strong as the thing that checks it. There are three cases in v0.1.
 
@@ -59,8 +59,9 @@ look at the enforced and advice table from `build`.
 ## One file, many folders
 
 A repo can have an org `POLICY.md` at the root and folder files that `extends` it. The
-parent's rules come first, then the child's. A child may add `deny` and `require_approval`
-rules but never `auto_approve`, so a folder can make the policy stricter and never looser.
+files are checked one by one and the strictest answer wins. A child may add `deny` and
+`require_approval` rules but never `auto_approve`, so a folder can make the policy stricter
+and never looser.
 See [Monorepos](guides/monorepos.md).
 
 ## Critical actions

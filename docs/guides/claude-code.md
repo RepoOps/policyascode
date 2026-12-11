@@ -26,8 +26,8 @@ The `claude-code` target writes two files:
 |---|---|
 | `shell.exec`, `when: "args.command == 'npm publish'"`, effect `deny` | `permissions.deny`: `Bash(npm publish)` |
 | `shell.exec`, `when: "args.command.startsWith('terraform apply')"`, effect `require_approval` | `permissions.ask`: `Bash(terraform apply:*)` |
-| `file.read` with an `args.path` glob, effect `deny` | `permissions.deny`: `Read(<glob>)` |
-| `file.write` with an `args.path` glob, effect `require_approval` | `permissions.ask`: `Edit(<glob>)` |
+| `file.read`, `when: "glob(args.path, 'secrets/**')"`, effect `deny` | `permissions.deny`: `Read(secrets/**)` |
+| `file.write`, `when: "glob(args.path, 'migrations/**')"`, effect `require_approval` | `permissions.ask`: `Edit(migrations/**)` |
 | `git.push`, `when: "args.force && args.branch == 'main'"`, effect `deny` | `permissions.deny`: `Bash(git push --force*)` |
 
 Every other rule, including all `auto_approve` rules, is advice: Claude reads it in the

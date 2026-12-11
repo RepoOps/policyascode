@@ -5,11 +5,18 @@ order: 2
 section: Reference
 ---
 
-The npm package is `policyascode` and the command is `policyascode`. Run it with `npx` or
-install it as a dev dependency:
+The command is `policyascode`. Run it with `npx`:
 
 ```sh
-npm install --save-dev policyascode
+npx policyascode
+```
+
+The CLI lives in the npm package `@policyascode/cli`; the `policyascode` package is a thin
+wrapper around it, so `npx policyascode` works. If you need the scoped name, use
+`npx @policyascode/cli`. To pin a version, install it as a dev dependency:
+
+```sh
+npm install --save-dev @policyascode/cli
 ```
 
 No command in v0.1 makes a network call or sends telemetry. See [Trust](trust.md).
@@ -119,8 +126,8 @@ its `extends` chain. It makes no network calls.
 
 | Name | Kind | What it gives |
 |---|---|---|
-| `policy_explain` | tool | Takes an action key with optional `args` and `env`, and returns the effect, the rule that decided, and that rule's approvers. |
-| `policy://current` | resource | The merged policy. |
+| `policy_explain` | tool | Takes `{ action, args?, env? }` and returns `{ verdict, rule_id, approvers, reason, policy, digest }`. |
+| `policy://current` | resource | The policy the server loaded. |
 
 Register it with your MCP client the way that client adds a local stdio server. See
 [For tool builders](for-tool-builders.md).

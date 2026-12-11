@@ -10,7 +10,7 @@ Please do not open a public issue or pull request for a security problem.
 
 Include:
 
-- the version of `policyascode` (`npm ls policyascode` shows it) and of Node.js;
+- the version of `policyascode` (`npm ls @policyascode/cli` shows it) and of Node.js;
 - what you did, what happened, and what you expected;
 - a `POLICY.md` or the smallest set of files that shows the problem, if you can share it.
 

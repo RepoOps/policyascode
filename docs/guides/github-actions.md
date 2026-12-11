@@ -51,8 +51,8 @@ jobs:
 The last step rebuilds the target files and fails if that changed anything. The diff in the
 log shows what is out of date. Run `npx policyascode build` and commit the result to fix it.
 
-To pin the CLI version, add `policyascode` to `devDependencies`, run `npm ci`, and call
-`npx policyascode` without `--yes`.
+To pin the CLI version, add `@policyascode/cli` to `devDependencies`, run `npm ci`, and
+call `npx policyascode` without `--yes`.
 
 ## Folder files
 

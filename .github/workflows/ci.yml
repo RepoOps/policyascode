@@ -21,6 +21,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
+      # npm ci needs package-lock.json. The lockfile is committed when the build
+      # branches merge; until then this step fails.
       - run: npm ci
       - run: npm test
       - run: npm run build

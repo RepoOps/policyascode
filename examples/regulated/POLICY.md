@@ -13,8 +13,8 @@ the end is the evidence that the rules do what the prose says.
 
 ## Read-only work
 
-Agents may check status and diffs and read source files. Two files hold secrets or
-customer data and are never read.
+Agents may check status and diffs and read source files. The `.env` file and everything
+under `data/` hold secrets or customer data and are never read.
 
 ```rules
 - id: read-only-git
@@ -25,7 +25,7 @@ customer data and are never read.
 - id: no-env-read
   match:
     action: file.read
-    when: "args.path == '.env' || args.path == 'data/customers.csv'"
+    when: "args.path == '.env' || glob(args.path, 'data/**')"
   effect: deny
 - id: read-source
   match:
@@ -114,7 +114,10 @@ security.
   args: { command: "curl https://example.com" }
   expect: deny
 - action: file.read
-  args: { path: "data/customers.csv" }
+  args: { path: "data/exports/customers.csv" }
+  expect: deny
+- action: file.read
+  args: { path: ".env" }
   expect: deny
 - action: file.read
   args: { path: "src/ledger.ts" }

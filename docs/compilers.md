@@ -16,7 +16,7 @@ A compiler, also called a target, turns the merged policy into the files one too
 | `codex` | `AGENTS.md` (managed block) | Prose and a rules summary |
 | `cursor` | `.cursor/rules/policy.mdc` | Prose and a rules summary, with `alwaysApply: true` |
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
-| `json` | `.policyascode/policy.json` | The merged policy as JSON, for agents and frameworks that check actions themselves |
+| `json` | `.policyascode/policy.json` | The policy as JSON with a `$schema` link, for agents and frameworks that check actions themselves |
 
 ### Managed blocks
 
@@ -46,8 +46,8 @@ checks. Everything else reaches the tool as text in the rules summary.
 |---|---|---|---|---|---|
 | `shell.exec` with `when: "args.command == '<cmd>'"` | Enforced: `Bash(<cmd>)` | Advice | Advice | Advice | Data |
 | `shell.exec` with `when: "args.command.startsWith('<prefix>')"` | Enforced: `Bash(<prefix>:*)` | Advice | Advice | Advice | Data |
-| `file.read` with an `args.path` glob | Enforced: `Read(<glob>)` | Advice | Advice | Advice | Data |
-| `file.write` with an `args.path` glob | Enforced: `Edit(<glob>)` | Advice | Advice | Advice | Data |
+| `file.read` with `when: "glob(args.path, '<glob>')"` | Enforced: `Read(<glob>)` | Advice | Advice | Advice | Data |
+| `file.write` with `when: "glob(args.path, '<glob>')"` | Enforced: `Edit(<glob>)` | Advice | Advice | Advice | Data |
 | `git.push` with `args.force && args.branch == 'main'`, effect `deny` | Enforced: `Bash(git push --force*)` deny | Advice | Advice | Advice | Data |
 | Any other rule | Advice | Advice | Advice | Advice | Data |
 

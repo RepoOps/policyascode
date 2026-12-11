@@ -1,6 +1,6 @@
 ---
 title: Monorepos
-description: One org POLICY.md at the root, stricter folder files below it, and how first-match-wins plays out when they merge.
+description: One org POLICY.md at the root, stricter folder files below it, and how the strictest answer wins when they merge.
 order: 6
 section: Guides
 ---
@@ -34,26 +34,43 @@ extends: ../../POLICY.md
 
 ## How the merge plays out
 
-The parent's rules come first, then the folder file's, and the first match wins. So a
-folder rule decides only for actions that no parent rule matches.
+Each file is checked on its own: within a file, the first matching rule gives that file's
+answer. Across the chain, the strictest answer wins (`deny`, then `require_approval`, then
+`auto_approve`). If no file has a matching rule, the org file's `default` applies.
 
-That works well for new action keys. In the example, the org file says nothing about
-`payout.*`, so the payments folder's `deny` rule decides:
+So a folder file can tighten any action, even one the org file already decides. In the
+[platform team example](../../examples/platform-team/), the org file auto-approves
+`infra.plan`. The payments folder asks for approval when the plan targets the production
+payments workspace:
 
-```tests
-- action: payout.create
-  expect: deny
+```rules
+- id: payments-prod-plan
+  match:
+    action: infra.plan
+    when: "args.workspace == 'payments-prod'"
+  effect: require_approval
+  approvers: [group:payments]
+  timeout: 1h
+  on_expire: reject
 ```
 
-It does not work for an action the parent already decides. If the org file auto-approves
-`infra.plan`, a folder rule that asks for approval on `infra.plan` never fires. Two ways to
-handle that:
+Its tests prove both sides:
 
-- Narrow the parent rule with `when`, so it no longer matches the folder's case.
-- Move the stricter rule up into the org file, with a `when` that names the folder's case.
+```tests
+- action: infra.plan
+  args: { workspace: "payments-prod" }
+  expect: require_approval
+- action: infra.plan
+  args: { workspace: "payments-staging" }
+  expect: auto_approve
+```
 
-Either way, put a test in the folder file for each rule it adds. If a test fails, a parent
-rule is matching first.
+When the org file and a folder file give the same effect, the result names the folder
+file's rule and keeps both approver lists. In the example, a deploy of the payments service
+needs the platform group (org file) and the payments group (folder file).
+
+A folder file can never loosen the org file. An `auto_approve` rule in a folder file is a
+validation error, because the strictest answer would win anyway.
 
 ## Building and testing
 
