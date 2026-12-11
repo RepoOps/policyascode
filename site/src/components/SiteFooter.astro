@@ -108,5 +108,9 @@ const sibs = [
   .sibs { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
   .sibs a { color: var(--ink-2); text-decoration: none; display: flex; align-items: center; gap: 6px; }
   .sibs a span { width: 8px; height: 8px; border-radius: 50%; }
+  @media (max-width: 640px) {
+    .col { gap: 2px; }
+    .col a, .sibs a { padding: 6px 0; }
+  }
   .legal { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 13px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 18px; }
 </style>

@@ -168,7 +168,14 @@ pre.code { background: var(--code-bg); border-radius: 10px; padding: 16px 18px; 
 .ref-head { display: flex; flex-direction: column; gap: 12px; }
 .ref-head p { font-size: 18px; }
 @media (max-width: 760px) {
-  .ref-nav { position: static; max-width: none; flex-basis: 100%; border-bottom: 1px solid var(--line); padding-bottom: 16px; }
+  .ref-nav {
+    position: static; max-width: none; flex-basis: 100%; border-bottom: 1px solid var(--line); padding-bottom: 12px;
+    flex-direction: row; flex-wrap: wrap; gap: 0 16px;
+  }
+  .ref-nav .back, .ref-nav strong { flex-basis: 100%; }
+  .ref-nav a { padding: 8px 0; }
+  .ref-nav .back { padding: 4px 0; margin-bottom: 6px; }
+  .ref-nav .sub { padding-left: 0; }
   .ref { gap: 24px; }
 }
 
