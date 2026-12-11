@@ -1,0 +1,9 @@
+{
+  "name": "policyascode-monorepo",
+  "private": true,
+  "workspaces": ["packages/*", "site"],
+  "scripts": {
+    "test": "npm -w packages/cli test",
+    "build": "npm -w packages/cli run build && npm -w site run build"
+  }
+}
