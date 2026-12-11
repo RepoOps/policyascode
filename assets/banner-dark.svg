@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="440" viewBox="0 0 1280 440" role="img" aria-label="One POLICY.md compiles to Claude Code, Codex, Cursor, Copilot, JSON for any agent, and MCP for any client">
+  <rect width="1280" height="440" fill="#0D0F12"/>
+  <g font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+    <g transform="translate(64 56)">
+      <rect x="1" y="1" width="38" height="38" rx="9" fill="none" stroke="#7BC8A4" stroke-width="3"/>
+      <path d="M11 14l6 6-6 6M21 26h9" fill="none" stroke="#7BC8A4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="56" y="30" font-size="28" font-weight="700" fill="#F2F3F4">policyascode</text>
+    </g>
+    <text x="64" y="160" font-size="52" font-weight="700" fill="#F2F3F4">One POLICY.md</text>
+    <text x="64" y="220" font-size="52" font-weight="700" fill="#F2F3F4">for every AI agent.</text>
+    <text x="64" y="268" font-size="20" fill="#B4BAC1">How to act, what is allowed, and who approves.</text>
+    <text x="64" y="296" font-size="20" fill="#B4BAC1">Written once, read by every agent from every vendor.</text>
+    <rect x="64" y="332" width="300" height="48" rx="8" fill="#1A1E23"/>
+    <text x="84" y="363" font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="18" fill="#7BC8A4">$</text>
+    <text x="104" y="363" font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="18" fill="#E6E8EB">npx policyascode</text>
+  </g>
+  <g font-family="SFMono-Regular, Consolas, Menlo, monospace" font-size="14">
+    <rect x="640" y="70" width="270" height="300" rx="12" fill="#1A1E23"/>
+    <text x="660" y="100" fill="#9AA3AD">POLICY.md</text>
+    <text x="660" y="136" fill="#F2A65A"># How we ship</text>
+    <text x="660" y="160" fill="#C9CDD2">Small changes. Tests</text>
+    <text x="660" y="180" fill="#C9CDD2">before every PR.</text>
+    <text x="660" y="214" fill="#7BC8A4">```rules</text>
+    <text x="660" y="236" fill="#E6E8EB">- id: prod-deploy</text>
+    <text x="660" y="256" fill="#E6E8EB">  effect: require_</text>
+    <text x="660" y="276" fill="#E6E8EB">          approval</text>
+    <text x="660" y="296" fill="#E6E8EB">  approvers:</text>
+    <text x="660" y="316" fill="#E6E8EB">    [group:oncall]</text>
+    <text x="660" y="340" fill="#7BC8A4">```</text>
+  </g>
+  <g fill="none" stroke="#2F5D50" stroke-width="2">
+    <path d="M910 220 C 960 220, 960 92, 1010 92"/>
+    <path d="M910 220 C 960 220, 960 144, 1010 144"/>
+    <path d="M910 220 C 960 220, 960 196, 1010 196"/>
+    <path d="M910 220 C 960 220, 960 248, 1010 248"/>
+    <path d="M910 220 C 960 220, 960 300, 1010 300"/>
+    <path d="M910 220 C 960 220, 960 352, 1010 352"/>
+  </g>
+  <g font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="17">
+    <g fill="#15181C" stroke="#2A3038">
+      <rect x="1010" y="72" width="210" height="40" rx="8"/>
+      <rect x="1010" y="124" width="210" height="40" rx="8"/>
+      <rect x="1010" y="176" width="210" height="40" rx="8"/>
+      <rect x="1010" y="228" width="210" height="40" rx="8"/>
+      <rect x="1010" y="280" width="210" height="40" rx="8"/>
+      <rect x="1010" y="332" width="210" height="40" rx="8"/>
+    </g>
+    <g fill="#F2F3F4">
+      <text x="1028" y="98">Claude Code</text>
+      <text x="1028" y="150">Codex</text>
+      <text x="1028" y="202">Cursor</text>
+      <text x="1028" y="254">GitHub Copilot</text>
+      <text x="1028" y="306">Any agent, as JSON</text>
+      <text x="1028" y="358">Any MCP client</text>
+    </g>
+  </g>
+</svg>

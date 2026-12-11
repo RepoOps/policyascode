@@ -1,0 +1,80 @@
+<p align="center">
+  <a href="https://policyascode.com"><img alt="One POLICY.md for every AI agent" src="https://raw.githubusercontent.com/RepoOps/policyascode/main/assets/banner-light.svg" width="100%"></a>
+</p>
+
+# policyascode
+
+**One POLICY.md for every AI agent.** Tell every agent how to act, what it may do, and who has to approve the rest. policyascode turns your POLICY.md into the files Claude Code, Codex, Cursor and Copilot already read, and any other agent can read it as JSON or ask it over MCP.
+
+[Website](https://policyascode.com) &middot; [Quickstart](https://policyascode.com/docs/quickstart) &middot; [Format spec](https://policyascode.com/spec) &middot; [GitHub](https://github.com/RepoOps/policyascode)
+
+## Start
+
+```bash
+npx policyascode            # find your AI tools, write a starter POLICY.md
+npx policyascode build      # write each tool's files
+npx policyascode test       # run the tests blocks, exit 1 on a miss
+```
+
+If `npx policyascode` is not found, run `npx @policyascode/cli`. Same tool.
+
+## A POLICY.md
+
+````markdown
+---
+policy: acme-coding-agents
+---
+
+# How we ship
+
+Ship small changes behind flags. Run the tests before you open a pull request.
+
+```rules
+- id: no-force-push-main
+  match: { action: "git.push", when: "args.force && args.branch == 'main'" }
+  effect: deny
+- id: prod-deploy
+  match: { action: "code.deploy.*", when: "env == 'production'" }
+  effect: require_approval
+  approvers: [group:platform-oncall]
+```
+
+```tests
+- action: git.push
+  args: { force: true, branch: main }
+  expect: deny
+```
+````
+
+Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It works the same for a support agent (`payment.refund`) or an ops agent as for code.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `policyascode` / `init` | Writes a starter POLICY.md from your existing AGENTS.md, CLAUDE.md and other files. Never overwrites one. |
+| `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. |
+| `test` | Runs every `tests` block. |
+| `diff` | Shows what `build` would change. |
+| `validate` | Checks the file. Errors read `file:line:column code message`. |
+| `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
+
+Add it to any MCP client:
+
+```bash
+claude mcp add policyascode -- npx policyascode mcp
+```
+
+Everything runs on your machine. Nothing is sent anywhere, and there is no telemetry.
+
+## When advice is not enough
+
+Most tools read a file as advice. When your team needs every rule to hold, for every agent, the [PromptReports family](https://promptreports.ai) has a named person approve risky actions and keeps a signed record of every decision, all through one MCP server.
+
+```bash
+claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
+```
+
+## License
+
+Apache 2.0. The spec and docs are under CC BY 4.0. Made by [PromptReports](https://promptreports.ai).
