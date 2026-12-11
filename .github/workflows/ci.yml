@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+      # Run each example's tests blocks with the CLI built above.
+      # The CLI entry path may change; update it here if packages/cli moves its output.
+      - name: Test examples
+        run: |
+          for dir in \
+            examples/solo \
+            examples/startup-team \
+            examples/platform-team \
+            examples/platform-team/services/payments \
+            examples/regulated \
+            examples/support-agent
+          do
+            echo "== $dir"
+            node packages/cli/dist/cli.js test --cwd "$dir"
+          done

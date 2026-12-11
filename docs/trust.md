@@ -1,0 +1,63 @@
+---
+title: Trust
+description: What each command reads and sends, what is enforced and what is advice, how releases are built, licenses, and how to report a security problem.
+order: 1
+section: Trust
+---
+
+## What each command reads and sends
+
+In v0.1, nothing leaves your machine. The CLI makes no network calls and has no telemetry.
+
+| Command | Reads | Writes | Sends |
+|---|---|---|---|
+| `init` | `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md` | `POLICY.md`, only if none exists | Nothing |
+| `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
+| `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
+| `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
+| `validate` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
+| `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
+
+`npx policyascode` downloads the package from the npm registry the first time you run it.
+That is npm's network call, not ours. Install the package as a dev dependency if you want
+to pin the version.
+
+## Enforced and advice
+
+`POLICY.md` prose is guidance. A rule is enforced only where a tool or a service checks it.
+In v0.1:
+
+- Claude Code enforces shell, file and force push rules through `.claude/settings.json`.
+- Codex, Cursor and Copilot get every rule as text. They are advice for those tools.
+- The `json` target and the MCP server give the full rules to any program that checks them.
+- PromptReports enforces approval rules for actions routed through it, and holds critical
+  actions for a person even when a rule says `auto_approve`.
+
+`policyascode build` prints the split for your own policy. See [Concepts](concepts.md) and
+[Compilers](compilers.md).
+
+## How releases are built
+
+- The source is public at [github.com/RepoOps/policyascode](https://github.com/RepoOps/policyascode).
+- Releases are built and published by the public GitHub Actions workflow
+  `.github/workflows/release.yml` when a maintainer pushes a `v*` tag. Nobody publishes from
+  a laptop.
+- The npm package is published with `npm publish --provenance`, so npm shows which commit
+  and workflow built it. Check it on the package page on npmjs.com, or with
+  `npm audit signatures`.
+- Each release on GitHub has an SBOM attached, made by `npm sbom`.
+
+## Licenses
+
+<!-- License choice pending owner confirmation. This section is the one place to change it;
+     README.md links here. -->
+
+- Code: [Apache License 2.0](../LICENSE).
+- Docs, including the POLICY.md spec: [CC BY 4.0](LICENSE).
+
+## Reporting a security problem
+
+Report it privately through a GitHub security advisory:
+[github.com/RepoOps/policyascode/security/advisories/new](https://github.com/RepoOps/policyascode/security/advisories/new).
+Please do not open a public issue. [SECURITY.md](../SECURITY.md) says what to include and
+what happens next.

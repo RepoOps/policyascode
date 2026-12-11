@@ -1,0 +1,83 @@
+---
+title: Quickstart
+description: Write a POLICY.md, compile it for your agents and test it, in about two minutes.
+order: 1
+section: Get started
+---
+
+You need Node.js 20 or later. Run these commands in the root of a repo.
+
+## 1. Create POLICY.md
+
+```sh
+npx policyascode
+```
+
+With no command, `policyascode` runs `init`. It looks for the files your tools already
+read (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`)
+and writes a starter `POLICY.md` that keeps their existing prose and adds two starter rules
+with tests. If a `POLICY.md` already exists, `init` leaves it alone.
+
+## 2. Read it and add a rule
+
+Open `POLICY.md`. Prose is guidance. A fenced `rules` block holds rules a program can
+check. Add one under any heading:
+
+````md
+## Git
+
+Never force push to main.
+
+```rules
+- id: no-force-push-main
+  match:
+    action: git.push
+    when: "args.force && args.branch == 'main'"
+  effect: deny
+```
+````
+
+## 3. Add a test
+
+Add a `tests` block that says what should happen:
+
+````md
+```tests
+- action: git.push
+  args: { force: true, branch: "main" }
+  expect: deny
+```
+````
+
+## 4. Test
+
+```sh
+npx policyascode test
+```
+
+`test` checks every case against the policy and exits with code 1 if any case gets a
+different result. Put it in CI; see the [GitHub Actions guide](guides/github-actions.md).
+
+## 5. Build
+
+```sh
+npx policyascode build
+```
+
+`build` validates the file, then writes the files your tools read, such as a managed block
+in `CLAUDE.md` and `AGENTS.md`, the file `.cursor/rules/policy.mdc`, and deny and ask
+entries in `.claude/settings.json`. [The CLI reference](cli.md#build) says which targets it
+picks. It prints a
+table of which rules each tool enforces and which it only sees as advice. The force push
+rule above becomes a `Bash(git push --force*)` deny entry for Claude Code, and advice text
+for the others.
+
+Commit `POLICY.md` and the built files. Each tool reads its file from the repo on every
+machine that checks it out.
+
+## Next
+
+- [Concepts](concepts.md): what is enforced and what is advice.
+- [The POLICY.md spec](spec.md): every field.
+- [Examples](../examples/): a solo developer, a startup, a platform team, a regulated team
+  and a support agent.
