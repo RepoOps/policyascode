@@ -65,6 +65,12 @@ export function demoteHeadings(text: string, minLevel: number): string {
 export function starterPolicy(name: string, detected: string[], imported: Imported[]): string {
   const fm = ['---', `policy: ${yamlString(name)}`, 'spec: "0.1"'];
   if (detected.length) fm.push(`applies_to: [${detected.join(', ')}]`);
+  fm.push(
+    '# Anything no rule covers is allowed. To lock down, change auto_approve to',
+    '# require_approval and add approvers, for example [role:maintainer].',
+    'default:',
+    '  effect: auto_approve',
+  );
   fm.push('---', '');
 
   const body: string[] = [
@@ -110,10 +116,10 @@ export function starterPolicy(name: string, detected: string[], imported: Import
     '  action: shell.exec',
     '  args: { command: "rm -rf build" }',
     '  expect: require_approval',
-    '- name: a normal push matches no rule, so it needs approval',
+    '- name: a normal push matches no rule, so the default allows it',
     '  action: git.push',
     '  args: { force: false, branch: feature }',
-    '  expect: require_approval',
+    '  expect: auto_approve',
     '```',
     '',
   );
