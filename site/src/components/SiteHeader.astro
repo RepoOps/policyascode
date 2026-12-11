@@ -43,10 +43,9 @@ const isCurrent = (href: string) => path === href || (href === '/docs' && path.s
       {nav.map((n) => (
         <a href={n.href} aria-current={isCurrent(n.href) ? 'page' : undefined}>{n.name}</a>
       ))}
-      <a href={GITHUB}>GitHub</a>
     </nav>
     <div class="header-cta">
-      <a href="https://app.promptreports.ai/" class="btn btn-ghost">Sign in</a>
+      <a href={GITHUB} class="btn btn-ghost">Star on GitHub</a>
       <a href="/docs/quickstart" class="btn btn-dark">Get started free</a>
     </div>
   </div>
