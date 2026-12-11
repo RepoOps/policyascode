@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Bundle the CLI and the library into dist/ with esbuild, so the published packages have no
 // runtime dependencies. Writes THIRD_PARTY_NOTICES.md with the license of every bundled
 // package, and copies the bundle into the thin "policyascode" package next door.
@@ -67,9 +68,13 @@ writeFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), notices);
 // packages are devDependencies, and the published packages have no dependencies.
 const self = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const purl = (name, version) => `pkg:npm/${name.startsWith('@') ? '%40' + name.slice(1) : name}@${version}`;
+// A stable serial number per release: the same name and version always give the same one.
+const h = createHash('sha256').update(`${self.name}@${self.version}`).digest('hex');
+const serialNumber = `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 const sbom = {
   bomFormat: 'CycloneDX',
   specVersion: '1.5',
+  serialNumber,
   version: 1,
   metadata: {
     component: { type: 'application', 'bom-ref': purl(self.name, self.version), name: self.name, version: self.version, purl: purl(self.name, self.version), licenses: [{ license: { id: self.license } }] },
