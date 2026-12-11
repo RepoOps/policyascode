@@ -7,11 +7,13 @@ export interface PermissionMapping {
 }
 
 /**
- * Map a rule to Claude Code permission entries, or undefined when the rule can only be advice.
+ * Map a rule to Claude Code permission entries, or undefined when no entry means the same thing.
  * Only deny and require_approval rules map; Claude Code has no first-match order, and an allow
- * entry could loosen a later rule.
+ * entry could loosen a later rule. An entry is never broader than the rule as the hook applies
+ * it: when Claude Code's pattern would also catch calls the rule does not, no entry is written
+ * and the PreToolUse hook alone decides the rule.
  */
-export function claudePermissions(rule: MergedRule): PermissionMapping | undefined {
+export function claudePermissions(rule: MergedRule, v01 = false): PermissionMapping | undefined {
   if (rule.effect === 'auto_approve') return undefined;
   const list = rule.effect === 'deny' ? 'deny' : 'ask';
   let expr: Expr | undefined;
@@ -22,11 +24,12 @@ export function claudePermissions(rule: MergedRule): PermissionMapping | undefin
       return undefined;
     }
   }
-  const entries = entriesFor(rule.match.action, expr);
+  const entries = entriesFor(rule.match.action, expr, v01);
   return entries && entries.length ? { list, entries } : undefined;
 }
 
-function entriesFor(action: string, expr: Expr | undefined): string[] | undefined {
+/** `v01` gives the entries version 0.1 wrote, so a build can find and replace them. */
+function entriesFor(action: string, expr: Expr | undefined, v01 = false): string[] | undefined {
   switch (action) {
     case 'shell.exec':
       if (!expr) return ['Bash'];
@@ -36,17 +39,34 @@ function entriesFor(action: string, expr: Expr | undefined): string[] | undefine
       const tool = action === 'file.read' ? 'Read' : 'Edit';
       if (!expr) return [tool];
       return mapDisjuncts(expr, 'path', (kind, v) => {
-        if (kind === 'eq' || kind === 'glob') return `${tool}(${v})`;
-        if (kind === 'prefix') return `${tool}(${v}**)`;
-        return undefined;
+        if (v01) return kind === 'prefix' ? `${tool}(${v}**)` : `${tool}(${v})`;
+        if (kind === 'prefix') return v.endsWith('/') ? pathEntry(tool, v + '**') : undefined;
+        return pathEntry(tool, v);
       });
     }
     case 'git.push':
       if (!expr) return ['Bash(git push:*)'];
-      return forcePush(expr) ? ['Bash(git push --force*)'] : undefined;
+      return forcePush(expr, v01) ? ['Bash(git push --force*)'] : undefined;
     default:
       return undefined;
   }
+}
+
+/**
+ * A Read or Edit entry for a POLICY.md path pattern, anchored so it means the same thing.
+ * POLICY.md paths are relative to the repo root, so they get a leading "/" (Claude Code reads
+ * that as the project folder); an absolute path gets "//". Claude Code reads the pattern as a
+ * gitignore pattern, where a pattern that matches a folder also matches every file under it, so
+ * a last segment with a single "*" (such as "*.env") could match more than the rule does and is
+ * left to the hook. So is any pattern with characters gitignore treats specially.
+ */
+function pathEntry(tool: string, pattern: string): string | undefined {
+  let p = pattern.replace(/^\.\//, '');
+  if (/[?[\]!#\\]/.test(p) || /^[A-Za-z]:/.test(p) || p.startsWith('~')) return undefined;
+  const last = p.split('/').filter(Boolean).pop() ?? '';
+  if (last.includes('*') && last !== '**') return undefined;
+  p = '/' + p; // "docs/x" becomes "/docs/x"; "/etc/x" becomes "//etc/x"
+  return `${tool}(${p})`;
 }
 
 type Kind = 'eq' | 'prefix' | 'glob';
@@ -89,20 +109,17 @@ function recognize(e: Expr, fieldName: string): Array<[Kind, string]> | undefine
   return undefined;
 }
 
-/** `args.force`, `args.force == true`, optionally `&& args.branch == '<name>'`. */
-function forcePush(e: Expr): boolean {
-  const parts = flatten(e, '&&');
-  let force = false;
-  for (const p of parts) {
-    if (isArgsField(p, 'force') || (p.kind === 'binary' && p.op === '==' && isArgsField(p.left, 'force') && p.right.kind === 'lit' && p.right.value === true)) {
-      force = true;
-    } else if (p.kind === 'binary' && p.op === '==' && isArgsField(p.left, 'branch') && isString(p.right)) {
-      // Claude Code cannot see the branch; the entry blocks every force push, which is stricter.
-    } else {
-      return false;
-    }
+/**
+ * `args.force` or `args.force == true` alone. A rule that also names a branch gets no entry:
+ * Claude Code cannot see the branch, so `Bash(git push --force*)` would block force pushes to
+ * every branch. The hook reads the branch and decides those rules.
+ */
+function forcePush(e: Expr, v01 = false): boolean {
+  if (v01) {
+    const parts = flatten(e, '&&');
+    return parts.some((p) => forcePush(p)) && parts.every((p) => forcePush(p) || (p.kind === 'binary' && p.op === '==' && isArgsField(p.left, 'branch') && isString(p.right)));
   }
-  return force;
+  return isArgsField(e, 'force') || (e.kind === 'binary' && e.op === '==' && isArgsField(e.left, 'force') && e.right.kind === 'lit' && e.right.value === true);
 }
 
 function flatten(e: Expr, op: '||' | '&&'): Expr[] {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -11,7 +11,9 @@ import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
 import { validateCommand } from './commands/validate.js';
 
-export const VERSION: string = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
+import { VERSION } from './version.js';
+
+export { VERSION };
 
 export const HELP = `policyascode ${VERSION}: one POLICY.md for every AI agent
 
@@ -29,6 +31,9 @@ Commands:
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only.
+  hook claude-code
+              Claude Code PreToolUse hook: reads one tool call as JSON on stdin and
+              prints deny or ask when a POLICY.md rule says so. build installs it.
 
 Options:
   --cwd <dir>        Run in this folder instead of the current one
@@ -36,13 +41,15 @@ Options:
   --target <names>   build or diff only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
+  --hook-command <c> build: the command the claude-code hook entry runs
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
 
 policyascode makes no network calls and sends no telemetry.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'validate', 'mcp', 'help'];
+const COMMANDS = ['init', 'build', 'test', 'diff', 'validate', 'mcp', 'hook', 'help'];
+const HOOKS = ['claude-code'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
   let parsed;
@@ -56,6 +63,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         file: { type: 'string' },
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
+        'hook-command': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -80,8 +88,17 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err(`error: unknown command "${command}". Commands: ${COMMANDS.filter((c) => c !== 'help').join(', ')}`);
     return 1;
   }
-  if (positionals.length > 1) {
+  if (command === 'hook') {
+    if (!positionals[1] || !HOOKS.includes(positionals[1]) || positionals.length > 2) {
+      io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
+      return 1;
+    }
+  } else if (positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
+    return 1;
+  }
+  if (values['hook-command'] !== undefined && command !== 'build' && command !== 'diff') {
+    io.err('error: --hook-command works with build and diff');
     return 1;
   }
   if (values.target && command !== 'build' && command !== 'diff') {
@@ -92,6 +109,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     cwd: resolve(values.cwd ?? process.cwd()),
     ...(values.file ? { file: values.file } : {}),
     ...(values.target ? { target: values.target } : {}),
+    ...(values['hook-command'] !== undefined ? { hookCommand: values['hook-command'] } : {}),
     exitCode: Boolean(values['exit-code']),
     io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
   };
@@ -108,6 +126,18 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       return diffCommand(opts);
     case 'validate':
       return validateCommand(opts);
+    case 'hook': {
+      const { runHook } = await import('./hook/claude-code.js');
+      const stdin = await readStdin();
+      const projectDir = process.env.CLAUDE_PROJECT_DIR;
+      const out = runHook(stdin, {
+        ...(values.cwd ? { cwd: opts.cwd } : {}),
+        ...(opts.file ? { file: opts.file } : {}),
+        ...(projectDir ? { projectDir } : {}),
+      });
+      if (out) io.out(out);
+      return 0;
+    }
     case 'mcp': {
       const { runStdioServer } = await import('./mcp/server.js');
       await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION });
@@ -115,6 +145,12 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     }
   }
   return 1;
+}
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 /** True when this module is the program being run, including through an npm bin link. */

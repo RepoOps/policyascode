@@ -4,7 +4,7 @@ import { UsageError, compileAll, fsContext, loadOrReport, selectTargets, type Co
 export function diffCommand(opts: CommandOptions): number {
   const policy = loadOrReport(opts, true);
   if (!policy) return 1;
-  const ctx = fsContext(opts.cwd);
+  const ctx = fsContext(opts.cwd, opts);
   let compiled;
   try {
     compiled = compileAll(policy, ctx, selectTargets(policy, ctx, opts.target));

@@ -11,6 +11,8 @@ export interface TargetContext {
   read: (relPath: string) => string | undefined;
   /** True when a file or folder exists, relative to cwd. */
   exists: (relPath: string) => boolean;
+  /** claude-code: the command its PreToolUse hook entry runs, instead of the one it picks. */
+  hookCommand?: string;
 }
 
 export interface OutputFile {

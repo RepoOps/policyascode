@@ -16,20 +16,22 @@ Agents in this repo write TypeScript and run the tests before they push.
 Ask before anything that deletes files in bulk. Never pipe curl into a shell.
 
 - `tests-ok`: allow `shell.exec` when `args.command == 'npm test'`, no approval needed.
-- `no-curl-pipe`: deny `shell.exec` when `args.command.startsWith('curl') && args.command.contains('| sh')`.
-- `ask-rm`: `shell.exec` when `args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']` needs approval from role:maintainer. Enforced by .claude/settings.json (Bash(rm -rf:*), Bash(git clean -fdx), Bash(git reset --hard)).
+- `no-curl-pipe`: deny `shell.exec` when `args.command.startsWith('curl') && args.command.contains('| sh')`. Enforced by the policyascode PreToolUse hook in .claude/settings.json.
+- `ask-rm`: `shell.exec` when `args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']` needs approval from role:maintainer. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entries Bash(rm -rf:*), Bash(git clean -fdx), Bash(git reset --hard).
 
 ## Files and git
 
 Secrets stay out of agent context.
 
-- `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`. Enforced by .claude/settings.json (Read(**/.env*)).
-- `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng. Enforced by .claude/settings.json (Edit(package-lock.json)).
-- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by .claude/settings.json (Bash(git push --force*)).
+- `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`. Enforced by the policyascode PreToolUse hook in .claude/settings.json.
+- `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entry Edit(/package-lock.json).
+- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .claude/settings.json.
 
 ## Deploys
 
 - `deploy-prod`: `code.deploy.*` when `env.stage == 'production'` needs approval from group:release (2 approvals); expires after 4h (then reject); escalates to role:oncall after 1h. Risk: critical.
 
 If no rule matches: require approval from group:eng.
+
+<!-- policyascode:settings {"deny":[],"ask":["Bash(rm -rf:*)","Bash(git clean -fdx)","Bash(git reset --hard)","Edit(/package-lock.json)"],"hook":"npx -y --prefer-offline policyascode@0.2 hook claude-code"} -->
 <!-- policyascode:end -->

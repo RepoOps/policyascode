@@ -4,7 +4,7 @@ import { UsageError, compileAll, fsContext, loadOrReport, selectTargets, table, 
 export function buildCommand(opts: CommandOptions): number {
   const policy = loadOrReport(opts);
   if (!policy) return 1;
-  const ctx = fsContext(opts.cwd);
+  const ctx = fsContext(opts.cwd, opts);
   let compiled;
   try {
     compiled = compileAll(policy, ctx, selectTargets(policy, ctx, opts.target));
@@ -33,6 +33,9 @@ export function buildCommand(opts: CommandOptions): number {
     for (const line of table([header, ...rows])) opts.io.out(line);
     opts.io.out('');
     opts.io.out('enforced: the tool blocks or asks on its own. advice: the agent gets the rule as text and is trusted to follow it.');
+    if (compiled.some((c) => c.target.name === 'claude-code')) {
+      opts.io.out('claude-code: a PreToolUse hook in .claude/settings.json checks each tool call against POLICY.md before it runs.');
+    }
   }
   opts.io.out(`Policy "${policy.policy}" ${policy.digest}`);
   return 0;

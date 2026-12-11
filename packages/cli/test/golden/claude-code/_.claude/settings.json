@@ -1,20 +1,27 @@
 {
   "model": "opus",
   "permissions": {
-    "allow": [
-      "Bash(npm run lint)"
-    ],
-    "deny": [
-      "Read(./secrets/**)",
-      "Read(**/.env*)",
-      "Bash(git push --force*)"
-    ],
+    "allow": ["Bash(npm run lint)"],
+    "deny": ["Read(./secrets/**)"],
     "ask": [
       "Bash(rm -rf:*)",
       "Bash(git clean -fdx)",
       "Bash(git reset --hard)",
-      "Edit(package-lock.json)"
+      "Edit(/package-lock.json)"
     ]
   },
-  "hooks": {}
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx -y --prefer-offline policyascode@0.2 hook claude-code",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
 }

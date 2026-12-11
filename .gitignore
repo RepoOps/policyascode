@@ -5,3 +5,5 @@ dist/
 .policyascode/
 /.claude/*
 !/.claude/settings.json
+THIRD_PARTY_NOTICES.md
+packages/policyascode/policy.schema.json

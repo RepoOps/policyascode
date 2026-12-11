@@ -23,7 +23,8 @@ describe('end to end with the built binary', () => {
       const build = node(['build'], dir);
       expect(build.status, build.stderr).toBe(0);
       expect(build.stdout).toMatch(/no-force-push-main\s+enforced/);
-      expect(read(dir, '.claude/settings.json')).toContain('Bash(git push --force*)');
+      expect(read(dir, '.claude/settings.json')).toContain('policyascode@');
+      expect(read(dir, '.claude/settings.json')).toContain('hook claude-code');
       const test = node(['test'], dir);
       expect(test.status).toBe(0);
       expect(test.stdout).toContain('3 passed, 0 failed');

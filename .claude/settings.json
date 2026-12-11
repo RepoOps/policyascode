@@ -1,12 +1,25 @@
 {
   "permissions": {
     "deny": [
-      "Bash(git push --force*)",
       "Bash(npm publish:*)"
     ],
     "ask": [
-      "Edit(.github/workflows/**)",
-      "Edit(docs/spec.md)"
+      "Edit(/.github/workflows/**)",
+      "Edit(/docs/spec.md)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/packages/cli/dist/cli.js\" hook claude-code",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

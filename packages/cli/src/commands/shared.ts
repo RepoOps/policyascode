@@ -22,12 +22,15 @@ export interface CommandOptions {
   file?: string;
   target?: string;
   exitCode?: boolean;
+  /** build and diff: the command the claude-code hook entry runs. */
+  hookCommand?: string;
   io: Io;
 }
 
-export function fsContext(cwd: string): TargetContext {
+export function fsContext(cwd: string, opts: { hookCommand?: string } = {}): TargetContext {
   return {
     cwd,
+    ...(opts.hookCommand !== undefined ? { hookCommand: opts.hookCommand } : {}),
     read: (rel) => {
       const p = join(cwd, rel);
       try {
