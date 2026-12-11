@@ -1,6 +1,6 @@
 {
   "name": "policyascode",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Runs @policyascode/cli, so `npx policyascode` works. One POLICY.md for every AI agent.",
   "type": "module",
   "license": "Apache-2.0",
@@ -21,7 +21,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@policyascode/cli": "0.1.0"
+    "@policyascode/cli": "0.1.1"
   },
   "publishConfig": {
     "access": "public"

@@ -4,7 +4,14 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - [RELEASE DATE]
+## [0.1.1] - 2026-12-11
+
+### Changed
+
+- Released from GitHub Actions through npm trusted publishing, with npm provenance and a
+  CycloneDX software bill of materials on the GitHub release. The code is the same as 0.1.0.
+
+## [0.1.0] - 2026-12-11
 
 First release.
 
