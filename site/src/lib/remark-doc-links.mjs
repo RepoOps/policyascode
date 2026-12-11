@@ -29,6 +29,8 @@ export default function remarkDocLinks() {
       const suffix = hash ? `#${hash}` : '';
       if (!relDocs.startsWith('..') && !path.isAbsolute(relDocs)) {
         if (/\.md$/i.test(target)) node.url = docUrl(relDocs) + suffix;
+        // Other files in docs/ (docs/LICENSE) are not site pages; send them to GitHub.
+        else if (target) node.url = REPO + path.relative(path.resolve(docsDir, '..'), abs).replace(/\\/g, '/') + suffix;
         return;
       }
       const relRepo = path.relative(path.resolve(docsDir, '..'), abs).replace(/\\/g, '/');

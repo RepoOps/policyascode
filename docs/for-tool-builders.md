@@ -68,7 +68,7 @@ This starts an MCP server on standard input and output. It does all six steps fo
 | `policy://current` | resource | Read the policy the server loaded. |
 
 `verdict` is `auto_approve`, `require_approval` or `deny`. `rule_id` is the rule that
-decided, or `default` or `(no rule)`. `approvers` holds every approver list that applies.
+decided, or `(default)` or `(no rule)`. `approvers` holds every approver list that applies.
 `reason` says why in words. `policy` and `digest` name the policy and its sha256 digest, so
 you can log which version of the policy made the call.
 

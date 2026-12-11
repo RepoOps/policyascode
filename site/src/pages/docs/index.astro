@@ -46,7 +46,7 @@ const cli = [
   <div class="wrap ref lib">
     <nav aria-label="Docs sections" class="ref-nav">
       <strong>On this page</strong>
-      <a href="#start">Get started</a>
+      <a href="#start">First commands</a>
       {sections.map((s) => <a href={`#${s.id}`}>{s.name}</a>)}
       <a href="#overviews">Overviews</a>
       <a href="#cli">CLI</a>
@@ -58,12 +58,12 @@ const cli = [
 
     <div class="ref-main lib-main">
       <section id="start">
-        <h2 class="h2-md">Get started</h2>
+        <h2 class="h2-md">First commands</h2>
         <div class="term">
-          <div class="term-bar"><span>Three commands</span></div>
+          <div class="term-bar"><span>Run in the root of a repo</span></div>
 <pre><span class="c-dim"># find your AI tools and write a starter POLICY.md</span>
 npx policyascode
-<span class="c-dim"># write CLAUDE.md, AGENTS.md, Cursor, Copilot and JSON files</span>
+<span class="c-dim"># write the files each AI tool reads, and print what each one enforces</span>
 npx policyascode build
 <span class="c-dim"># check the policy does what you meant</span>
 npx policyascode test
@@ -133,8 +133,8 @@ npx @policyascode/cli</pre>
       <section id="examples">
         <h2 class="h2-md">Example policies</h2>
         <a href={`${GITHUB}/tree/main/examples`} class="card" data-search="examples example policies">
-          <strong class="card-title">Four example POLICY.md files on GitHub</strong>
-          <span class="card-text sm">Each one passes <code>policyascode test</code>. Copy one as a starting point.</span>
+          <strong class="card-title">Five example policies on GitHub</strong>
+          <span class="card-text sm">A solo developer, a startup, a platform team, a regulated team and a support agent. Each one passes <code>policyascode test</code>. Copy one as a starting point.</span>
         </a>
       </section>
 
@@ -184,7 +184,7 @@ npx @policyascode/cli</pre>
   .search { display: flex; gap: 10px; flex-wrap: wrap; max-width: 720px; margin: 0; }
   .search input { flex: 1 1 360px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 16px; font-family: inherit; background: #fff; }
   .popular { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
-  .popular a { text-decoration: none; }
+  .popular a { text-decoration: none; padding: 4px 0; }
   .popular span[aria-hidden] { color: var(--line-strong); }
   .lib-main { gap: 48px; }
   .lib-main section { gap: 16px; }

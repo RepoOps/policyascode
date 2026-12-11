@@ -217,7 +217,7 @@ targets rebuilt: claude-code, codex, cursor, copilot, json</pre>
         <div class="stack gap-14 musts">
           <div><span class="c-green mono">MUST</span><span>Answers come back with the effect the rule sets, the rule id and who approves.</span></div>
           <div><span class="c-orange mono">SHOULD</span><span>Prose stays guidance. The agent reads the reasons in CLAUDE.md, AGENTS.md or policy.json, and prose never grants a permission.</span></div>
-          <div><span class="mono" style="color:#9AA3AD">NEVER</span><span>No agent can change the policy that gates it. A change to POLICY.md is a pull request a person merges.</span></div>
+          <div><span class="mono" style="color:#9AA3AD">NEVER</span><span>An agent should never change the policy that gates it. Protect POLICY.md with branch protection and code owners, so a change is a pull request a person merges.</span></div>
         </div>
         <p class="dark-note">The connected org policy, ContextFile packets and the decision ledger <Badge kind="pr" /></p>
         <p class="dark-note"><a href="/docs/for-tool-builders">How tool builders read POLICY.md</a></p>

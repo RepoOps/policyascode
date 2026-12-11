@@ -26,6 +26,10 @@ No command in v0.1 makes a network call or sends telemetry. See [Trust](trust.md
 | Flag | Meaning |
 |---|---|
 | `--cwd <dir>` | Run as if started in `<dir>`. The CLI reads `<dir>/POLICY.md` and follows its `extends` chain. |
+| `--file <path>` | Read this policy file instead of `POLICY.md`. |
+| `-q`, `--quiet` | For `init` and `build`, print only errors. |
+| `-h`, `--help` | Show the help. |
+| `-v`, `--version` | Show the version. |
 
 ## Exit codes
 
@@ -59,11 +63,14 @@ policyascode build --target json
 
 | Flag | Meaning |
 |---|---|
-| `--target <name>` | Build one target: `claude-code`, `codex`, `cursor`, `copilot` or `json`. |
+| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`. |
 
 `build` validates the policy, merges the `extends` chain, and writes the files for each
 target. Without `--target`, it builds the targets named in `applies_to`. When a file has no
-`applies_to`, it builds the targets whose tools it finds in the repo.
+`applies_to`, it builds the targets whose tools it finds in the repo, and when it finds
+none, the four tool targets (`claude-code`, `codex`, `cursor`, `copilot`). The `json`
+target is built when `--target` or `applies_to` names it, or, with neither, when
+`.policyascode/policy.json` already exists.
 
 When it finishes, `build` prints a table with one row per rule and one column per target,
 marking each cell enforced or advice. Read it after every change; a rule that you expected
@@ -93,7 +100,8 @@ policyascode diff --target cursor
 
 | Flag | Meaning |
 |---|---|
-| `--target <name>` | Show one target only. |
+| `--target <names>` | Show only these targets, comma separated. |
+| `--exit-code` | Exit with code 1 when a file would change. Use it in CI. |
 
 `diff` shows what `build` would change in each target file, without writing anything.
 Use it in review to see how a policy change reaches each tool.
