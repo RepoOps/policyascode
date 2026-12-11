@@ -6,7 +6,8 @@ Every part (CLI, docs, site) must agree with this file. Change it only by asking
 ## Layout
 
 ```
-packages/cli/        npm package "policyascode" (bin: policyascode)
+packages/cli/        npm package "@policyascode/cli" (bin: policyascode)
+packages/policyascode/ thin npm package "policyascode" that runs @policyascode/cli
   src/parse/         POLICY.md -> Policy
   src/schema/        policy.schema.json and validation
   src/eval/          rule matching and `when` expressions
@@ -39,7 +40,7 @@ POLICY.md is Markdown with optional YAML front matter.
 |---|---|---|
 | id | string | unique in the merged policy |
 | match.action | string | action key; `*` matches one or more dot-separated segments at the end, e.g. `code.deploy.*` |
-| match.when | string | expression over `args`, `env`; CEL subset: `== != < <= > >= && || !`, `in` (with list literals like `['a','b']`), functions `size(x)`, `x.startsWith(s)`, `x.endsWith(s)`, `x.contains(s)`, `glob(x, pattern)` (`*` within a path segment, `**` across segments), string/number/bool literals, dotted paths. A path the action did not send is `null`, and any comparison with `null` is false. Unknown functions are a validation error. |
+| match.when | string | expression over `args`, `env`; CEL subset: `== != < <= > >= && || !`, `in` (with list literals like `['a','b']`), functions `size(x)`, `x.startsWith(s)`, `x.endsWith(s)`, `x.contains(s)`, `glob(x, pattern)` (`*` within a path segment, `**` across zero or more segments, so `**/.env` matches `.env` at the root), string/number/bool literals, dotted paths. A path the action did not send is `null`, and any comparison with `null` is false. Unknown functions are a validation error. |
 | effect | enum | `auto_approve`, `require_approval`, `deny` |
 | approvers | list | `group:<name>` or `role:<name>`; required when effect is require_approval |
 | required_approvals | int >= 1 | |
