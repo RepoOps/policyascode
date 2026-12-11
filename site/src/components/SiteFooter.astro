@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { GITHUB, PRICING } from '../lib/site';
+import { GITHUB, LEGAL_PAGES_LIVE, PRICING } from '../lib/site';
 
 const cols = [
   {
@@ -41,8 +41,12 @@ const cols = [
       ['What the CLI reads and sends', '/trust#data'],
       ['What is enforced', '/trust#enforced'],
       ['Report a security issue', '/trust#security'],
-      // Privacy and Terms go back here when promptreports.ai/privacy/ and /terms/ are live.
-      // Both return 404 today.
+      ...(LEGAL_PAGES_LIVE
+        ? [
+            ['Privacy', 'https://promptreports.ai/privacy/'],
+            ['Terms', 'https://promptreports.ai/terms/'],
+          ]
+        : []),
     ],
   },
 ];
