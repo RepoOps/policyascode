@@ -5,6 +5,15 @@ order: 1
 section: Guides
 ---
 
+## What the hook is for
+
+The hook stops an agent from doing what the policy forbids by mistake, or because
+instructions injected into its context told it to. It is not a sandbox against an agent that
+sets out to work around it: a shell is too expressive to read completely, and a determined
+agent can always find a form the hook does not see. To contain that, run agents in a
+sandbox, a container or a separate OS account that has no access to the resources you need
+to protect.
+
 ## What gets written
 
 ```sh
@@ -56,10 +65,19 @@ a default of `require_approval` would otherwise ask about every file read.
 Claude Code asks the person at the keyboard. It cannot route the request to the approvers a
 rule names; the reason names them so that person knows who should decide.
 
-In `bypassPermissions` mode Claude Code runs a call the hook answers "ask" without asking
-anyone (we saw this with Claude Code 2.1.321). No person can approve a call there, so in that
-mode the hook answers "deny" wherever it would answer "ask", and says why. In `dontAsk` mode
-Claude Code denies those calls itself.
+What happens to an "ask" depends on the session's permission mode. We tested each mode with
+Claude Code 2.1.321 in `claude -p`, where no person can answer:
+
+| Mode | What Claude Code did with the hook's "ask" |
+|---|---|
+| `default`, `acceptEdits`, `plan` | Asks the person; in `-p` the call did not run |
+| `auto` | Claude Code's docs say auto mode still shows prompts a hook forces; in `-p` the call did not run, so the classifier did not approve it |
+| `dontAsk` | The call did not run |
+| `bypassPermissions` | The call ran without asking anyone |
+
+Because of the last row, in `bypassPermissions` the hook answers "deny" wherever it would
+answer "ask", and says why. Claude Code mods (plugins that hook into permission requests) can
+approve calls a hook sends to a prompt; if you install one, it decides those calls.
 
 ### Which policy applies
 
@@ -79,16 +97,26 @@ A `deny` rule that matches still wins.
   `~/.claude/settings.json` or `~/.claude/settings.local.json` (where `disableAllHooks` would
   turn the hook off).
 - A write inside the `dist` folder of the running hook, or of `node_modules/policyascode` or
-  `node_modules/@policyascode/cli` in the project. Deleting that code only stops the hook,
-  which then blocks calls when the entry has `"onFailure": "block"`.
-- Deleting or moving a folder that holds one of those files, such as `rm -rf .claude` or a
-  folder with a `POLICY.md` in it.
-- A shell glob that matches one of them, such as `rm -rf *`.
-- git commands that write those files: `checkout` or `restore` of the file, `rm`, `mv`,
-  `stash push` with the path, and `apply` or `am` of a patch that names it. git commands that
-  can rewrite any tracked file (`reset --hard`, `stash`, `checkout` or `switch` of a branch,
-  `clean`, `merge`, `pull`, `rebase`, `cherry-pick`, `revert`) ask when a `POLICY.md` or
-  settings file has uncommitted changes; the hook runs `git status` for that.
+  `node_modules/@policyascode/cli` in the project. Deleting that code, for example with
+  `rm -rf node_modules`, does not ask: it only stops the hook, which then blocks calls when
+  the entry has `"onFailure": "block"`.
+- Deleting or moving a folder that holds one of the protected files, such as `rm -rf .claude`
+  or a folder with a `POLICY.md` in it. A `POLICY.md` under a folder is found with
+  `git ls-files`, so ignored folders such as `node_modules` are not searched; outside git the
+  hook looks a few levels down and skips `node_modules`.
+- A copy, move or sync whose destination would replace a protected file or the hook's code:
+  `cp -r src/. node_modules/policyascode/`, `rsync -a src/ node_modules/policyascode/`,
+  `cp -T`, or `cp x .claude/settings.json`. Copying into an existing folder adds the source
+  inside it (`folder/name`), so only that path counts.
+- A shell glob that matches one of them, or a folder holding one, such as `rm -rf *` or
+  `rm -rf .cl*`. The hook expands the glob against the disk.
+- git commands that would change one, found by asking git (each check is capped at 5
+  seconds; a failure or timeout asks): `checkout` and `restore` of paths, including folders
+  such as `.` (`git diff` between the source and the working tree); `checkout`, `switch`,
+  `reset --hard`, `merge`, `rebase` and `pull` (`git diff` against the target);
+  `revert` and `cherry-pick` (the files the commit changes); `stash pop` and `stash apply`
+  (`git stash show`); `stash push` (uncommitted changes); `clean` (untracked policy files);
+  `rm` and `mv` of the path; and `apply` or `am` of a patch file that names one.
 - `policyascode build`, however it is started, since it rewrites the hook entry.
 - A write whose path holds `$` or a backtick the hook cannot expand, and a read like that when
   the policy has a `file.read` rule.
@@ -164,11 +192,11 @@ hook:
 
 File rules apply to the file tools and to shell commands whose words name the file:
 
-- writes: output redirections (`>`, `>>`, `>|`, `2>`), `tee`, `cp` and `mv` destinations,
-  `install`, `ln`, `rsync`, `scp`, `touch`, `truncate`, `mkdir`, `chmod`, `sed -i`, `perl -i`,
-  `dd of=`, `curl -o`, `wget -O`, git `checkout`/`restore`/`stash push` of a path and the
-  files a patch names for `git apply`, and PowerShell's `Set-Content`, `Add-Content`,
-  `Out-File`, `New-Item` and `Copy-Item`;
+- writes: output redirections (`>`, `>>`, `>|`, `2>`), `tee`, the path each source of `cp`,
+  `mv`, `install`, `ln`, `rsync` or `scp` lands at, `touch`, `truncate`, `mkdir`, `chmod`,
+  `sed -i`, `perl -i`, `dd of=`, `curl -o`, `wget -O`, git `checkout`/`restore`/`stash push`
+  of a path, the files a patch names for `git apply`, and PowerShell's `Set-Content`,
+  `Add-Content`, `Out-File`, `New-Item`, `Copy-Item` and `Move-Item`;
 - deletes and moves (checked as `file.write`): `rm`, `rmdir`, `unlink`, `shred`, `mv` sources,
   `git rm`, `git mv`, `Remove-Item`, `Move-Item`;
 - reads: `cat`, `head`, `tail`, `less`, `more`, `type`, `Get-Content`, `source`, `<`, `cp`
@@ -191,12 +219,21 @@ These are limits of 0.2. Keep important rules in review and tests as well.
 - `npm install` or `npm ci` replacing `node_modules`, including the hook's own copy.
 - A glob or variable in a path that the hook cannot match to a rule's names.
 - Paths on network shares (`\\host\C$\...`) are checked as absolute paths outside the repo.
+- A patch read from standard input (`git apply -`, `git am < file`): the hook cannot see the
+  files it names.
+- A path whose written parts could not name a protected file or a path a rule names, such as
+  `"$F"` or `$(mktemp)`; the hook asks only when the written parts could match.
+- The record of the entries `build` owns lives in two files anyone with write access can
+  edit: the CLAUDE.md comment and `.policyascode/claude-code.json`. Someone who changes both
+  the same way can make `build` remove an entry; `build` prints each removal.
 
 ### When POLICY.md is broken or the hook cannot run
 
 If `POLICY.md` has a validation error, or is missing while the hook entry is still in
 `.claude/settings.json`, the hook answers "ask" for every tool call and says why. A broken
-policy never lets a call through unchecked, and you can still approve the edit that fixes it.
+policy never lets a call through unchecked. In a mode that asks a person you can approve the
+edit that fixes it; in `bypassPermissions` the ask becomes a deny, so fix the file yourself
+outside the session.
 
 If the hook command itself cannot run (Node is missing, the package is not installed or
 cannot be downloaded, or the call takes longer than the entry's `timeout` of 60 seconds),

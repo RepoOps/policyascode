@@ -23,11 +23,33 @@ export interface ShellOptions {
   pwd?: string;
 }
 
+export interface Copy {
+  sources: string[];
+  dest: string;
+  /** -t DIR: every source lands inside dest. */
+  intoDir?: boolean;
+  /** -T: dest is replaced by the source itself, never a folder to copy into. */
+  noTargetDir?: boolean;
+}
+
+/** What a git command can change, for the hook to check with git itself. */
+export type GitCheck =
+  /** Working tree files under `paths` (all when absent) end up as in `ref`, or as in the index. */
+  | { kind: 'diff'; ref?: string; paths?: string[] }
+  /** The changes of these commits are applied (cherry-pick) or undone (revert). */
+  | { kind: 'commits'; commits: string[] }
+  /** A stash is applied. */
+  | { kind: 'stash'; stash?: string }
+  /** The tree is merged with or rebased onto `ref` (or the upstream). */
+  | { kind: 'merge'; ref?: string }
+  /** Untracked files are deleted. */
+  | { kind: 'clean' };
+
 export interface GitTouch {
   /** Paths a git command writes: checkout or restore of files, rm, mv, stash push, apply. */
   paths: string[];
-  /** The command can rewrite any tracked file: reset --hard, stash, checkout of a branch. */
-  wholeTree?: boolean;
+  /** What git would change, checked against the protected files by running git. */
+  check?: GitCheck;
   /** Patch files whose targets the command writes. */
   patches?: string[];
   /** The paths are deleted or moved away (git rm, git mv). */
@@ -49,6 +71,8 @@ export interface SimpleCommand {
   reads: string[];
   /** Files or folders the command deletes or moves away: rm, mv sources, Remove-Item, git rm. */
   removes: string[];
+  /** cp, mv, rsync and the like: what lands where. Resolved against the disk by the hook. */
+  copies: Copy[];
   /** Found by scanning code another interpreter runs, not parsed as a command. */
   indirect?: boolean;
   /** For cd, pushd and Set-Location: the folder it moves to. */
@@ -485,7 +509,7 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
     }
   }
   const core = stripWrappers(words, ctx.ci);
-  const cmd: SimpleCommand = { words, core, alts: [], text, writes: [...writes], reads: [...reads], removes: [] };
+  const cmd: SimpleCommand = { words, core, alts: [], text, writes: [...writes], reads: [...reads], removes: [], copies: [] };
   const prog = core[0] ?? '';
   const args = core.slice(1);
   const nonOptions = (list: string[], valued: string[] = []) => {
@@ -565,14 +589,18 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
 
   // Files a command plainly writes or reads.
   if (prog === 'tee') cmd.writes.push(...expand(nonOptions(args)));
-  if (prog === 'cp' || prog === 'mv' || prog === 'install' || prog === 'ln') {
+  if (['cp', 'mv', 'install', 'ln', 'rsync', 'scp'].includes(prog)) {
+    const valued = ['-t', '--target-directory', '-S', '--suffix', '-m', '--mode', '-o', '--owner', '-g', '--group', '-e', '--rsh', '--exclude', '--include', '--filter', '-f'];
+    const files = expand(nonOptions(args, valued));
     const t = args.findIndex((a) => a === '-t' || a.startsWith('--target-directory'));
-    if (t !== -1) cmd.writes.push(expandPath(args[t]!.includes('=') ? args[t]!.split('=')[1]! : args[t + 1] ?? '', ctx));
-    else {
-      const files = nonOptions(args, ['-S', '--suffix', '-m', '--mode', '-o', '--owner', '-g', '--group']);
-      if (files.length >= 2) cmd.writes.push(expandPath(files[files.length - 1]!, ctx));
+    const noTargetDir = args.some((a) => a === '-T' || a === '--no-target-directory');
+    if (t !== -1) {
+      const dir = expandPath(args[t]!.includes('=') ? args[t]!.split('=')[1]! : args[t + 1] ?? '', ctx);
+      cmd.copies.push({ sources: files.filter((f) => f !== dir), dest: dir, intoDir: true });
+    } else if (files.length >= 2) {
+      cmd.copies.push({ sources: files.slice(0, -1), dest: files[files.length - 1]!, ...(noTargetDir ? { noTargetDir: true } : {}) });
     }
-    if (prog === 'mv') cmd.removes.push(...expand(nonOptions(args, ['-t', '--target-directory', '-S', '--suffix']).slice(0, -1)));
+    if (prog === 'mv') cmd.removes.push(...(t !== -1 ? files : files.slice(0, -1)));
   }
   if (['rm', 'rmdir', 'unlink', 'shred'].includes(prog)) cmd.removes.push(...expand(nonOptions(args)));
   if (['touch', 'truncate', 'mkdir', 'chmod', 'chown'].includes(prog)) {
@@ -597,14 +625,27 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
     }
     const copyLike = ['copy-item', 'cpi', 'copy', 'move-item', 'mi', 'move'].includes(lc);
     const removeLike = ['remove-item', 'ri', 'del', 'erase'].includes(lc);
-    const targets = expand([...named, ...(copyLike ? pos.slice(-1) : pos.slice(0, 1))]);
-    (removeLike ? cmd.removes : cmd.writes).push(...targets);
+    if (copyLike) {
+      const src: string[] = [];
+      const loose: string[] = [];
+      let to: string | undefined;
+      for (let i = 0; i < args.length; i++) {
+        const x = args[i]!;
+        if (/^-destination$/i.test(x)) to = args[++i];
+        else if (/^-(path|literalpath)$/i.test(x)) src.push(args[++i] ?? '');
+        else if (/^-(filter|include|exclude)$/i.test(x)) i += 1;
+        else if (!x.startsWith('-')) loose.push(x);
+      }
+      if (to === undefined) to = loose.pop();
+      const sources = expand([...src, ...loose]);
+      if (to !== undefined && sources.length) cmd.copies.push({ sources, dest: expandPath(to, ctx) });
+    } else {
+      (removeLike ? cmd.removes : cmd.writes).push(...expand([...named, ...pos.slice(0, 1)]));
+    }
     if (lc === 'move-item' || lc === 'mi' || lc === 'move') cmd.removes.push(...expand(pos.slice(0, -1)));
   }
   if (prog === 'cp' || prog === 'install' || prog === 'ln' || prog === 'rsync' || prog === 'scp') {
-    const files = nonOptions(args, ['-t', '--target-directory', '-S', '--suffix', '-m', '--mode', '-o', '--owner', '-g', '--group']);
-    cmd.reads.push(...expand(files.slice(0, -1)));
-    if (prog === 'rsync' || prog === 'scp') cmd.writes.push(...expand(files.slice(-1)));
+    for (const c of cmd.copies) cmd.reads.push(...c.sources);
   }
   if (['grep', 'egrep', 'fgrep', 'rg', 'ag', 'awk', 'gawk', 'sed'].includes(prog) && !(prog === 'sed' && args.some((a) => /^-[a-z]*i/.test(a) || a.startsWith('--in-place')))) {
     const hasScript = args.some((a) => a === '-e' || a === '-f' || a.startsWith('--regexp') || a.startsWith('--file') || a.startsWith('--expression'));
@@ -893,40 +934,74 @@ export function gitTouches(args: string[]): GitTouch | undefined {
     }
     return out;
   };
+  const optionValue = (names: string[]) => {
+    for (let k = 0; k < rest.length; k++) {
+      const a = rest[k]!;
+      for (const n of names) {
+        if (a === n) return rest[k + 1];
+        if (a.startsWith(n + '=')) return a.slice(n.length + 1);
+      }
+    }
+    return undefined;
+  };
   switch (sub) {
     case 'checkout': {
-      if (dash !== -1) return { paths: rest.slice(dash + 1) };
+      if (dash !== -1) {
+        const before = plain(rest.slice(0, dash));
+        const paths = rest.slice(dash + 1);
+        return { paths, check: { kind: 'diff', ...(before[0] ? { ref: before[0] } : {}), paths } };
+      }
       const pos = plain(rest);
-      return pos.length >= 2 ? { paths: pos.slice(1) } : { paths: [], wholeTree: true };
+      if (pos.length >= 2) return { paths: pos.slice(1), check: { kind: 'diff', ref: pos[0]!, paths: pos.slice(1) } };
+      // A branch switch; -b with no start point changes no file.
+      if (rest.some((a) => a === '-b' || a === '-B' || a === '--orphan') && pos.length === 0) return undefined;
+      return { paths: [], check: { kind: 'diff', ref: pos[0] ?? 'HEAD' } };
     }
-    case 'restore':
-      return { paths: dash !== -1 ? rest.slice(dash + 1) : plain(rest) };
+    case 'restore': {
+      const paths = dash !== -1 ? rest.slice(dash + 1) : plain(rest);
+      const ref = optionValue(['--source', '-s']);
+      return { paths, check: { kind: 'diff', ...(ref ? { ref } : {}), paths } };
+    }
     case 'rm':
     case 'mv':
       return { paths: dash !== -1 ? [...plain(rest.slice(0, dash)), ...rest.slice(dash + 1)] : plain(rest), remove: true };
-    case 'switch':
-      return { paths: [], wholeTree: true };
-    case 'reset':
-      return rest.includes('--hard') || rest.includes('--merge') || rest.includes('--keep') ? { paths: [], wholeTree: true } : dash !== -1 ? { paths: rest.slice(dash + 1) } : undefined;
+    case 'switch': {
+      const pos = plain(rest.filter((a) => a !== '-c' && a !== '-C' && a !== '--create'));
+      if (rest.some((a) => a === '-c' || a === '-C' || a === '--create') && pos.length <= 1) return undefined;
+      return { paths: [], check: { kind: 'diff', ref: pos[pos.length - 1] ?? 'HEAD' } };
+    }
+    case 'reset': {
+      const pos = plain(rest.slice(0, dash === -1 ? undefined : dash));
+      if (rest.includes('--hard') || rest.includes('--merge') || rest.includes('--keep')) return { paths: [], check: { kind: 'diff', ref: pos[0] ?? 'HEAD' } };
+      return undefined; // --soft and --mixed leave the working tree alone
+    }
     case 'stash': {
       const action = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'push';
-      if (action !== 'push' && action !== 'save' && action !== 'pop' && action !== 'apply' && action !== 'drop' && action !== '-p') return undefined;
       const tail = rest[0] === action ? rest.slice(1) : rest;
+      if (action === 'pop' || action === 'apply') {
+        const ref = plain(tail)[0];
+        return { paths: [], check: { kind: 'stash', ...(ref ? { stash: ref } : {}) } };
+      }
+      if (action !== 'push' && action !== 'save') return undefined;
       const d = tail.indexOf('--');
       const paths = action === 'push' ? (d !== -1 ? tail.slice(d + 1) : plain(tail)) : [];
-      return paths.length ? { paths } : { paths: [], wholeTree: true };
+      return { paths, check: { kind: 'diff', ref: 'HEAD', ...(paths.length ? { paths } : {}) } };
     }
     case 'clean':
-      return { paths: [], wholeTree: true };
+      return { paths: [], check: { kind: 'clean' } };
     case 'apply':
     case 'am':
       return { paths: [], patches: plain(rest) };
     case 'merge':
-    case 'pull':
     case 'rebase':
+    case 'pull': {
+      const pos = plain(rest);
+      const ref = sub === 'pull' ? (pos.length >= 2 ? `${pos[0]}/${pos[1]}` : undefined) : pos[pos.length - 1];
+      return { paths: [], check: { kind: 'merge', ...(ref ? { ref } : {}) } };
+    }
     case 'cherry-pick':
     case 'revert':
-      return { paths: [], wholeTree: true };
+      return { paths: [], check: { kind: 'commits', commits: plain(rest).length ? plain(rest) : ['HEAD'] } };
     default:
       return undefined;
   }

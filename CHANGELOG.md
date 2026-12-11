@@ -10,21 +10,26 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- What the hook is for, stated in the docs: it stops an agent from breaking a rule by mistake
+  or because injected instructions told it to. It is not a sandbox against an agent that sets
+  out to get around it; run agents in a sandbox, container or separate OS account for that.
 - `policyascode hook claude-code`, a Claude Code `PreToolUse` hook. It reads one tool call as
   JSON on stdin, maps it to POLICY.md actions, checks them with the same engine as `test` and
   `policy_explain`, and prints `deny` for a matching `deny` rule and `ask` for a matching
   `require_approval` rule. It prints nothing for `auto_approve`, for the policy's `default`
   and for calls no action maps to, so Claude Code's own settings decide those. It never
   prints `allow`. When POLICY.md is missing or has errors it prints `ask` with the reason. It
-  makes no network call. In a `bypassPermissions` session, where Claude Code would run an
-  "ask" without asking, it answers `deny` instead.
+  makes no network call. In a `bypassPermissions` session, where Claude Code runs an "ask"
+  without asking (tested with Claude Code 2.1.321), it answers `deny` instead. The guide
+  records what each permission mode did with an "ask".
 - Built-in protections: the hook asks before a write, delete or move of any `POLICY.md` in
   the repo, the project's and the user's `.claude/settings.json` and `settings.local.json`,
-  or the hook's own code; before deleting or moving a folder that holds one; before git
-  commands that write them (`checkout`, `restore`, `rm`, `mv`, `stash push`, `apply`) or that
-  can rewrite the tree while one has uncommitted changes (`reset --hard`, `stash`, branch
-  `checkout`); before `policyascode build`; and before a write to a path with a variable it
-  cannot expand.
+  or the hook's own code; before deleting or moving a folder that holds one (globs included);
+  before a copy, move or sync whose destination would replace one; before git commands that
+  would change one, checked by asking git (`checkout`, `restore`, `switch`, `reset --hard`,
+  `merge`, `rebase`, `pull`, `revert`, `cherry-pick`, `stash`, `clean`, `rm`, `mv`, `apply`);
+  before `policyascode build`; and before a write to a path with a variable it cannot expand
+  when the rest of the path could name one. Deleting `node_modules` does not ask.
 - The mapping. `Bash`, `PowerShell` and `Monitor` become `shell.exec` for the whole command
   line and for each command found in it, `git.push` with `force`, `branch` and `remote` for
   each `git push`, and `file.write` or `file.read` for files a command plainly names

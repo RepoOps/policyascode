@@ -105,7 +105,7 @@ npx policyascode diff     # see what would change, write nothing
 | Any agent | `.policyascode/policy.json` | Whatever your code checks | |
 | Any MCP client | `policyascode mcp` | Whatever your agent checks | |
 
-We print that table because a rule an agent can ignore is advice, and you should know which is which. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
+We print that table because a rule an agent can ignore is advice, and you should know which is which. The Claude Code hook stops an agent from breaking a rule by mistake or because injected instructions told it to; it is not a sandbox against an agent that sets out to get around it. For that, run agents in a sandbox, container or separate OS account with no access to what you need to protect. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
 
 ## Any agent, any vendor
 

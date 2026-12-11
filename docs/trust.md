@@ -25,6 +25,14 @@ to pin the version.
 ## Enforced and advice
 
 `POLICY.md` prose is guidance. A rule is enforced only where a tool or a service checks it.
+
+The hook stops an agent from doing what the policy forbids by mistake, or because
+instructions injected into its context told it to. It is not a sandbox against an agent that
+sets out to work around it: a shell is too expressive to read completely, and a determined
+agent can always find a form the hook does not see. To contain that, run agents in a
+sandbox, a container or a separate OS account that has no access to the resources you need
+to protect.
+
 Today:
 
 - Claude Code runs the `PreToolUse` hook that `build` adds to `.claude/settings.json` before

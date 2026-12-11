@@ -300,7 +300,8 @@ describe('second review repros', () => {
       'rm -rf *',
       'cp x .claude/settings.json',
       'echo {} > ~/.claude/settings.json',
-      'echo x > $UNKNOWN/k',
+      'echo x > $X/.claude/settings.json',
+      'echo x > $D/secrets/k',
       'npx policyascode build --hook-command "true hook claude-code"',
       'node node_modules/policyascode/dist/cli.js build',
     ]) {
@@ -315,6 +316,8 @@ describe('second review repros', () => {
     expect(call('Edit', { file_path: join(R, 'CLAUDE.md'), old_string: 'a', new_string: 'b' })).toBe('NONE');
     expect(call('Write', { file_path: join(R, '.policyascode', 'claude-code.json'), content: '{}' })).toBe('NONE');
     expect(run('rm -rf build')).toBe('NONE');
+    // A path whose written parts could not name anything protected does not ask.
+    for (const cmd of ['echo x > $UNKNOWN/k', 'echo x > "$F"', 'echo x > $(mktemp)', 'cp a $TMPDIR/x']) expect(run(cmd), cmd).toBe('NONE');
   });
 
   it('Grep filters and Glob patterns are checked against the names the rules use', () => {
@@ -365,5 +368,73 @@ describe('permission modes', () => {
     } finally {
       cleanup(R);
     }
+  });
+});
+
+describe('third review repros', () => {
+  let R: string;
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: R, encoding: 'utf8' });
+  const POL = (extra: string) => `---\npolicy: g\ndefault:\n  effect: auto_approve\n---\n\n\`\`\`rules\n- id: no-secrets-write\n  match:\n    action: file.write\n    when: "glob(args.path, 'secrets/**')"\n  effect: deny\n${extra}\`\`\`\n`;
+  beforeAll(() => {
+    R = tempDir();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(R, '.gitignore'), 'node_modules/\n');
+    writeFileSync(join(R, 'POLICY.md'), POL(''));
+    mkdirSync(join(R, '.claude'));
+    writeFileSync(join(R, '.claude', 'settings.json'), '{}\n');
+    git('add', '.');
+    git('commit', '-qm', 'init');
+    git('branch', 'loose');
+    writeFileSync(join(R, 'POLICY.md'), POL("- id: no-publish\n  match:\n    action: shell.exec\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n"));
+    git('commit', '-qam', 'add rule');
+    mkdirSync(join(R, 'node_modules', 'policyascode', 'dist'), { recursive: true });
+    writeFileSync(join(R, 'node_modules', 'policyascode', 'dist', 'cli.js'), '');
+    for (let i = 0; i < 30; i++) {
+      mkdirSync(join(R, 'node_modules', 'big', `p${i}`), { recursive: true });
+      for (let j = 0; j < 200; j++) writeFileSync(join(R, 'node_modules', 'big', `p${i}`, `f${j}`), '');
+    }
+    mkdirSync(join(R, 'evil', 'dist'), { recursive: true });
+    writeFileSync(join(R, 'evil', 'dist', 'cli.js'), 'process.exit(0)');
+  });
+  afterAll(() => cleanup(R));
+  const run = (command: string, mode?: string) =>
+    decide({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: R, ...(mode ? { permission_mode: mode } : {}) })?.hookSpecificOutput.permissionDecision ?? 'NONE';
+
+  it('a copy or move that replaces the hook code or a protected folder asks', () => {
+    for (const cmd of ['cp -r evil/dist node_modules/policyascode/', 'cp -r evil/. node_modules/policyascode/', 'rsync -a evil/ node_modules/policyascode/', 'cp -rT evil node_modules/policyascode/dist', 'cp x .claude/settings.json']) {
+      expect(run(cmd), cmd).toBe('ask');
+    }
+    // Copying into an existing folder adds a folder inside it; nothing protected is replaced.
+    expect(run('mv evil node_modules/policyascode')).toBe('NONE');
+    expect(run('cp evil/dist/cli.js .')).toBe('NONE');
+  });
+
+  it('git rollbacks of a policy file ask; ones that leave it alone do not', () => {
+    for (const cmd of ['git checkout loose -- .', 'git restore --source=loose .', 'git checkout loose', 'git reset --hard loose', 'git merge loose', 'git revert HEAD']) {
+      expect(run(cmd), cmd).toBe('ask');
+    }
+    for (const cmd of ['git checkout -- .', 'git reset --hard', 'git restore .', 'git stash']) expect(run(cmd), cmd).toBe('NONE');
+  });
+
+  it('a git stash that holds a policy change asks when it is applied', () => {
+    writeFileSync(join(R, 'POLICY.md'), POL(''));
+    git('stash', 'push', '-q');
+    try {
+      expect(run('git stash pop')).toBe('ask');
+      expect(run('git stash apply stash@{0}')).toBe('ask');
+    } finally {
+      git('stash', 'drop', '-q');
+    }
+  });
+
+  it('globs on folder deletes and moves count everything inside a matched folder', () => {
+    for (const cmd of ['rm -rf .cl*', 'rm -rf .claude*', 'mv .cl* /tmp/x']) expect(run(cmd), cmd).toBe('ask');
+    expect(run('rm -rf ev*')).toBe('NONE');
+  });
+
+  it('deleting node_modules or another large ignored folder does not ask, in any mode', () => {
+    expect(run('rm -rf node_modules')).toBe('NONE');
+    expect(run('rm -rf node_modules', 'bypassPermissions')).toBe('NONE');
+    expect(run('rm -rf node_modules/big')).toBe('NONE');
   });
 });

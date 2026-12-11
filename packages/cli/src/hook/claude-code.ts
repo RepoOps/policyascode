@@ -26,7 +26,7 @@ import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import type { Decision, MergedPolicy } from '../types.js';
 import { STRICTNESS } from '../types.js';
-import { defaultCaseInsensitive, expandBraces, gitPush, simpleCommands } from './shell.js';
+import { defaultCaseInsensitive, expandBraces, gitPush, simpleCommands, type Copy, type GitCheck } from './shell.js';
 
 export interface HookInput {
   hook_event_name?: string;
@@ -64,8 +64,10 @@ export interface ToolAction {
   unresolved?: boolean;
   /** A built-in ask, with its reason: no POLICY.md rule needed. */
   builtin?: string;
-  /** A git command that can rewrite any tracked file in the repo around this folder. */
-  gitTree?: string;
+  /** A git command whose effect on the protected files the hook checks by running git. */
+  gitCheck?: { dir: string; check: GitCheck };
+  /** The path is replaced as a whole (a cp, mv or rsync destination): everything inside counts. */
+  replace?: boolean;
 }
 
 export { HOOK_ACTIONS, MCP_ARGS, hookChecks } from './actions.js';
@@ -175,7 +177,11 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
       const flags: Partial<ToolAction> = {};
       // Only a shell path can hold an unexpanded variable or a glob; a tool's path is literal.
       if (fromShell && /[$`]/.test(windowsCanonical(one))) flags.unresolved = true;
-      else if (fromShell && /[*?[]/.test(one)) flags.pattern = true;
+      else if (fromShell && /[*?[]/.test(one)) {
+        flags.pattern = true;
+        // A glob names what is on disk now: check each match as itself, folders included.
+        for (const m of globOnDisk(absolute(one, base))) out.push({ action, args: {}, file: m, ...extra });
+      }
       out.push({ action, args: {}, file: absolute(one, base), ...extra, ...flags });
     }
   };
@@ -210,12 +216,13 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
       }
       for (const w of c.writes) fileAction('file.write', w, here, extra);
       for (const r of c.removes) fileAction('file.write', r, here, { ...extra, remove: true });
+      for (const copy of c.copies) for (const t of copyTargets(copy, here)) fileAction('file.write', t, here, { ...extra, replace: true });
       for (const r of c.reads) fileAction('file.read', r, here, extra);
       if (c.git) {
         for (const p of c.git.paths) fileAction('file.write', p, here, { ...extra, ...(c.git.remove ? { remove: true } : {}) });
         const root = gitRoot(here) ?? here;
         for (const patch of c.git.patches ?? []) for (const t of patchTargets(absolute(patch, here))) fileAction('file.write', t, root, extra);
-        if (c.git.wholeTree) out.push({ action: 'builtin', args: {}, gitTree: here, ...extra });
+        if (c.git.check) out.push({ action: 'builtin', args: {}, gitCheck: { dir: here, check: c.git.check }, ...extra });
       }
       if (c.policyBuild) out.push({ action: 'builtin', args: {}, builtin: 'policyascode build rewrites the Claude Code hook entry and permission entries, so a person approves each run.', ...extra });
       if (c.cd !== undefined) here = absolute(c.cd, here);
@@ -275,6 +282,77 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
         const s = parts.slice(i).join('_');
         out.push({ action: `mcp.${seg(s)}.${seg(name)}`, args: { server: s, tool: name, input: ti } });
       }
+    }
+  }
+  return out;
+}
+
+/** Files and folders that a shell glob matches on disk now, at most a few hundred. */
+export function globOnDisk(pattern: string): string[] {
+  const api = pathApi(pattern);
+  const parts = pattern.split(/[\\/]/);
+  const first = parts.findIndex((x) => /[*?[]/.test(x));
+  if (first <= 0) return [];
+  let found = [parts.slice(0, first).join(api.sep) || api.sep];
+  for (let i = first; i < parts.length && found.length; i++) {
+    const seg = parts[i]!;
+    const next: string[] = [];
+    for (const dir of found) {
+      if (!/[*?[]/.test(seg)) {
+        next.push(api.join(dir, seg));
+        continue;
+      }
+      const re = new RegExp(globToRegExp(seg.replace(/\*\*/g, '*')).source, process.platform === 'win32' ? 'i' : '');
+      let names: string[] = [];
+      try {
+        names = readdirSync(dir);
+      } catch {
+        names = [];
+      }
+      for (const n of names) if (re.test(n)) next.push(api.join(dir, n));
+      if (next.length > 300) break;
+    }
+    found = next.filter((f) => existsSync(f));
+  }
+  return found.slice(0, 300);
+}
+
+/**
+ * The paths a cp, mv or rsync replaces. A source copied into an existing folder lands at
+ * folder/name; a source ending in "/." (or "/" for rsync) puts its contents into the folder,
+ * so each entry of it lands there; -T replaces the destination itself.
+ */
+export function copyTargets(copy: Copy, base: string): string[] {
+  const api = pathApi(base);
+  const dest = absolute(copy.dest, base);
+  const isDir = (p: string) => {
+    try {
+      return statSync(p).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  const into = copy.intoDir || (!copy.noTargetDir && (isDir(dest) || /[\\/]$/.test(copy.dest) || copy.sources.length > 1));
+  const out: string[] = [];
+  for (const src of copy.sources) {
+    const contents = /[\\/]\.?$/.test(src) && src !== '/' && src !== '.';
+    if (contents || copy.noTargetDir) {
+      if (copy.noTargetDir && !contents) {
+        out.push(dest);
+        continue;
+      }
+      let names: string[] | undefined;
+      try {
+        names = readdirSync(absolute(src, base));
+      } catch {
+        names = undefined;
+      }
+      if (names) out.push(...names.map((n) => api.join(dest, n)));
+      else out.push(dest);
+    } else if (into) {
+      out.push(api.join(dest, api.basename(absolute(src, base))));
+    } else {
+      out.push(dest);
     }
   }
   return out;
@@ -490,17 +568,20 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   // The code of the running hook. Deleting it only stops the hook, which then blocks calls
   // ("onFailure": "block"); changing it could make the hook pass everything.
   protectedDirs.add(pathApi(packageRoot()).join(realFile(packageRoot()), 'dist'));
-  const touchesProtected = (target: string, remove: boolean): boolean => {
+  const touchesProtected = (target: string, removeOnly: boolean, replace = false): boolean => {
+    const remove = removeOnly || replace;
     // Any file with the policy's name inside the repo: a new one can join the chain.
     const base = pathApi(target).basename(target);
     if ((ci ? base.toLowerCase() === file.toLowerCase() : base === file) && relativeInside(target, session.root) !== undefined) return true;
-    if (remove && relativeInside(target, session.root) !== undefined && containsFileNamed(target, file, ci)) return true;
+    if (remove && relativeInside(target, session.root) !== undefined && policyFilesUnder(target, file).length) return true;
     for (const f of protectedFiles) {
       if (samePath(f, target, ci)) return true;
       if (remove && insideOf(f, target, ci)) return true;
     }
     for (const d of protectedDirs) {
       if (samePath(d, target, ci) || insideOf(target, d, ci)) return true;
+      // Replacing a folder that holds the hook's code replaces the code.
+      if (replace && insideOf(d, target, ci)) return true;
     }
     return false;
   };
@@ -513,23 +594,34 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   let best: Verdict | undefined;
   let builtIn: { action: ToolAction; reason: string } | undefined;
   const protectedReason = (a: ToolAction, rel: string) =>
-    `policyascode: ${a.action} (path="${rel}") ${a.remove ? 'deletes or moves' : 'changes'} a POLICY.md file, Claude Code settings, or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
+    `policyascode: ${a.action} (path="${rel}") ${a.remove ? 'deletes or moves' : a.replace ? 'replaces' : 'changes'} a POLICY.md file, Claude Code settings, or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
   const consider = (v: Verdict) => {
     if (!best || STRICTNESS[v.decision.effect] > STRICTNESS[best.decision.effect]) best = v;
   };
   for (const a of actions) {
     if (a.action === 'builtin') {
       if (a.builtin) builtIn ??= { action: a, reason: `policyascode: ${a.builtin}` };
-      if (a.gitTree) {
-        const dirty = dirtyProtected(a.gitTree, [...protectedFiles]);
-        if (dirty.length) builtIn ??= { action: a, reason: `policyascode: this git command can overwrite uncommitted changes to ${dirty.join(', ')}, which decide what agents may do, so a person approves it.` };
+      if (a.gitCheck) {
+        const hit = gitChangesProtected(a.gitCheck.dir, a.gitCheck.check, [...protectedFiles], file);
+        if (hit.length) builtIn ??= { action: a, reason: `policyascode: this git command would change ${hit.join(', ')}, which decide what agents may do, so a person approves it.` };
       }
       continue;
     }
     if (a.unresolved) {
-      const readRules = a.action === 'file.read' && session.policy.rules.some((r) => r.effect !== 'auto_approve' && matchAction(r.match.action, 'file.read'));
-      if (a.action === 'file.write' || readRules) {
-        builtIn ??= { action: a, reason: `policyascode: ${a.action} names a path with $ or a backtick (${a.file}) that the hook cannot expand, so it cannot check it against POLICY.md. A person approves it.` };
+      // Ask only when the written parts of the path could name a protected file or a path a
+      // rule names: $TMPDIR/x or "$F" alone could be anything, and asking about them all would
+      // only teach people to approve.
+      const re = unresolvedPattern(a.file ?? '');
+      if (re) {
+        const prot = a.action === 'file.write' && [...protectedFiles, ...protectedDirs].some((f) => re.test(f.replace(/\\/g, '/')));
+        // The path with its unknown parts left out, as a guess a rule can be tried on.
+        const guess = policyPath((a.file ?? '').replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$[A-Za-z_][A-Za-z0-9_]*/g, '').replace(/([\\/])[\\/]+/g, '$1'), session.root);
+        const guessed = evaluate(session.policy, { action: a.action, args: { path: guess } });
+        const ruleHit = guessed.matched !== undefined && guessed.effect !== 'auto_approve';
+        const policyName = a.action === 'file.write' && re.test(`${session.root.replace(/\\/g, '/')}/x/${file}`);
+        if (prot || ruleHit || policyName) {
+          builtIn ??= { action: a, reason: `policyascode: ${a.action} names a path with $ or a backtick (${a.file}) that the hook cannot expand, and it could be a file the policy protects. A person approves it.` };
+        }
       }
       continue;
     }
@@ -541,7 +633,7 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
       const rel = policyPath(target, loaded.root);
       argSets.push({ ...a.args, path: rel });
       if (ci && rel.toLowerCase() !== rel) argSets.push({ ...a.args, path: rel.toLowerCase() });
-      if (a.action === 'file.write' && (a.pattern ? patternHitsProtected(target) : touchesProtected(target, a.remove === true))) builtIn ??= { action: a, reason: protectedReason(a, rel) };
+      if (a.action === 'file.write' && (a.pattern ? patternHitsProtected(target) : touchesProtected(target, a.remove === true, a.replace === true))) builtIn ??= { action: a, reason: protectedReason(a, rel) };
       if (a.pattern) for (const sample of samplesFor(loaded.policy, a.action, rel)) argSets.push({ ...a.args, path: sample });
     } else if (a.uncertainBranch) {
       for (const b of branchCandidates(loaded.policy, currentBranch(a.dir ?? start))) argSets.push(b === undefined ? a.args : { ...a.args, branch: b });
@@ -562,25 +654,89 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   return best ? output(best) : undefined;
 }
 
-/** True when a folder holds a file with this name, within a few levels and a few thousand entries. */
-function containsFileNamed(dir: string, name: string, ci: boolean): boolean {
+/**
+ * Files with the policy's name inside a folder. In a git repo this asks git (tracked and
+ * untracked files, not ignored ones such as node_modules); elsewhere it walks a few levels,
+ * skipping node_modules and .git, and stops after a few thousand entries.
+ */
+function policyFilesUnder(dir: string, name: string): string[] {
+  const root = gitRoot(dir);
+  if (root) {
+    const rel = policyPath(dir, root);
+    const spec = rel === '.' ? `:(glob)**/${name}` : `:(glob)${rel}/**/${name}`;
+    const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', spec], { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true });
+    if (r.status === 0) return r.stdout.split(/\r?\n/).filter(Boolean);
+  }
   let budget = 5000;
-  const want = ci ? name.toLowerCase() : name;
-  const walk = (d: string, depth: number): boolean => {
+  const found: string[] = [];
+  const walk = (d: string, depth: number): void => {
     let entries: Dirent[];
     try {
       entries = readdirSync(d, { withFileTypes: true });
     } catch {
-      return false;
+      return;
     }
     for (const e of entries) {
-      if (--budget < 0) return true; // too big to search: treat it as holding one
-      if (e.isFile() && (ci ? e.name.toLowerCase() : e.name) === want) return true;
-      if (e.isDirectory() && depth < 6 && e.name !== 'node_modules' && e.name !== '.git' && walk(pathApi(d).join(d, e.name), depth + 1)) return true;
+      if (--budget < 0 || found.length) return;
+      if (e.isFile() && e.name.toLowerCase() === name.toLowerCase()) found.push(pathApi(d).join(d, e.name));
+      if (e.isDirectory() && depth < 6 && e.name !== 'node_modules' && e.name !== '.git') walk(pathApi(d).join(d, e.name), depth + 1);
     }
-    return false;
   };
-  return walk(dir, 0);
+  walk(dir, 0);
+  return found;
+}
+
+/**
+ * Which protected files a git command would change, found by asking git. Any failure or a
+ * run over 5 seconds counts as a change, so the call asks.
+ */
+function gitChangesProtected(dir: string, check: GitCheck, protectedFiles: string[], name: string): string[] {
+  const root = gitRoot(dir);
+  if (!root) return [];
+  const git = (args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true });
+  const tracked = git(['ls-files', '--cached', '--others', '--exclude-standard', '--', `:(glob)**/${name}`, '.claude/settings.json', '.claude/settings.local.json']);
+  const candidates = new Set<string>();
+  for (const f of protectedFiles) {
+    const rel = relativeInside(f, root);
+    if (rel !== undefined) candidates.add(rel);
+  }
+  if (tracked.status === 0) for (const l of tracked.stdout.split(/\r?\n/)) if (l) candidates.add(l);
+  let files = [...candidates];
+  if (check.kind === 'diff' && check.paths?.length) {
+    const scopes = check.paths.map((p) => policyPath(absolute(p, dir), root));
+    files = files.filter((f) => scopes.some((s) => s === '.' || f === s || f.startsWith(s.replace(/\/$/, '') + '/')));
+  }
+  if (!files.length) return [];
+  // Each helper lists the protected files the git output names; a failed or timed-out git
+  // run counts as naming all of them.
+  const changed = (args: string[]): string[] => named(['diff', '--name-only', ...args]);
+  const named = (args: string[]): string[] => {
+    const r = git(args);
+    if (r.status !== 0) return files;
+    const out = r.stdout.split(/\r?\n/).filter(Boolean);
+    return files.filter((f) => out.includes(f));
+  };
+  switch (check.kind) {
+    case 'diff':
+      // Working tree against the ref (or the index): a difference means the command rewrites it.
+      return changed([...(check.ref ? [check.ref] : []), '--', ...files]);
+    case 'merge': {
+      const dirty = changed(['HEAD', '--', ...files]);
+      if (dirty.length) return dirty;
+      return changed(['HEAD', check.ref ?? '@{upstream}', '--', ...files]);
+    }
+    case 'commits': {
+      const out: string[] = [];
+      for (const c of check.commits) {
+        for (const f of named(['show', '--name-only', '--format=', c])) if (!out.includes(f)) out.push(f);
+      }
+      return out;
+    }
+    case 'stash':
+      return named(['stash', 'show', '--name-only', '--include-untracked', ...(check.stash ? [check.stash] : [])]);
+    case 'clean':
+      return named(['ls-files', '--others', '--exclude-standard', '--', ...files]);
+  }
 }
 
 function insideOf(child: string, parent: string, ci: boolean): boolean {
@@ -605,6 +761,24 @@ function dirtyProtected(dir: string, files: string[]): string[] {
     .split(/\r?\n/)
     .filter(Boolean)
     .map((l) => l.slice(3).trim());
+}
+
+/**
+ * A regular expression for a path with unexpanded parts ($VAR, $(cmd), backticks), each
+ * standing for anything. Undefined when nothing in the path is written out, as in "$F".
+ */
+export function unresolvedPattern(path: string): RegExp | undefined {
+  const norm = path.replace(/\\/g, '/');
+  const parts = norm.split(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$[A-Za-z_][A-Za-z0-9_]*|\$/);
+  const literal = parts.join('').replace(/[/.]/g, '');
+  // The absolute base the hook added for a relative path is not written by the command.
+  const written = norm.slice(norm.search(/\$|`/)).replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$[A-Za-z_][A-Za-z0-9_]*|\$/g, '');
+  if (!literal || !written.replace(/[/.]/g, '')) return undefined;
+  const source = parts
+    .map((p) => p.replace(/[.+^${}()|[\]\\*?]/g, '\\$&'))
+    .join('.*')
+    .replace(/\/\.\*\//g, '/(?:.*/)?');
+  return new RegExp(`^${source}$`, 'i');
 }
 
 /**
