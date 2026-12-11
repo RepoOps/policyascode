@@ -11,7 +11,7 @@ export function diffCommand(opts: CommandOptions): number {
   } catch (e) {
     if (e instanceof UsageError || e instanceof TargetError) {
       opts.io.err(`error: ${e.message}`);
-      return e instanceof UsageError ? 2 : 1;
+      return 1;
     }
     throw e;
   }

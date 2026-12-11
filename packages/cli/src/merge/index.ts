@@ -155,7 +155,7 @@ export function canonicalPolicy(p: Omit<MergedPolicy, 'digest'>) {
   return {
     spec: p.spec,
     policy: p.policy,
-    default: p.default ? stripMeta(p.default) : null,
+    default: p.default ? defaultOnly(p.default) : null,
     rules: p.rules.map((r) => ({ ...stripMeta(r), section: r.section.heading })),
     sections: p.sections.map((s) => ({ heading: s.heading, level: s.level, prose: s.prose })),
   };
@@ -183,4 +183,9 @@ export function sortDiagnostics(d: Diagnostic[]): Diagnostic[] {
 
 export function hasErrors(p: { diagnostics: Diagnostic[] }): boolean {
   return p.diagnostics.some((d) => d.severity === 'error');
+}
+
+function defaultOnly(r: Rule): Omit<Rule, 'id' | 'match'> {
+  const { id: _id, match: _match, ...rest } = pickRule(r);
+  return rest;
 }

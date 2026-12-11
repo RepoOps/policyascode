@@ -64,7 +64,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   } catch (e) {
     io.err(`error: ${(e as Error).message}`);
     io.err('Run "policyascode --help" to see the commands.');
-    return 2;
+    return 1;
   }
   const { values, positionals } = parsed;
   if (values.version) {
@@ -78,15 +78,15 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (!COMMANDS.includes(command)) {
     io.err(`error: unknown command "${command}". Commands: ${COMMANDS.filter((c) => c !== 'help').join(', ')}`);
-    return 2;
+    return 1;
   }
   if (positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
-    return 2;
+    return 1;
   }
   if (values.target && command !== 'build' && command !== 'diff') {
     io.err('error: --target works with build and diff');
-    return 2;
+    return 1;
   }
   const opts = {
     cwd: resolve(values.cwd ?? process.cwd()),
@@ -114,7 +114,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       return -1; // keep running until stdin closes
     }
   }
-  return 2;
+  return 1;
 }
 
 /** True when this module is the program being run, including through an npm bin link. */

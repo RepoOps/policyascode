@@ -40,24 +40,35 @@ export function header(policy: MergedPolicy): string {
   return `> Policy "${policy.policy}" (${policy.digest}). ${GENERATED_LINE} Edit POLICY.md, not this file.`;
 }
 
-export function effectText(r: Pick<Rule, 'effect' | 'approvers' | 'required_approvals' | 'timeout' | 'on_expire' | 'escalate'>): string {
+type ApprovalFields = Pick<Rule, 'effect' | 'approvers' | 'required_approvals' | 'timeout' | 'on_expire' | 'escalate'>;
+
+/** "deny", "allow, no approval needed", or "require approval from ..." with its details. */
+export function effectText(r: ApprovalFields): string {
   if (r.effect === 'deny') return 'deny';
-  if (r.effect === 'auto_approve') return 'allow without approval';
-  let s = 'require approval';
+  if (r.effect === 'auto_approve') return 'allow, no approval needed';
+  return 'require approval' + approvalDetails(r);
+}
+
+function approvalDetails(r: ApprovalFields): string {
+  let s = '';
   if (r.approvers && r.approvers.length) s += ` from ${r.approvers.join(' or ')}`;
   if (r.required_approvals && r.required_approvals > 1) s += ` (${r.required_approvals} approvals)`;
-  if (r.timeout) s += `, expires after ${r.timeout}${r.on_expire ? ` (then ${r.on_expire})` : ''}`;
+  if (r.timeout) s += `; expires after ${r.timeout}${r.on_expire ? ` (then ${r.on_expire})` : ''}`;
   if (r.escalate && r.escalate.length) {
-    s += ', escalates ' + r.escalate.map((e) => `to ${Array.isArray(e.to) ? e.to.join(' and ') : e.to} after ${e.after}`).join(', then ');
+    s += '; escalates ' + r.escalate.map((e) => `to ${Array.isArray(e.to) ? e.to.join(' and ') : e.to} after ${e.after}`).join(', then ');
   }
   return s;
 }
 
 export function ruleLine(r: MergedRule, enforcedBy?: string): string {
-  const when = r.match.when ? ` when \`${r.match.when}\`` : '';
+  const what = `\`${r.match.action}\`${r.match.when ? ` when \`${r.match.when}\`` : ''}`;
+  let text: string;
+  if (r.effect === 'deny') text = `deny ${what}`;
+  else if (r.effect === 'auto_approve') text = `allow ${what}, no approval needed`;
+  else text = `${what} needs approval${approvalDetails(r)}`;
   const risk = r.risk ? ` Risk: ${r.risk}.` : '';
   const enforced = enforcedBy ? ` Enforced by ${enforcedBy}.` : '';
-  return `- \`${r.id}\`: ${effectText(r)} for \`${r.match.action}\`${when}.${risk}${enforced}`;
+  return `- \`${r.id}\`: ${text}.${risk}${enforced}`;
 }
 
 export interface RenderOptions {

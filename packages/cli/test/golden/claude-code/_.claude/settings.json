@@ -1,0 +1,20 @@
+{
+  "model": "opus",
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint)"
+    ],
+    "deny": [
+      "Read(./secrets/**)",
+      "Read(**/.env*)",
+      "Bash(git push --force*)"
+    ],
+    "ask": [
+      "Bash(rm -rf:*)",
+      "Bash(git clean -fdx)",
+      "Bash(git reset --hard)",
+      "Edit(package-lock.json)"
+    ]
+  },
+  "hooks": {}
+}

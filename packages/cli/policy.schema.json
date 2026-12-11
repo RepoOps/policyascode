@@ -86,7 +86,8 @@
         "on_expire": true,
         "risk": true,
         "section": { "type": ["string", "null"], "description": "Set in .policyascode/policy.json: heading of the section the rule sits in." },
-        "source": { "type": "string", "description": "Set in .policyascode/policy.json: the file the rule came from." }
+        "source": { "type": "string", "description": "Set in .policyascode/policy.json: the file the rule came from." },
+        "line": { "type": "integer", "description": "Set in .policyascode/policy.json: the line of the rule in that file." }
       },
       "additionalProperties": false
     },
