@@ -1,0 +1,80 @@
+---
+import Logo from './Logo.astro';
+import { GITHUB } from '../lib/site';
+
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const family = [
+  { name: 'PromptReports', href: 'https://promptreports.ai/', title: 'One MCP server, console and bill for the family', dot: '#6FC1A6' },
+  { name: 'policyascode', href: '/', title: 'You are here: POLICY.md, free and open source', dot: '#7BC8A4', current: true },
+  { name: 'ContextFile', href: 'https://contextfile.ai/', title: 'Reviewed context and memory for agents', dot: '#6CC4B2' },
+  { name: 'RepoOps', href: 'https://repoops.ai/', title: 'Repo brain: lessons, errors and incident tracing', dot: '#FBBF24' },
+  { name: 'Sales as Code', href: 'https://salesascode.com/', title: 'Deals and outreach run by agents', dot: '#5FD39C' },
+  { name: 'CommitOps', href: 'https://commitops.ai/', title: 'The ledger of what you promised customers', dot: '#93A0FF' },
+  { name: 'PromptCompute', href: 'https://promptcompute.ai/', title: 'Approvals and the signed decision ledger', dot: '#8EA6FF' },
+  { name: 'AI Source of Truth', href: 'https://aisourceoftruth.com/', title: 'Signed records of what was true and when', dot: '#8FB4DC' },
+];
+const nav = [
+  { name: 'Format', href: '/spec' },
+  { name: 'Compilers', href: '/compilers' },
+  { name: 'Docs', href: '/docs' },
+  { name: 'Terraform', href: '/terraform' },
+  { name: 'Trust', href: '/trust' },
+];
+const isCurrent = (href: string) => path === href || (href === '/docs' && path.startsWith('/docs/'));
+---
+<a class="skip-link" href="#content">Skip to content</a>
+<nav class="family" aria-label="PromptReports family">
+  <div class="wrap family-row">
+    <strong>PromptReports family</strong>
+    <div class="family-links">
+      {family.map((f) => (
+        <a href={f.href} title={f.title} aria-current={f.current ? 'page' : undefined} class={f.current ? 'current' : undefined}>
+          <span aria-hidden="true" class="dot" style={`background:${f.dot};${f.current ? `box-shadow:0 0 0 2px #14161A,0 0 0 3px ${f.dot}` : ''}`}></span>{f.name}
+        </a>
+      ))}
+    </div>
+    <a href="https://promptreports.ai/id/" title="One sign-in for people and agents at every family product">One sign-in: PromptReports ID</a>
+  </div>
+</nav>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a href="/" class="brand"><Logo /><span>policyascode</span></a>
+    <nav aria-label="Main" class="main-nav">
+      {nav.map((n) => (
+        <a href={n.href} aria-current={isCurrent(n.href) ? 'page' : undefined}>{n.name}</a>
+      ))}
+      <a href={GITHUB}>GitHub</a>
+    </nav>
+    <div class="header-cta">
+      <a href="https://app.promptreports.ai/" class="btn btn-ghost">Sign in</a>
+      <a href="/docs/quickstart" class="btn btn-dark">Get started free</a>
+    </div>
+  </div>
+</header>
+
+<style>
+  .family { background: #14161a; color: #c4c9d0; font-size: 12px; line-height: 1.4; }
+  .family-row { padding-top: 6px; padding-bottom: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+  .family strong { color: #eef0f2; font-weight: 600; }
+  .family a { color: #c4c9d0; text-decoration: none; }
+  .family a:hover { color: #fff; }
+  .family-links { display: flex; flex-wrap: wrap; gap: 6px 14px; flex: 1 1 auto; }
+  .family-links a { display: flex; align-items: center; gap: 6px; }
+  .family-links a.current { color: #fff; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+  .site-header { border-bottom: 1px solid var(--line); background: var(--white); }
+  .header-row { padding-top: 14px; padding-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  .brand span { font-family: var(--display); font-weight: 700; font-size: 20px; }
+  .brand:hover { color: var(--ink); }
+  .main-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; flex: 1 1 auto; font-size: 15px; }
+  .main-nav a { color: var(--ink-2); text-decoration: none; }
+  .main-nav a:hover, .main-nav a[aria-current='page'] { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--green); }
+  .header-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .family-links { display: none; }
+    .main-nav { order: 3; flex-basis: 100%; }
+    .header-cta { margin-left: auto; }
+    .header-cta .btn-ghost { display: none; }
+  }
+</style>

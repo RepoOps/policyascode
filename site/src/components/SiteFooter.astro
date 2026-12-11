@@ -1,0 +1,112 @@
+---
+import Logo from './Logo.astro';
+import { GITHUB, PRICING } from '../lib/site';
+
+const cols = [
+  {
+    title: 'Product',
+    links: [
+      ['Overview', '/'],
+      ['Format spec', '/spec'],
+      ['Compiler interface', '/compilers'],
+      ['Terraform provider (planned)', '/terraform'],
+      ['CLI reference', '/docs#cli'],
+      ['Changelog', '/docs#changelog'],
+    ],
+  },
+  {
+    title: 'Docs',
+    links: [
+      ['Documentation library', '/docs'],
+      ['Quickstart', '/docs/quickstart'],
+      ['Example policies', `${GITHUB}/tree/main/examples`],
+      ['policy_explain for agents', '/docs#mcp'],
+      ['For tool builders', '/docs/for-tool-builders'],
+    ],
+  },
+  {
+    title: 'Open source',
+    links: [
+      ['GitHub', GITHUB],
+      ['Contributing', '/docs#contributing'],
+      ['Format proposals (RFCs)', '/docs#contributing'],
+      ['License', '/trust#license'],
+    ],
+  },
+  {
+    title: 'Trust',
+    links: [
+      ['Trust center', '/trust'],
+      ['What the CLI reads and sends', '/trust#data'],
+      ['What is enforced', '/trust#enforced'],
+      ['Report a security issue', '/trust#security'],
+      ['Privacy', 'https://promptreports.ai/privacy/'],
+      ['Terms', 'https://promptreports.ai/terms/'],
+    ],
+  },
+];
+const sibs = [
+  ['https://promptcompute.ai/', 'Approvals and the signed decision ledger', '#2447C7', 'PromptCompute approves'],
+  ['https://contextfile.ai/', 'Reviewed context and memory for agents', '#16695C', 'ContextFile explains'],
+  ['https://repoops.ai/', 'Lessons from incidents become policy proposals', '#B45309', 'RepoOps learns'],
+  ['https://promptreports.ai/', 'One MCP server, console and bill', '#2F5D50', 'PromptReports connects'],
+];
+---
+<footer class="site-footer">
+  <div class="wrap foot">
+    <div class="cols">
+      <div class="about">
+        <a href="/" class="brand"><Logo size={24} /><span>policyascode</span></a>
+        <p>One POLICY.md for every AI agent. Free and open source, made by PromptReports.</p>
+        <code>npx policyascode</code>
+      </div>
+      {cols.map((c) => (
+        <div class="col">
+          <h2>{c.title}</h2>
+          {c.links.map(([label, href]) => <a href={href}>{label}</a>)}
+        </div>
+      ))}
+    </div>
+
+    <div class="more">
+      <div class="more-text">
+        <strong>When your team needs more than a file</strong>
+        <span>Approvals from a person and a signed record of every decision come with PromptReports. The 30-day preview and the coverage report are coming.</span>
+      </div>
+      <div class="sibs">
+        {sibs.map(([href, title, dot, label]) => (
+          <a href={href} title={title}><span aria-hidden="true" style={`background:${dot}`}></span>{label}</a>
+        ))}
+      </div>
+      <a href={PRICING} class="btn btn-green btn-sm" style="font-weight:600">See PromptReports</a>
+    </div>
+
+    <div class="legal">
+      <span>&#169; 2026 PromptReports LLC. policyascode is part of the PromptReports family.</span>
+      <span>Code under the Apache 2.0 license. Docs under CC BY 4.0.</span>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer { background: var(--white); border-top: 1px solid var(--line); color: var(--ink-2); }
+  .foot { padding-top: 48px; padding-bottom: 28px; display: flex; flex-direction: column; gap: 36px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 32px 40px; }
+  .about { flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .about p { margin: 0; font-size: 14px; line-height: 1.55; max-width: 280px; }
+  .about code { font-size: 13px; color: var(--green); }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+  .brand span { font-family: var(--display); font-weight: 700; font-size: 18px; }
+  .col { flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .col h2 { margin: 0 0 4px; font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+  .col a { color: var(--ink-2); text-decoration: none; }
+  .col a:hover { color: var(--green); }
+  .more { border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; background: var(--paper); }
+  .more-text { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .more-text strong { font-size: 15px; color: var(--ink); }
+  .more-text span { font-size: 14px; line-height: 1.5; }
+  .sibs { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px; }
+  .sibs a { color: var(--ink-2); text-decoration: none; display: flex; align-items: center; gap: 6px; }
+  .sibs a span { width: 8px; height: 8px; border-radius: 50%; }
+  .legal { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 13px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 18px; }
+</style>

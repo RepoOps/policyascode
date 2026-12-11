@@ -1,0 +1,201 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Badge from '../../components/Badge.astro';
+import { docSections, docHref } from '../../lib/docs';
+import { GITHUB } from '../../lib/site';
+
+const sections = await docSections();
+const reserved = new Set(['start', 'overviews', 'cli', 'mcp', 'examples', 'contributing', 'changelog']);
+for (const s of sections) if (reserved.has(s.id)) s.id = `docs-${s.id}`;
+
+const cli = [
+  ['init', 'Finds your AI tools and writes a starter POLICY.md. Never overwrites one.', 'live'],
+  ['build', 'Validates, merges and writes each tool\'s files, then prints what is enforced and what is advice. --target json writes policy.json', 'live'],
+  ['test', 'Runs the tests blocks against the merged policy, exits 1 on a miss', 'live'],
+  ['diff', 'Shows what each tool file would change, without writing', 'live'],
+  ['validate', 'Prints errors as file:line:column code message', 'live'],
+  ['mcp', 'Serves policy_explain and the merged policy to any MCP client over stdio', 'live'],
+  ['learn', 'Suggests rules from your local agent sessions', 'coming'],
+  ['say', 'Turns a sentence into a draft rule and a test, with your own model key', 'coming'],
+  ['watch', 'Rebuilds every file on save', 'coming'],
+  ['preview', 'Replays 30 days of real decisions against a change', 'pr'],
+] as const;
+---
+<Layout title="Documentation library" description="Write a POLICY.md, compile it for Claude Code, Codex, Cursor and Copilot, and serve it to any agent. The docs live in the same GitHub repo as the code.">
+  <section class="band-white top">
+    <div class="wrap stack hero">
+      <span class="eyebrow">DOCS &#183; v0.1</span>
+      <h1 class="h1-page">Documentation library</h1>
+      <p class="lead-sm">Everything you need to write a POLICY.md, compile it for your tools, and serve it to any agent. The docs live in the same GitHub repo as the code, so you can fix one with a pull request.</p>
+      <form role="search" class="search" onsubmit="return false">
+        <label for="docsearch" class="sr-only">Search the docs</label>
+        <input id="docsearch" type="search" autocomplete="off" placeholder="Search the docs, for example: approvers, Cursor, tests block" />
+      </form>
+      <p id="search-empty" class="muted" hidden>No page matches that search. Try fewer words, or <a href={`${GITHUB}/tree/main/docs`}>browse docs/ on GitHub</a>.</p>
+      <div class="popular">
+        <span class="muted">Popular:</span>
+        <a href="/docs/quickstart">Quickstart</a><span aria-hidden="true">/</span>
+        <a href="/spec#rule-fields">Rule fields</a><span aria-hidden="true">/</span>
+        <a href="/docs/guides/claude-code">Claude Code guide</a><span aria-hidden="true">/</span>
+        <a href="#cli">CLI</a><span aria-hidden="true">/</span>
+        <a href="#mcp">policy_explain</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap ref lib">
+    <nav aria-label="Docs sections" class="ref-nav">
+      <strong>On this page</strong>
+      <a href="#start">Get started</a>
+      {sections.map((s) => <a href={`#${s.id}`}>{s.name}</a>)}
+      <a href="#overviews">Overviews</a>
+      <a href="#cli">CLI</a>
+      <a href="#mcp">For agents</a>
+      <a href="#examples">Example policies</a>
+      <a href="#contributing">Contributing</a>
+      <a href="#changelog">Changelog</a>
+    </nav>
+
+    <div class="ref-main lib-main">
+      <section id="start">
+        <h2 class="h2-md">Get started</h2>
+        <div class="term">
+          <div class="term-bar"><span>Three commands</span></div>
+<pre><span class="c-dim"># find your AI tools and write a starter POLICY.md</span>
+npx policyascode
+<span class="c-dim"># write CLAUDE.md, AGENTS.md, Cursor, Copilot and JSON files</span>
+npx policyascode build
+<span class="c-dim"># check the policy does what you meant</span>
+npx policyascode test
+<span class="c-dim"># the same CLI by its package name</span>
+npx @policyascode/cli</pre>
+        </div>
+      </section>
+
+      {sections.map((s) => (
+        <section id={s.id} data-search-section>
+          <h2 class="h2-md">{s.name}</h2>
+          <div class="grid grid-240">
+            {s.docs.map((d) => (
+              <a href={docHref(d)} class="card" data-search={`${d.data.title} ${d.data.description ?? ''} ${s.name}`.toLowerCase()}>
+                <strong class="card-title">{d.data.title}</strong>
+                {d.data.description && <span class="card-text sm">{d.data.description}</span>}
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {sections.length === 0 && (
+        <section>
+          <p class="notice">The guides are not published on this build yet. Read the <a href="/spec">format spec</a>, or <a href={`${GITHUB}/tree/main/docs`}>docs/ on GitHub</a>.</p>
+        </section>
+      )}
+
+      <section id="overviews" data-search-section>
+        <h2 class="h2-md">Overviews</h2>
+        <div class="grid grid-260">
+          <a href="/spec" class="card" data-search="format spec rule fields blocks merge front matter tests"><strong class="card-title">Format spec</strong><span class="card-text sm">Every block, every rule field, how files merge.</span></a>
+          <a href="/compilers" class="card" data-search="compiler interface targets claude code codex cursor copilot json"><strong class="card-title">Compiler interface</strong><span class="card-text sm">The targets in v0.1, and what each one enforces.</span></a>
+          <a href="/terraform" class="card" data-search="terraform provider opentofu"><strong class="card-title">Terraform provider <Badge kind="planned" /></strong><span class="card-text sm">Manage POLICY.md and its guardrails from Terraform.</span></a>
+          <a href="/trust" class="card" data-search="trust security license data telemetry enforced advice"><strong class="card-title">Trust</strong><span class="card-text sm">What the CLI reads, what it sends, what is enforced.</span></a>
+        </div>
+      </section>
+
+      <section id="cli">
+        <h2 class="h2-md">CLI</h2>
+        <div class="table-wrap">
+          <table class="table" style="min-width:560px">
+            <thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+              {cli.map(([cmd, what, status]) => (
+                <tr>
+                  <td class="mono">{cmd}</td>
+                  <td>{what}</td>
+                  <td><Badge kind={status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="muted sm">The v0.1 commands make no network calls and send no telemetry.</p>
+      </section>
+
+      <section id="mcp" class="callout-dark">
+        <div class="stack mcp-copy">
+          <h2 class="h2-ref dark">For agents: policy_explain</h2>
+          <p>An MCP tool an agent calls before it acts. It answers with the effect, the rule that decided, and that rule's approvers. It reads your local POLICY.md and needs no account.</p>
+          <p>The live org policy, served through PromptReports <Badge kind="pr" /></p>
+        </div>
+        <code class="mcp-cmd">claude mcp add policyascode -- npx policyascode mcp</code>
+      </section>
+
+      <section id="examples">
+        <h2 class="h2-md">Example policies</h2>
+        <a href={`${GITHUB}/tree/main/examples`} class="card" data-search="examples example policies">
+          <strong class="card-title">Four example POLICY.md files on GitHub</strong>
+          <span class="card-text sm">Each one passes <code>policyascode test</code>. Copy one as a starting point.</span>
+        </a>
+      </section>
+
+      <section id="contributing">
+        <h2 class="h2-md">Contributing</h2>
+        <p>The format changes through public proposals. Open an RFC in the repo, discuss it in the open, and a maintainer merges it with a version bump. New compiler targets are welcome.</p>
+        <div class="row">
+          <a href={GITHUB} class="btn btn-outline btn-sm">GitHub repo</a>
+          <a href={`${GITHUB}/issues`} class="btn btn-outline btn-sm">Issues</a>
+          <a href={`${GITHUB}/tree/main/docs`} class="btn btn-outline btn-sm">Edit the docs</a>
+        </div>
+      </section>
+
+      <section id="changelog">
+        <h2 class="h2-md">Changelog</h2>
+        <div class="card">
+          <div class="row"><code class="ver">v0.1</code><span>First public draft of the format, the CLI, compilers for Claude Code, Codex, Cursor and Copilot, policy.json and the local MCP server.</span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  const input = document.getElementById('docsearch') as HTMLInputElement | null;
+  const empty = document.getElementById('search-empty');
+  input?.addEventListener('input', () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    document.querySelectorAll<HTMLElement>('[data-search-section]').forEach((sec) => {
+      let inSec = 0;
+      sec.querySelectorAll<HTMLElement>('[data-search]').forEach((card) => {
+        const hay = card.dataset.search || '';
+        const hit = words.every((w) => hay.includes(w));
+        card.hidden = !hit;
+        if (hit) inSec++;
+      });
+      sec.hidden = inSec === 0;
+      shown += inSec;
+    });
+    if (empty) empty.hidden = shown > 0 || words.length === 0;
+  });
+</script>
+
+<style>
+  .hero { padding-top: 48px; padding-bottom: 40px; gap: 18px; }
+  .search { display: flex; gap: 10px; flex-wrap: wrap; max-width: 720px; margin: 0; }
+  .search input { flex: 1 1 360px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 16px; font-family: inherit; background: #fff; }
+  .popular { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+  .popular a { text-decoration: none; }
+  .popular span[aria-hidden] { color: var(--line-strong); }
+  .lib-main { gap: 48px; }
+  .lib-main section { gap: 16px; }
+  .sm { font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: baseline; }
+  .ver { color: var(--green); }
+  [hidden] { display: none !important; }
+  .callout-dark { background: var(--ink); color: #f2f3f4; border-radius: 12px; padding: 28px; flex-direction: row !important; flex-wrap: wrap; gap: 24px !important; align-items: center; }
+  .mcp-copy { flex: 1 1 320px; min-width: 0; gap: 10px; }
+  .mcp-copy p { color: #c9cdd2; font-size: 15px; line-height: 1.55; }
+  .h2-ref.dark { color: #f2f3f4; }
+  .mcp-cmd { flex: 1 1 300px; min-width: 0; font-size: 13px; background: #0b0d10; border: 1px solid var(--code-line); border-radius: 8px; padding: 14px; color: var(--code-ink); overflow-x: auto; white-space: nowrap; }
+  .lib .ref-nav a { padding: 6px 0; }
+</style>

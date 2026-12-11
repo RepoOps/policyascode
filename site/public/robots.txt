@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://policyascode.com/sitemap-index.xml
