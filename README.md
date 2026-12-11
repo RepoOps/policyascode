@@ -1,71 +1,209 @@
-# policyascode
+<p align="center">
+  <a href="https://policyascode.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/RepoOps/policyascode/main/assets/banner-dark.svg">
+      <img alt="One POLICY.md for every AI agent. Compiles to Claude Code, Codex, Cursor, Copilot, JSON for any agent, and MCP for any client." src="https://raw.githubusercontent.com/RepoOps/policyascode/main/assets/banner-light.svg" width="100%">
+    </picture>
+  </a>
+</p>
 
-**One POLICY.md for every AI agent.**
+<p align="center">
+  <a href="https://www.npmjs.com/package/@policyascode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@policyascode/cli?color=0B6E4F&label=npm"></a>
+  <a href="https://github.com/RepoOps/policyascode/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RepoOps/policyascode/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-15171A"></a>
+  <a href="https://policyascode.com/spec"><img alt="Spec v0.1" src="https://img.shields.io/badge/spec-v0.1-15171A"></a>
+  <a href="https://policyascode.com"><img alt="POLICY.md ready" src="https://img.shields.io/badge/POLICY.md-ready-0B6E4F"></a>
+</p>
 
-`AGENTS.md` and `CLAUDE.md` say how an agent should work; `POLICY.md` says what it may and
-may not do, and who approves. policyascode compiles `POLICY.md` into those files and the
-others your agents read, and `policyascode test` proves the rules do what you meant.
+<p align="center">
+  <a href="https://policyascode.com"><b>Website</b></a> &nbsp;&middot;&nbsp;
+  <a href="https://policyascode.com/docs/quickstart"><b>Quickstart</b></a> &nbsp;&middot;&nbsp;
+  <a href="https://policyascode.com/spec"><b>Format spec</b></a> &nbsp;&middot;&nbsp;
+  <a href="examples"><b>Examples</b></a> &nbsp;&middot;&nbsp;
+  <a href="https://policyascode.com/docs/for-tool-builders"><b>For tool builders</b></a>
+</p>
 
-```sh
+---
+
+**POLICY.md tells every AI agent how to act, what it may do, and who has to approve the rest.** Write it once in your repo. policyascode turns it into the files Claude Code, Codex, Cursor and Copilot already read, and any other agent can read it as JSON or ask it over MCP.
+
+AGENTS.md and CLAUDE.md tell an agent how to work. POLICY.md sets its limits. You keep both, and policyascode writes your rules into the files you already have.
+
+```bash
 npx policyascode
 ```
 
-That writes a starter `POLICY.md`. Then `npx policyascode test` and
-`npx policyascode build`.
+That one command finds the AI tools in your repo, writes a starter POLICY.md from the instructions you already have, and changes nothing else.
 
-## A short POLICY.md
+> If `npx policyascode` is not found, run `npx @policyascode/cli`. Same tool.
 
-````md
+## A POLICY.md in 30 seconds
+
+Prose is guidance the agent reads. A `rules` block is a rule. A `tests` block proves the rules do what you meant.
+
+````markdown
 ---
-policy: my-team
-default:
-  effect: require_approval
-  approvers: [group:eng]
+policy: acme-coding-agents
+applies_to: [claude-code, codex, cursor, copilot]
 ---
 
-# Team policy
+# How we ship
 
-Never force push to main. Production deploys need two people.
+Ship small changes behind flags. Run the tests before you open a pull request.
+Never edit a migration that has already shipped.
 
 ```rules
 - id: no-force-push-main
-  match:
-    action: git.push
-    when: "args.force && args.branch == 'main'"
+  match: { action: "git.push", when: "args.force && args.branch == 'main'" }
   effect: deny
-- id: deploy-production
-  match:
-    action: code.deploy.*
-    when: "args.environment == 'production'"
+- id: prod-deploy
+  match: { action: "code.deploy.*", when: "env == 'production'" }
   effect: require_approval
-  approvers: [group:release]
-  required_approvals: 2
+  approvers: [group:platform-oncall]
+  timeout: 30m
+  on_expire: reject
 ```
 
 ```tests
 - action: git.push
-  args: { force: true, branch: "main" }
+  args: { force: true, branch: main }
   expect: deny
 ```
 ````
 
-## Docs
+It is not only for code. The same file works for a support agent, a sales agent or an ops agent:
 
-- [Why one policy file](docs/why.md)
-- [Quickstart](docs/quickstart.md)
-- [Concepts](docs/concepts.md): what is enforced and what is advice
-- [POLICY.md spec v0.1](docs/spec.md)
-- [CLI reference](docs/cli.md)
-- [Compilers](docs/compilers.md)
-- [For tool builders](docs/for-tool-builders.md)
-- Guides: [Claude Code](docs/guides/claude-code.md), [Codex](docs/guides/codex.md),
-  [Cursor](docs/guides/cursor.md), [Copilot](docs/guides/copilot.md),
-  [GitHub Actions](docs/guides/github-actions.md), [Monorepos](docs/guides/monorepos.md)
-- [Trust](docs/trust.md): what the CLI reads and sends (nothing), and how releases are built
-- [Examples](examples/): solo, startup team, platform team, regulated team, support agent
+```rules
+- id: refund-small
+  match: { action: "payment.refund", when: "args.amount <= 50.0" }
+  effect: auto_approve
+- id: refund-large
+  match: { action: "payment.refund" }
+  effect: require_approval
+  approvers: [group:support-leads]
+```
+
+Rules use one small grammar: `id`, `match` (an action and an optional `when` condition), `effect` (`auto_approve`, `require_approval` or `deny`), and who approves. The first rule that matches wins. The full grammar is in the [format spec](https://policyascode.com/spec).
+
+## Build it for every tool you use
+
+```bash
+npx policyascode build    # write each tool's files
+npx policyascode test     # run the tests blocks, exit 1 on a miss
+npx policyascode diff     # see what would change, write nothing
+```
+
+`build` writes a marked block into each file and never touches the text around it. Then it tells you, per tool, which rules that tool enforces and which it can only read as advice:
+
+| Tool | Files written | Enforced by the tool | Read as advice |
+|---|---|---|---|
+| Claude Code | `CLAUDE.md`, `.claude/settings.json` | Shell and file deny rules | Everything else |
+| Codex | `AGENTS.md` | None in v0.1 | All rules and prose |
+| Cursor | `.cursor/rules/policy.mdc` | None in v0.1 | All rules and prose |
+| GitHub Copilot | `.github/copilot-instructions.md` | None in v0.1 | All rules and prose |
+| Any agent | `.policyascode/policy.json` | Whatever your code checks | |
+| Any MCP client | `policyascode mcp` | Whatever your agent checks | |
+
+We print that table because a rule an agent can ignore is advice, and you should know which is which. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
+
+## Any agent, any vendor
+
+Two ways for an agent that is not on the list to follow your POLICY.md.
+
+**As JSON.** `npx policyascode build --target json` writes `.policyascode/policy.json`: every rule, test and section of prose, with a schema at `https://policyascode.com/schema/v0.1.json`. Load it in any framework.
+
+**Over MCP.** `npx policyascode mcp` starts a local MCP server. An agent calls `policy_explain` before it acts and gets back the verdict, the rule, who approves, and the paragraph from your POLICY.md that says why.
+
+```bash
+claude mcp add policyascode -- npx policyascode mcp
+```
+
+```json
+{
+  "mcpServers": {
+    "policyascode": { "command": "npx", "args": ["policyascode", "mcp"] }
+  }
+}
+```
+
+Building an agent or a tool? The [reading rules](https://policyascode.com/docs/for-tool-builders) fit on one page. Read POLICY.md natively and your users get the same rules in your tool as everywhere else.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `policyascode` or `policyascode init` | Finds your AI tools and writes a starter POLICY.md. Never overwrites one. |
+| `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. |
+| `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
+| `policyascode diff` | Shows what `build` would change. |
+| `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
+| `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
+
+Every command runs on your machine. Nothing is sent anywhere, and there is no telemetry. Details are on the [trust page](https://policyascode.com/trust).
+
+## Where POLICY.md fits
+
+| File | Answers | Written for |
+|---|---|---|
+| `README.md` | What is this project? | People |
+| `AGENTS.md`, `CLAUDE.md` | How do I work in this repo? | One agent, one vendor's format |
+| **`POLICY.md`** | **What may I do, and who approves the rest?** | **Every agent, every vendor** |
+
+Folders can have their own POLICY.md that extends the one above it. A child file can only add limits. It can never loosen a parent's rule.
+
+## Show that your repo has a policy
+
+Agents and people both look for it. Add the badge:
+
+```markdown
+[![POLICY.md ready](https://img.shields.io/badge/POLICY.md-ready-0B6E4F)](https://policyascode.com)
+```
+
+[![POLICY.md ready](https://img.shields.io/badge/POLICY.md-ready-0B6E4F)](https://policyascode.com)
+
+## When advice is not enough
+
+POLICY.md and this CLI are free and open source, and they stay that way. On its own, though, a file is advice for most tools. When your team needs every rule to hold, for every agent, the [PromptReports family](https://promptreports.ai) runs your POLICY.md as enforced policy.
+
+| | What it does today |
+|---|---|
+| [**PromptReports**](https://promptreports.ai) | One MCP server, one console and one bill for the whole family. Your people and their agents sign in once. |
+| [**PromptCompute**](https://promptcompute.ai) | A named person approves risky agent actions, and every decision goes into a signed record. |
+| [**ContextFile**](https://contextfile.ai) | Context your team has reviewed, served to agents next to the rules it explains. |
+| [**RepoOps**](https://repoops.ai) | When an agent breaks something, RepoOps traces it to the session, and the fix becomes a lesson every agent reads. |
+| [**AI Source of Truth**](https://aisourceoftruth.com) | Signed records of what was true and when, for auditors and buyers. |
+
+Coming with PromptReports: publish POLICY.md to your whole org from one pull request, replay the last 30 days of real decisions before a change merges, and see which agents and seats your policy reaches. Connect once:
+
+```bash
+claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
+```
+
+[See PromptReports pricing](https://promptreports.ai/pricing/)
+
+## Roadmap
+
+Live in v0.1: the format, `init`, `build`, `test`, `diff`, `validate`, `mcp`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+
+Coming next:
+- `policyascode learn`: suggest rules from what your agents already do.
+- `policyascode say "never let agents touch billing tables"`: a sentence in, a draft rule and test out.
+- `policyascode watch`: rebuild on save.
+- A Cedar target, parsers for Python and Go, and a Terraform provider.
+
+Ideas and votes go in [Discussions](https://github.com/RepoOps/policyascode/discussions).
+
+## Contributing
+
+Changes to the format go through a short public proposal in [`rfcs/`](rfcs). New compiler targets are welcome as their own packages named `policyascode-target-<name>`. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? Please report it privately, as [SECURITY.md](SECURITY.md) explains.
 
 ## License
 
-See [Licenses](docs/trust.md#licenses) for the code and docs licenses.
+The CLI, the compilers and the schema are under [Apache 2.0](LICENSE). The spec and the docs are under [CC BY 4.0](docs/LICENSE).
 
-Made by [PromptReports](https://promptreports.ai).
+---
+
+<p align="center">
+  <a href="https://promptreports.ai"><img alt="" src="https://raw.githubusercontent.com/RepoOps/policyascode/main/assets/logo.svg" width="28"></a><br>
+  Made by <a href="https://promptreports.ai">PromptReports</a>. Agents do the work. People stay in control. The record shows every step.
+</p>
