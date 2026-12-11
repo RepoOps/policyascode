@@ -21,14 +21,16 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      # npm ci needs package-lock.json. The lockfile is committed when the build
-      # branches merge; until then this step fails.
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - run: npm -w packages/cli run build
+
+      # The site needs Node 22 or later (Astro); the CLI supports Node 20.
+      - name: Build the site
+        if: matrix.node != 20
+        run: npm -w site run build
 
       # Run each example's tests blocks with the CLI built above.
-      # The CLI entry path may change; update it here if packages/cli moves its output.
       - name: Test examples
         run: |
           for dir in \
