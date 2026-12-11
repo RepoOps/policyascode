@@ -406,6 +406,28 @@
       ]
     },
     {
+      "source": "/docs/guides/other-agents",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "</docs/guides/other-agents.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/api-catalog>; rel=\"api-catalog\"; type=\"application/linkset+json\", </.well-known/mcp/server-card.json>; rel=\"service-desc\"; type=\"application/json\", </docs>; rel=\"service-doc\"; type=\"text/html\""
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/guides/other-agents.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://policyascode.com/docs/guides/other-agents>; rel=\"canonical\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+        }
+      ]
+    },
+    {
       "source": "/docs/quickstart",
       "headers": [
         {
