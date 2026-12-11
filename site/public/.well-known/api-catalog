@@ -1,0 +1,67 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://policyascode.com/.well-known/api-catalog",
+      "item": [
+        {
+          "href": "https://policyascode.com/spec",
+          "title": "POLICY.md format v0.1"
+        },
+        {
+          "href": "https://policyascode.com/.well-known/mcp/server-card.json",
+          "title": "policyascode MCP server (local, stdio)"
+        }
+      ]
+    },
+    {
+      "anchor": "https://policyascode.com/spec",
+      "service-desc": [
+        {
+          "href": "https://policyascode.com/schema/v0.1.json",
+          "type": "application/schema+json",
+          "title": "JSON Schema for a parsed POLICY.md, v0.1"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://policyascode.com/spec",
+          "type": "text/html"
+        },
+        {
+          "href": "https://policyascode.com/spec.md",
+          "type": "text/markdown"
+        },
+        {
+          "href": "https://policyascode.com/docs",
+          "type": "text/html"
+        }
+      ],
+      "describedby": [
+        {
+          "href": "https://policyascode.com/llms.txt",
+          "type": "text/plain"
+        }
+      ]
+    },
+    {
+      "anchor": "https://policyascode.com/.well-known/mcp/server-card.json",
+      "service-desc": [
+        {
+          "href": "https://policyascode.com/.well-known/mcp/server-card.json",
+          "type": "application/json",
+          "title": "MCP server card"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://policyascode.com/docs/for-tool-builders",
+          "type": "text/html"
+        },
+        {
+          "href": "https://policyascode.com/docs/cli.md",
+          "type": "text/markdown"
+        }
+      ]
+    }
+  ]
+}
