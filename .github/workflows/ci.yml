@@ -4,20 +4,28 @@ on:
   push:
   pull_request:
 
-permissions:
-  contents: read
+# No token scopes by default; each job asks for what it needs.
+permissions: {}
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         node: [20, 22]
     steps:
-      - uses: actions/checkout@v7
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
 
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
 
@@ -50,3 +58,38 @@ jobs:
             echo "== $dir"
             node packages/cli/dist/cli.js test --cwd "$dir"
           done
+
+  # Runs the release steps that need no secrets, with the release Node version, so a
+  # change that would break a release shows up on the pull request instead of on a tag.
+  release-dry-run:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - run: npm --version
+      - run: npm ci
+      - name: Check the registry signatures of installed packages
+        run: npm audit signatures
+      - run: npm test
+      - run: npm -w packages/cli run build
+      - name: Make SBOM
+        run: npm sbom -w packages/cli --sbom-format cyclonedx > policyascode-sbom.cdx.json
+      - name: Pack the packages
+        run: |
+          mkdir -p dist/cli dist/wrapper
+          npm pack -w packages/cli --pack-destination dist/cli
+          npm pack -w packages/policyascode --pack-destination dist/wrapper
+          tar -tzf dist/cli/*.tgz | grep -q '^package/dist/cli.js$'
+          tar -tzf dist/wrapper/*.tgz | grep -q '^package/bin.js$'

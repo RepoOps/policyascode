@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/RepoOps/policyascode/security/advisories/new
+    about: Report security problems privately here, not in a public issue. SECURITY.md says what to include.
+  - name: Code of Conduct report
+    url: https://github.com/RepoOps/policyascode/security/advisories/new
+    about: Report conduct problems privately here and start the title with "Conduct".

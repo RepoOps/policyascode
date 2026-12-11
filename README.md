@@ -11,6 +11,7 @@
   <a href="https://www.npmjs.com/package/@policyascode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@policyascode/cli?color=0B6E4F&label=npm"></a>
   <a href="https://github.com/RepoOps/policyascode/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RepoOps/policyascode/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-15171A"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/RepoOps/policyascode"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/RepoOps/policyascode/badge"></a>
   <a href="https://policyascode.com/spec"><img alt="Spec v0.1" src="https://img.shields.io/badge/spec-v0.1-15171A"></a>
   <a href="https://policyascode.com"><img alt="POLICY.md ready" src="https://img.shields.io/badge/POLICY.md-ready-0B6E4F"></a>
 </p>
