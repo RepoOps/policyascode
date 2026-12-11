@@ -21,6 +21,8 @@ export default defineConfig({
     shikiConfig: {
       theme: 'github-dark',
       langAlias: { rules: 'yaml', tests: 'yaml' },
+      // Tag each code block with its language, as class="language-<lang>" on <code>.
+      transformers: [{ code(node) { this.addClassToHast(node, `language-${this.options.lang}`); } }],
     },
   },
 });

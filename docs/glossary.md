@@ -1,0 +1,121 @@
+---
+title: Glossary
+description: The terms used in POLICY.md, the spec and the policyascode CLI, each in a sentence or two, with a link to where it is defined.
+order: 6
+section: Reference
+---
+
+## Action
+
+Something an agent wants to do, such as running a shell command or pushing a branch. A
+policy decides each action by its action key, its `args` and its `env`.
+
+## Action key
+
+The dot-separated name of an action, such as `shell.exec`, `git.push` or `payment.refund`.
+`match.action` matches it, and a trailing `*` matches one or more segments. See
+[Action keys](spec.md#action-keys).
+
+## Advice
+
+A rule or a piece of prose that a tool reads as text and that nothing checks. The agent sees
+it and may still ignore it. `policyascode build` prints which rules are advice for each
+target. See [Concepts](concepts.md).
+
+## Approver
+
+A person or group who must say yes before an action with `require_approval` goes ahead,
+written `group:<name>` or `role:<name>`.
+
+## args and env
+
+The two inputs a `when` expression reads. `args` holds the arguments of the action, such as
+`args.branch`. `env` holds facts about where it runs, such as `env.stage`.
+
+## Critical class
+
+An action key prefix, such as `code.deploy.` or `payment.`, for actions too risky to wave
+through. A rule that gives one `auto_approve` gets a validation warning. See
+[Critical classes](spec.md#critical-classes).
+
+## Default rule
+
+The `default` in the org file's front matter: the rule used when no rule matches. Without
+one, an unmatched action needs approval.
+
+## Digest
+
+The sha256 of the merged policy. Each block `build` writes, and every `policy_explain`
+answer, names it, so you can tell which policy a tool had.
+
+## Effect
+
+What a rule decides: `auto_approve`, `require_approval` or `deny`. When files disagree,
+`deny` is the strictest and `auto_approve` the least strict.
+
+## Enforced
+
+A rule that a tool or system checks itself, so the agent cannot skip it. In v0.1, Claude
+Code enforces some shell, file and force push rules through `.claude/settings.json`. See
+[Compilers](compilers.md).
+
+## extends
+
+The front matter key that makes a file a folder file: the path to its parent `POLICY.md`.
+
+## Folder file and org file
+
+The org file is the `POLICY.md` with no `extends`, usually at the repo root. A folder file
+extends it and can only make the policy stricter. See [Monorepos](guides/monorepos.md).
+
+## Managed block
+
+The part of a file such as `CLAUDE.md` or `AGENTS.md` that `build` writes, between
+`policyascode:begin` and `policyascode:end` markers. `build` changes nothing outside it.
+
+## Merged policy
+
+The result of reading a file and its `extends` chain together. Tests, `build` and the MCP
+server all work on the merged policy.
+
+## policy.json
+
+The file the `json` target writes to `.policyascode/policy.json`, with every rule in full,
+for an agent or framework to read.
+
+## policy_explain
+
+The tool the local MCP server (`policyascode mcp`) offers. It takes an action and returns
+the verdict, the rule that decided, the approvers, the section prose, the policy name and
+the digest. See the [CLI reference](cli.md#mcp).
+
+## Prose
+
+Everything in `POLICY.md` outside a `rules` or `tests` block. It is guidance for agents and
+people, and the compilers copy it into each tool's file.
+
+## Rule
+
+One item in a `rules` block: an `id`, a `match`, an `effect` and, for
+`require_approval`, its approvers. Within one file the first matching rule decides. See
+[Rule fields](spec.md#rule-fields).
+
+## Target
+
+A compiler that turns the merged policy into the files one tool reads: `claude-code`,
+`codex`, `cursor`, `copilot` or `json`. See [Compilers](compilers.md).
+
+## Tests block
+
+A fenced `tests` block of cases, each an action and the effect you expect.
+`policyascode test` fails when a case gets a different effect.
+
+## Tighten-only
+
+The merge rule for folder files: the strictest answer in the chain wins, and a folder file
+may not use `auto_approve`, so it can never loosen its parent.
+
+## when expression
+
+The optional `match.when` string: a small subset of CEL over `args` and `env`, such as
+`args.force && args.branch == 'main'`. See [When expressions](spec.md#when-expressions).

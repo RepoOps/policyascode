@@ -118,6 +118,9 @@ if (card) {
   }
   if (!deepEqual(card.tools, template.tools) || !deepEqual(card.resources, template.resources)) fail('server card tools or resources differ from src/agent/mcp-server-card.json');
   if (!card.tools?.some((t) => t.name === 'policy_explain')) fail('server card does not list policy_explain');
+  // The MCP registry server.json schema: $schema, a namespaced name, a description of at most 100 characters.
+  if (!/^https:\/\/static\.modelcontextprotocol\.io\/schemas\//.test(card.$schema ?? '')) fail('server card has no MCP $schema');
+  if (!/^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/.test(card.name ?? '') || !(card.description?.length <= 100)) fail('server card name or description does not fit the MCP registry schema');
 }
 
 // ---- agent skills ----
