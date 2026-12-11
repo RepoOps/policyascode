@@ -70,10 +70,21 @@ const isCurrent = (href: string) => path === href || (href === '/docs' && path.s
   .main-nav a { color: var(--ink-2); text-decoration: none; }
   .main-nav a:hover, .main-nav a[aria-current='page'] { color: var(--ink); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--green); }
   .header-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  /* Tablets: keep the family links on one row that scrolls sideways, and drop the
+     GitHub button so the brand, the nav and the main button fit on one line. */
+  @media (max-width: 1024px) {
+    .family-links { flex-wrap: nowrap; overflow-x: auto; min-width: 0; flex: 1 1 0; scrollbar-width: none; }
+    .family-links::-webkit-scrollbar { display: none; }
+    .family-links a { white-space: nowrap; }
+  }
+  @media (max-width: 900px) {
+    .main-nav { gap: 8px 16px; }
+    .header-cta .btn-ghost { display: none; }
+  }
   @media (max-width: 640px) {
     .family-links { display: none; }
-    .main-nav { order: 3; flex-basis: 100%; }
+    .main-nav { order: 3; flex-basis: 100%; gap: 0 14px; }
+    .main-nav a { padding: 10px 0; }
     .header-cta { margin-left: auto; }
-    .header-cta .btn-ghost { display: none; }
   }
 </style>

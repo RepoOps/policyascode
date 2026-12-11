@@ -39,13 +39,15 @@ In v0.1:
 ## How releases are built
 
 - The source is public at [github.com/RepoOps/policyascode](https://github.com/RepoOps/policyascode).
-- Releases are built and published by the public GitHub Actions workflow
-  `.github/workflows/release.yml` when a maintainer pushes a `v*` tag. Nobody publishes from
-  a laptop.
-- The npm packages are published with `npm publish --provenance`, so npm shows which commit
-  and workflow built it. Check it on the package page on npmjs.com, or with
+- From the next release on, the public GitHub Actions workflow
+  `.github/workflows/release.yml` builds and publishes the packages when a maintainer pushes
+  a `v*` tag.
+- That workflow publishes with `npm publish --provenance`, so npm shows which commit and
+  workflow built each package. Check it on the package page on npmjs.com, or with
   `npm audit signatures`.
-- Each release on GitHub has an SBOM attached, made by `npm sbom`.
+- Each release it makes on GitHub has an SBOM attached, made by `npm sbom`.
+- Version 0.1.0 was published before that workflow was in place, so it has no provenance
+  attestation and no GitHub release or SBOM.
 
 ## Licenses
 

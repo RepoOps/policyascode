@@ -58,47 +58,46 @@ the summary as text.
 "Data" means the `json` target writes the rule in full. Whether it is enforced depends on
 the program that reads the file. See [For tool builders](for-tool-builders.md).
 
-`build` prints this split for your own policy, rule by rule. It reads the `enforces` and
-`advises` lists that each target exports.
+`build` prints this split for your own policy, rule by rule. It asks each target's
+`enforces` and `advises` functions.
 
 ## The target interface
 
-A target is a JavaScript module that exports an object with five members:
+A target is a JavaScript module that exports an object with five members. This is the
+interface in `packages/cli/src/targets/common.ts`:
 
 ```ts
 interface Target {
   /** Short name used in applies_to and --target, such as "claude-code". */
   name: string;
-  /** Returns true when the tool's files are present in the repo. */
-  detect(repoRoot: string): boolean | Promise<boolean>;
-  /** Turns the merged policy into the files to write. */
-  compile(policy: MergedPolicy): CompiledFile[] | Promise<CompiledFile[]>;
-  /** Rule shapes this target turns into settings the tool checks. */
-  enforces: string[];
-  /** Rule shapes this target passes on as text only. */
-  advises: string[];
+  /** True when the repo already uses this tool. */
+  detect(ctx: TargetContext): boolean;
+  /** The full new contents of every file this target writes. */
+  compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[];
+  /** Ids of rules this target turns into settings the tool itself enforces. */
+  enforces(policy: MergedPolicy): string[];
+  /** Ids of rules this target can only pass on as text for the agent to follow. */
+  advises(policy: MergedPolicy): string[];
 }
 ```
 
-`name`, `detect`, `compile`, `enforces` and `advises` are the contract. The exact types of
-`MergedPolicy` and `CompiledFile` live in `packages/cli/src/targets/` and may change before
-1.0; read the built-in targets there before you write your own.
+`TargetContext` gives the repo folder and lets a target read files in it. The exact types of
+`MergedPolicy`, `TargetContext` and `OutputFile` live in `packages/cli/src/targets/` and may
+change before 1.0; read the built-in targets there before you write your own.
 
 A target should write a managed block when the file is shared with people, and must never
-change text outside it. It should list every rule shape it does not enforce in `advises`,
-so `build` can tell the truth about it.
+change text outside it. Every rule it does not turn into a tool setting belongs in
+`advises`, so `build` can tell the truth about it.
 
-## Publishing a target
+## Publishing a target (coming)
 
-Publish a target to npm as `policyascode-target-<name>`, for example
-`policyascode-target-acme-agent`. Name the target the same as the package suffix.
+In v0.1 the CLI loads only its built-in targets. Targets installed as their own npm
+packages are coming; until then, add a target with a pull request (see
+[Contributing](../CONTRIBUTING.md)).
 
-Before you publish:
+To write one:
 
 1. Copy the layout of a built-in target in `packages/cli/src/targets/`.
 2. Add tests that build each policy in `examples/` and check the output files.
-3. Fill in `enforces` and `advises` from what the tool really checks. If you are not sure a
-   tool enforces a setting, list the rule shape under `advises`.
-
-How the CLI finds and loads third-party targets is not fixed in v0.1. To get a target into
-the CLI itself, open a pull request; see [Contributing](../CONTRIBUTING.md).
+3. Return from `enforces` only the rules the tool really checks. If you are not sure a tool
+   enforces a setting, return the rule from `advises`.
