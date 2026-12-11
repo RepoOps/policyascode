@@ -98,7 +98,8 @@ export function renderBody(policy: MergedPolicy, opts: RenderOptions = {}): stri
     if (skipProse && rules.length === 0) continue;
     const parts: string[] = [];
     if (s.heading !== null) parts.push(`${'#'.repeat(Math.max(1, s.level))} ${s.heading}`);
-    if (!skipProse && s.prose) parts.push(s.prose);
+    const prose = skipProse ? "" : stripComments(s.prose ?? "");
+    if (prose) parts.push(prose);
     if (rules.length) parts.push(rules.map((r) => ruleLine(r, opts.enforcedBy?.(r))).join('\n'));
     if (parts.length) out.push('', parts.join('\n\n'));
   }
@@ -147,4 +148,14 @@ export function allIds(policy: MergedPolicy): string[] {
 
 export function normPath(p: string): string {
   return p.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+/** Prose without HTML comments, outside fenced code. Comments in POLICY.md are notes for its editors, not for agents. */
+export function stripComments(text: string): string {
+  const parts = text.split(/(^\`\`\`[\s\S]*?^\`\`\`[^\n]*$)/m);
+  return parts
+    .map((p, i) => (i % 2 === 1 ? p : p.replace(/<!--[\s\S]*?-->/g, "")))
+    .join("")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
