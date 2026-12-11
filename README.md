@@ -147,7 +147,12 @@ Every command runs on your machine. Nothing is sent anywhere, and there is no te
 |---|---|---|
 | `README.md` | What is this project? | People |
 | `AGENTS.md`, `CLAUDE.md` | How do I work in this repo? | One agent, one vendor's format |
+| `AI_POLICY.md` | Does this project accept AI-made contributions? | Contributors |
 | **`POLICY.md`** | **What may I do, and who approves the rest?** | **Every agent, every vendor** |
+
+`AI_POLICY.md` and `POLICY.md` answer different questions, and a repo can have both. The first
+tells contributors whether AI-made pull requests are welcome. POLICY.md tells the agents working
+in the repo what they may do, and its tests check the rules.
 
 Folders can have their own POLICY.md that extends the one above it. A child file can only add limits. It can never loosen a parent's rule.
 

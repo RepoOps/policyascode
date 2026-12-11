@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { stripBlock } from '../targets/common.js';
 import { TARGETS } from '../targets/index.js';
@@ -134,6 +134,13 @@ export function initCommand(opts: CommandOptions): number {
   const file = opts.file ?? POLICY_FILE;
   const target = resolve(opts.cwd, file);
   if (existsSync(target)) {
+    if (!hasPolicyFrontMatter(readFileSync(target, 'utf8'))) {
+      opts.io.out(
+        `${file} already exists but is not a policyascode file (it has no "policy:" front matter), so init left it alone. ` +
+          `If it is another kind of policy document, keep it and write yours to a different file, for example "policyascode init --file AGENT-POLICY.md".`,
+      );
+      return 0;
+    }
     opts.io.out(`${file} already exists, so init left it alone. Run "policyascode build" to update the agent files from it.`);
     return 0;
   }
@@ -150,4 +157,10 @@ export function initCommand(opts: CommandOptions): number {
   opts.io.out('');
   opts.io.out('next: edit POLICY.md, then run "policyascode test" and "policyascode build"');
   return 0;
+}
+
+/** True when the text starts with front matter that names a policy, the mark of a policyascode file. */
+export function hasPolicyFrontMatter(text: string): boolean {
+  const m = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  return !!m && /^policy\s*:/m.test(m[1]!);
 }

@@ -10,3 +10,15 @@ describe('stripComments', () => {
     expect(stripComments(text)).toBe(text);
   });
 });
+
+import { hasPolicyFrontMatter } from '../src/commands/init.js';
+
+describe('hasPolicyFrontMatter', () => {
+  it('knows a policyascode file', () => {
+    expect(hasPolicyFrontMatter('---\npolicy: acme\nspec: "0.1"\n---\n# Policy\n')).toBe(true);
+  });
+  it('rejects a POLICY.md of another kind', () => {
+    expect(hasPolicyFrontMatter('# Cryptographic algorithm policy\n\nWe use SHA-256.\n')).toBe(false);
+    expect(hasPolicyFrontMatter('---\ntitle: Security\n---\n')).toBe(false);
+  });
+});

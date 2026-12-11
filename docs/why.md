@@ -42,6 +42,12 @@ do what the prose says, and `policyascode test` runs them in CI. One rule order 
 everywhere: within a file the first matching rule counts, across files the strictest
 answer wins, and a folder file can only make the org file stricter.
 
+## POLICY.md and AI_POLICY.md
+
+Many projects now keep an `AI_POLICY.md` that says whether they accept contributions made with
+AI. That file is for contributors. POLICY.md is for the agents working in the repo: what they may
+do, who approves the rest, and tests that check the rules. A repo can have both.
+
 ## An open format
 
 The format is open. The [spec](spec.md) is CC BY 4.0, the CLI is Apache 2.0, and you need
