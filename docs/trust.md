@@ -27,11 +27,15 @@ to pin the version.
 `POLICY.md` prose is guidance. A rule is enforced only where a tool or a service checks it.
 Today:
 
-- Claude Code checks every tool call against POLICY.md through the `PreToolUse` hook that
-  `build` adds to `.claude/settings.json`. Rules on shell commands, git pushes, file reads
-  and writes, web fetches and MCP tool calls are enforced. The hook reads only the policy
-  files and makes no network call. If the hook entry runs `npx`, npm may download the
-  package; that is npm's network call.
+- Claude Code runs the `PreToolUse` hook that `build` adds to `.claude/settings.json` before
+  each tool call. The hook checks the calls it maps: shell commands (read best effort; it
+  cannot see values only known at run time, scripts in files, or programs that build
+  commands from their input), git pushes, the file tools and files a command names, web
+  fetches and searches, and MCP tool calls. If the hook cannot run (Node or the package is
+  missing), Claude Code blocks the call when the entry has `"onFailure": "block"`, which
+  `build` writes by default, and runs it unchecked otherwise. The hook reads the policy
+  files, `.git/HEAD` and the folders on the way to a path, and makes no network call. If the
+  hook entry runs `npx`, npm may download the package; that is npm's network call.
 - Codex, Cursor and Copilot get every rule as text. They are advice for those tools.
 - The `json` target and the MCP server give the full rules to any program that checks them.
 - Coming: PromptReports will enforce these rules for actions routed through it, and will hold

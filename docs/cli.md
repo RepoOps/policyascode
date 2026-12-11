@@ -11,12 +11,12 @@ The command is `policyascode`. Run it with `npx`:
 npx policyascode
 ```
 
-The CLI lives in the npm package `@policyascode/cli`; the `policyascode` package is a thin
-wrapper around it, so `npx policyascode` works. If you need the scoped name, use
-`npx @policyascode/cli`. To pin a version, install it as a dev dependency:
+The CLI ships in two npm packages with the same code: `policyascode` and `@policyascode/cli`.
+If you need the scoped name, use `npx @policyascode/cli`. To pin a version, and to let the
+Claude Code hook run a local copy instead of npx, install it as a dev dependency:
 
 ```sh
-npm install --save-dev @policyascode/cli
+npm install --save-dev policyascode
 ```
 
 No command makes a network call or sends telemetry. See [Trust](trust.md).
@@ -68,6 +68,7 @@ policyascode build --target json
 |---|---|
 | `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`. |
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. See [The hook command](guides/claude-code.md#the-hook-command). |
+| `--hook-fail-open` | Leave `"onFailure": "block"` out of the Claude Code hook entry, so a hook that cannot run lets tool calls through unchecked. |
 
 `build` validates the policy, merges the `extends` chain, and writes the files for each
 target. Without `--target`, it builds the targets named in `applies_to`. When a file has no
@@ -78,7 +79,10 @@ target is built when `--target` or `applies_to` names it, or, with neither, when
 
 When it finishes, `build` prints a table with one row per rule and one column per target,
 marking each cell enforced or advice. For `claude-code`, enforced means the hook checks the
-rule on every tool call. Read it after every change; a rule that you expected
+rule on the tool calls it maps; see the [Claude Code guide](guides/claude-code.md) for what
+the hook can and cannot see. Under the table, `build` prints notes: a hook that would run
+through npx (and the install command that avoids it), a hook entry without
+`"onFailure": "block"`, and each permission entry it removed or left in place. Read it after every change; a rule that you expected
 a tool to block may only reach that tool as text.
 
 If validation fails, `build` writes nothing and exits with code 1.
@@ -107,7 +111,7 @@ policyascode diff --target cursor
 |---|---|
 | `--target <names>` | Show only these targets, comma separated. |
 | `--exit-code` | Exit with code 1 when a file would change. Use it in CI. |
-| `--hook-command <command>` | As for `build`. Pass the same value, or `diff` reports the hook entry as changed. |
+| `--hook-command <command>`, `--hook-fail-open` | As for `build`. Pass the same values, or `diff` reports the hook entry as changed. |
 
 `diff` shows what `build` would change in each target file, without writing anything.
 Use it in review to see how a policy change reaches each tool.
@@ -161,10 +165,12 @@ as JSON:
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Denied by POLICY.md rule \"no-force-push-main\" (POLICY.md, policy \"acme\") for git.push (force=true, branch=\"main\", remote=\"origin\"). Never force push to main."}}
 ```
 
-It prints `deny` for a matching `deny` rule, `ask` for a matching `require_approval` rule,
-and nothing otherwise, so Claude Code's own settings decide. It never prints `allow`. When
-`POLICY.md` is missing or has errors, it prints `ask` with the reason. It always exits with
-code 0, reads only the policy files, and makes no network call. `--cwd` and `--file` work as
+It prints `deny` for a matching `deny` rule, `ask` for a matching `require_approval` rule or
+a write to a policy file or Claude Code settings file, and nothing otherwise, so Claude
+Code's own settings decide. It never prints `allow`. When `POLICY.md` is missing or has
+errors, it prints `ask` with the reason. It always exits with code 0. It reads the policy
+files, `.git/HEAD` to learn the current branch, and the folders on the way to a path, and
+makes no network call. `--cwd` and `--file` work as
 for the other commands. The [Claude Code guide](guides/claude-code.md) has the full mapping.
 
 ## Coming

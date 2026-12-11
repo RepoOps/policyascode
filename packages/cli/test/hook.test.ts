@@ -128,7 +128,10 @@ describe('shell reading', () => {
     expect(stripWrappers(['timeout', '-k', '5', '30', 'npm', 'publish'])).toEqual(['npm', 'publish']);
     expect(stripWrappers(['nice', '-n', '10', 'nohup', 'git', 'push'])).toEqual(['git', 'push']);
     expect(stripWrappers(['xargs', 'rm', '-rf'])).toEqual(['rm', '-rf']);
-    expect(stripWrappers(['xargs', '-n1', 'rm'])).toEqual(['xargs', '-n1', 'rm']);
+    expect(stripWrappers(['xargs', '-n', '1', 'rm'])).toEqual(['rm']);
+    expect(stripWrappers(['env', '-i', 'PATH=/usr/bin', 'git', 'push'])).toEqual(['git', 'push']);
+    expect(stripWrappers(['sudo', '-u', 'root', 'exec', 'doas', 'time', '-p', 'npm', 'publish'])).toEqual(['npm', 'publish']);
+    expect(stripWrappers(['npx', '-y', 'npm', 'publish'])).toEqual(['npm', 'publish']);
     expect(stripWrappers(['command', '-v', 'npm'])).toEqual(['command', '-v', 'npm']);
     expect(stripWrappers(['time'])).toEqual(['time']);
   });
@@ -149,9 +152,10 @@ describe('shell reading', () => {
 });
 
 describe('git push reading', () => {
-  const p = (s: string) => gitPush(simpleCommands(s)[0]!.words);
+  const p = (s: string) => gitPush(simpleCommands(s)[0]!.core);
+  const b = (s: string) => p(s)!.targets;
   it('reads force flags in every form', () => {
-    expect(p('git push --force origin main')).toEqual({ force: true, remote: 'origin', branches: [{ branch: 'main', force: false }] });
+    expect(p('git push --force origin main')).toEqual({ force: true, remote: 'origin', targets: [{ branch: 'main', force: true }] });
     expect(p('git push -f origin main')!.force).toBe(true);
     expect(p('git push -uf origin main')!.force).toBe(true);
     expect(p('git push --force-with-lease origin main')!.force).toBe(true);
@@ -162,11 +166,17 @@ describe('git push reading', () => {
   });
 
   it('reads refspecs: +ref, src:dst, refs/heads/, several refs', () => {
-    expect(p('git push origin +main')!.branches).toEqual([{ branch: 'main', force: true }]);
-    expect(p('git push origin HEAD:main')!.branches).toEqual([{ branch: 'main', force: false }]);
-    expect(p('git push origin +HEAD:refs/heads/main')!.branches).toEqual([{ branch: 'main', force: true }]);
-    expect(p('git push origin a b')!.branches.map((b) => b.branch)).toEqual(['a', 'b']);
-    expect(p('git push')).toEqual({ force: false, branches: [] });
+    expect(b('git push origin +main')).toEqual([{ branch: 'main', force: true }]);
+    expect(b('git push origin HEAD:main')).toEqual([{ branch: 'main', force: false }]);
+    expect(b('git push origin +HEAD:refs/heads/main')).toEqual([{ branch: 'main', force: true }]);
+    expect(b('git push origin a b').map((t) => t.branch)).toEqual(['a', 'b']);
+    expect(p('git push')).toEqual({ force: false, targets: [{ force: false, current: true }] });
+    expect(b('git push -f origin @')).toEqual([{ force: true, current: true }]);
+    expect(b('git push -f origin @:main')).toEqual([{ branch: 'main', force: true }]);
+    expect(b("git push -f origin $'main'")).toEqual([{ branch: 'main', force: true }]);
+    expect(b('git push -f origin {main,x}').map((t) => t.branch)).toEqual(['main', 'x']);
+    expect(b('git push --repo=origin -f main')).toEqual([{ branch: 'main', force: true }]);
+    expect(p('git push --tags -f')!.targets).toEqual([]);
   });
 
   it('skips git global options and ignores other commands', () => {
@@ -175,22 +185,37 @@ describe('git push reading', () => {
     expect(p('git pull --force')).toBeUndefined();
     expect(p('echo git push --force')).toBeUndefined();
     expect(p('/usr/bin/git push -f origin main')!.force).toBe(true);
+    expect(p('git -c alias.p=push p -f origin main')!.force).toBe(true);
+    expect(p('git -C ../other push -f')!.dir).toBe('../other');
+  });
+
+  it('marks a branch it cannot know as uncertain', () => {
+    for (const cmd of ['git push --all --force origin', 'git push --mirror origin', "git push -f origin 'refs/heads/*:refs/heads/*'", 'git push -f origin $B']) {
+      expect(b(cmd).some((t) => t.uncertain), cmd).toBe(true);
+    }
+    expect(b('B=main; git push -f origin $B'.split('; ')[1]!)).toEqual([{ force: true, uncertain: true }]);
   });
 });
 
 describe('tool call to actions', () => {
   it('maps Bash to shell.exec for the whole line and each part, plus git.push', () => {
     const acts = actionsFor(bash('cd x && git push -f origin main', '/repo'));
-    expect(acts).toContainEqual({ action: 'shell.exec', args: { command: 'cd x && git push -f origin main' } });
-    expect(acts).toContainEqual({ action: 'shell.exec', args: { command: 'git push -f origin main' } });
-    expect(acts).toContainEqual({ action: 'git.push', args: { force: true, branch: 'main', remote: 'origin' } });
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'shell.exec', args: { command: 'cd x && git push -f origin main' } }));
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'shell.exec', args: { command: 'git push -f origin main' } }));
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'git.push', args: { force: true, branch: 'main', remote: 'origin' } }));
   });
 
   it('uses the current branch when a push names no refspec', () => {
     const acts = actionsFor(bash('git push --force', '/repo'), { currentBranch: () => 'main' });
-    expect(acts).toContainEqual({ action: 'git.push', args: { force: true, branch: 'main' } });
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'git.push', args: { force: true, branch: 'main' } }));
     const head = actionsFor(bash('git push -f origin HEAD', '/repo'), { currentBranch: () => 'feature' });
-    expect(head).toContainEqual({ action: 'git.push', args: { force: true, branch: 'feature', remote: 'origin' } });
+    expect(head).toContainEqual(expect.objectContaining({ action: 'git.push', args: { force: true, branch: 'feature', remote: 'origin' } }));
+    // A cd earlier in the line moves where HEAD is read.
+    const seen: string[] = [];
+    actionsFor(bash('cd ../other && git push -f', '/repo/a'), { currentBranch: (d) => (seen.push(d), undefined) });
+    expect(seen).toEqual(['/repo/other']);
+    const unknown = actionsFor(bash('git push -f', '/repo'), { currentBranch: () => undefined });
+    expect(unknown).toContainEqual(expect.objectContaining({ action: 'git.push', uncertainBranch: true }));
   });
 
   it('maps file tools to file.read and file.write with absolute paths', () => {
@@ -205,7 +230,7 @@ describe('tool call to actions', () => {
 
   it('maps Bash output redirections to file.write', () => {
     const acts = actionsFor(bash('echo x > .github/workflows/ci.yml', '/repo'));
-    expect(acts).toContainEqual({ action: 'file.write', args: {}, file: '/repo/.github/workflows/ci.yml' });
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'file.write', file: '/repo/.github/workflows/ci.yml' }));
   });
 
   it('maps WebFetch, WebSearch and MCP tools', () => {

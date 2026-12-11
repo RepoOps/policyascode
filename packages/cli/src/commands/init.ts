@@ -1,3 +1,4 @@
+import { VERSION } from '../version.js';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { stripBlock } from '../targets/common.js';
@@ -156,6 +157,15 @@ export function initCommand(opts: CommandOptions): number {
   opts.io.out('added 2 starter rules and 3 tests');
   opts.io.out('');
   opts.io.out('next: edit POLICY.md, then run "policyascode test" and "policyascode build"');
+  if (!detected.length || detected.includes('claude-code')) {
+    const pkg = existsSync(join(opts.cwd, 'package.json'));
+    opts.io.out('');
+    opts.io.out(
+      pkg
+        ? `Claude Code runs the policy hook before every tool call. Add policyascode to this repo so the hook runs a local copy, not npx: npm install --save-dev policyascode@${VERSION}`
+        : `Claude Code runs the policy hook before every tool call. Install policyascode so the hook runs a local copy, not npx: npm install --global policyascode@${VERSION}`,
+    );
+  }
   return 0;
 }
 

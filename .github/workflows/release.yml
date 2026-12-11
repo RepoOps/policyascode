@@ -44,14 +44,26 @@ jobs:
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) { console.error("npm 11.5.1 or later is needed for trusted publishing"); process.exit(1) }' "$(npm --version)"
 
+      - name: Check that the tag matches both package versions
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          for pkg in packages/cli packages/policyascode; do
+            v="$(node -p "require('./$pkg/package.json').version")"
+            if [ "$v" != "$tag" ]; then echo "$pkg is $v but the tag is $GITHUB_REF_NAME"; exit 1; fi
+          done
+
       - run: npm ci
       - name: Check the registry signatures of installed packages
         run: npm audit signatures
       - run: npm test
       - run: npm -w packages/cli run build
 
+      # The build writes a CycloneDX SBOM of the packages inside the bundle. Both tarballs carry
+      # the same bundle, so the one SBOM is attested for both.
       - name: Make SBOM
-        run: npm sbom -w packages/cli --sbom-format cyclonedx > policyascode-sbom.cdx.json
+        run: |
+          cp packages/cli/sbom.cdx.json policyascode-sbom.cdx.json
+          node -e 'const b=require("./policyascode-sbom.cdx.json"); if (b.bomFormat!=="CycloneDX" || !b.components.length) process.exit(1); console.log(b.components.length + " bundled packages")'
 
       # Pack once, then attest and publish these exact files.
       - name: Pack the packages

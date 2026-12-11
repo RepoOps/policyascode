@@ -41,7 +41,9 @@ Options:
   --target <names>   build or diff only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
-  --hook-command <c> build: the command the claude-code hook entry runs
+  --hook-command <c> build, diff: the command the claude-code hook entry runs
+  --hook-fail-open   build, diff: no "onFailure": "block" in the hook entry, so a
+                     hook that cannot run lets tool calls through unchecked
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
@@ -64,6 +66,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string' },
+        'hook-fail-open': { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -97,8 +100,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
-  if (values['hook-command'] !== undefined && command !== 'build' && command !== 'diff') {
-    io.err('error: --hook-command works with build and diff');
+  if ((values['hook-command'] !== undefined || values['hook-fail-open']) && command !== 'build' && command !== 'diff') {
+    io.err('error: --hook-command and --hook-fail-open work with build and diff');
     return 1;
   }
   if (values.target && command !== 'build' && command !== 'diff') {
@@ -110,6 +113,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     ...(values.file ? { file: values.file } : {}),
     ...(values.target ? { target: values.target } : {}),
     ...(values['hook-command'] !== undefined ? { hookCommand: values['hook-command'] } : {}),
+    ...(values['hook-fail-open'] ? { hookFailOpen: true } : {}),
     exitCode: Boolean(values['exit-code']),
     io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
   };

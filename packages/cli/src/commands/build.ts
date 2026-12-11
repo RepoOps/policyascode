@@ -20,6 +20,7 @@ export function buildCommand(opts: CommandOptions): number {
     for (const f of c.files) {
       const changed = writeOutput(opts.cwd, f);
       if (!f.internal) opts.io.out(`${changed ? 'wrote    ' : 'unchanged'} ${f.path} (${c.target.name})`);
+      for (const n of f.notes ?? []) opts.io.out(`  note: ${n}`);
     }
   }
 

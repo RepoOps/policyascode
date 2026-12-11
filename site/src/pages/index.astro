@@ -76,7 +76,7 @@ you open a PR. Never edit a migration that shipped.</span>
   <section id="enforcement" class="wrap stack sec-48">
     <h2 class="h2-md">Who enforces it?</h2>
     <p><strong>The model</strong> reads the prose as guidance.</p>
-    <p><strong>The agent runtime</strong> enforces the rules. In Claude Code, a hook checks every tool call against POLICY.md before it runs. Codex, Cursor and Copilot get the rules as text for now; Codex and Cursor hooks are next.</p>
+    <p><strong>The agent runtime</strong> enforces the rules. In Claude Code, a hook checks shell commands, file edits and reads, web fetches and MCP calls against POLICY.md before they run. It reads shell commands best effort and cannot see inside scripts or values set at run time. Codex, Cursor and Copilot get the rules as text for now; Codex and Cursor hooks are next.</p>
     <p><strong><code>policyascode build</code></strong> prints which rules each tool enforces and which it reads as advice.</p>
     <p><strong>PromptReports and MCP gateways</strong> will enforce the same rules for actions routed through them. <Badge kind="coming" /></p>
   </section>
@@ -99,7 +99,7 @@ you open a PR. Never edit a migration that shipped.</span>
           );
         })}
       </div>
-      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. Claude Code enforces deny and ask rules through a hook that checks every tool call; the other tools read the rules as instructions.</p>
+      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. Claude Code enforces deny and ask rules through a hook that checks the tool calls it maps; the other tools read the rules as instructions.</p>
     </div>
   </section>
 

@@ -56,8 +56,8 @@ What a rule decides: `auto_approve`, `require_approval` or `deny`. When files di
 ## Enforced
 
 A rule that a tool or system checks itself, so the agent cannot skip it. Claude Code
-enforces rules on shell commands, git pushes, file reads and writes, web fetches and MCP tool
-calls through the policyascode `PreToolUse` hook in `.claude/settings.json`. See
+enforces rules on the tool calls the policyascode `PreToolUse` hook maps: shell commands
+(read best effort), git pushes, file tools, web fetches and MCP tool calls. See
 [Compilers](compilers.md).
 
 ## extends
@@ -72,8 +72,8 @@ extends it and can only make the policy stricter. See [Monorepos](guides/monorep
 ## Hook
 
 A command a tool runs before an action, which can block it. `policyascode hook claude-code`
-is the Claude Code `PreToolUse` hook: it checks each tool call against POLICY.md and answers
-deny or ask. See the [Claude Code guide](guides/claude-code.md).
+is the Claude Code `PreToolUse` hook: it checks the tool calls it maps against POLICY.md and
+answers deny or ask. See the [Claude Code guide](guides/claude-code.md).
 
 ## Managed block
 

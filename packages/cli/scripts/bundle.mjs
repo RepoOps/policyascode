@@ -63,6 +63,30 @@ const notices = [
 ].join('\n');
 writeFileSync(join(root, 'THIRD_PARTY_NOTICES.md'), notices);
 
+// A CycloneDX SBOM of exactly what the bundle contains. npm sbom cannot see it: the bundled
+// packages are devDependencies, and the published packages have no dependencies.
+const self = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const purl = (name, version) => `pkg:npm/${name.startsWith('@') ? '%40' + name.slice(1) : name}@${version}`;
+const sbom = {
+  bomFormat: 'CycloneDX',
+  specVersion: '1.5',
+  version: 1,
+  metadata: {
+    component: { type: 'application', 'bom-ref': purl(self.name, self.version), name: self.name, version: self.version, purl: purl(self.name, self.version), licenses: [{ license: { id: self.license } }] },
+    properties: [{ name: 'policyascode:note', value: 'The same bundle ships in the npm packages @policyascode/cli and policyascode.' }],
+  },
+  components: list.map((p) => ({
+    type: 'library',
+    'bom-ref': purl(p.name, p.version),
+    name: p.name,
+    version: p.version,
+    purl: purl(p.name, p.version),
+    licenses: [{ license: /^[A-Za-z0-9.+-]+$/.test(p.license) ? { id: p.license } : { name: p.license } }],
+  })),
+  dependencies: [{ ref: purl(self.name, self.version), dependsOn: list.map((p) => purl(p.name, p.version)) }],
+};
+writeFileSync(join(root, 'sbom.cdx.json'), JSON.stringify(sbom, null, 2) + '\n');
+
 // The thin package ships the same bundle.
 if (existsSync(join(thin, 'package.json'))) {
   rmSync(join(thin, 'dist'), { recursive: true, force: true });

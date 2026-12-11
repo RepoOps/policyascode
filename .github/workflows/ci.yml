@@ -100,7 +100,9 @@ jobs:
       - run: npm test
       - run: npm -w packages/cli run build
       - name: Make SBOM
-        run: npm sbom -w packages/cli --sbom-format cyclonedx > policyascode-sbom.cdx.json
+        run: |
+          cp packages/cli/sbom.cdx.json policyascode-sbom.cdx.json
+          node -e 'const b=require("./policyascode-sbom.cdx.json"); if (b.bomFormat!=="CycloneDX" || !b.components.length) process.exit(1); console.log(b.components.length + " bundled packages")'
       - name: Pack the packages
         run: |
           mkdir -p dist/cli dist/wrapper

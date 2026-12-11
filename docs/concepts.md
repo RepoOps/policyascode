@@ -31,9 +31,9 @@ A rule is only as strong as the thing that checks it. There are three cases.
 | A system that holds actions for approval | Enforced by that system | PromptReports reads the same rules and holds an action until the approvers answer |
 | Text in an instructions file | Advice only | The rules summary in `AGENTS.md`, `.cursor/rules/policy.mdc` or `copilot-instructions.md` |
 
-Today only the Claude Code target enforces rules. Its hook checks every tool call against
-POLICY.md before it runs: shell commands, git pushes, file reads and writes, web fetches and
-searches, and MCP tool calls. A rule on an action no tool call maps to, such as
+Today only the Claude Code target enforces rules. Its hook checks tool calls against
+POLICY.md before they run: shell commands (read best effort), git pushes, the file tools and
+the files a command names, web fetches and searches, and MCP tool calls. A rule on an action no tool call maps to, such as
 `code.deploy.prod`, or one that reads `env`, stays advice. Codex, Cursor and Copilot get every
 rule as text; Codex and Cursor now offer hooks, which are the next targets. `policyascode build` prints a table with the
 split for each target, so you never have to guess. See [Compilers](compilers.md) for the

@@ -1,4 +1,4 @@
-import { applyEdits, findNodeAtLocation, modify, parseTree, type Edit, type Node } from 'jsonc-parser';
+import { applyEdits, findNodeAtLocation, parseTree, type Edit, type Node } from 'jsonc-parser';
 import { hookChecks } from '../../hook/actions.js';
 import type { MergedPolicy, MergedRule } from '../../types.js';
 import { VERSION } from '../../version.js';
@@ -19,10 +19,12 @@ interface State {
   createdHooks?: boolean;
 }
 
-/** Matches every hook command this target writes, any version; used to find its own entry again. */
-export const HOOK_MARK = /(policyascode|cli\.js)\S*"?\s+hook\s+claude-code\b/;
-/** Seconds Claude Code waits for the hook before it gives up and runs the tool call anyway. */
+/** Every hook command this target writes runs `... hook claude-code`; that finds its entry again. */
+export const HOOK_MARK = /\bhook\s+claude-code\b/;
+/** Seconds Claude Code waits for the hook. */
 export const HOOK_TIMEOUT = 60;
+/** What we measured for the npx form, for the build warning and the docs. */
+export const NPX_COST = 'in our tests on a Windows laptop, 3 to 4 seconds per tool call (10 to 13 when the machine was busy), against about 0.3 seconds for a local install';
 
 /** Rule ids the PreToolUse hook decides. */
 export function hookRules(policy: MergedPolicy): string[] {
@@ -33,29 +35,65 @@ export function hookRules(policy: MergedPolicy): string[] {
 export interface HookSpec {
   command: string;
   args?: string[];
+  /** How build picked it: override, local, global or npx. */
+  kind: 'override' | 'local' | 'global' | 'npx';
+  /** Problems to tell the person about. */
+  notes: string[];
 }
 
+const NPX_SPEC = (): HookSpec => ({ command: `npx -y --prefer-offline policyascode@${VERSION} hook claude-code`, kind: 'npx', notes: [] });
+
 /**
- * What the hook entry runs. `--hook-command` wins. A repo that lists policyascode or
- * @policyascode/cli in package.json runs its own copy with node directly, in exec form so the
- * project folder needs no shell to expand it. Any other repo runs the published package with
- * npx, pinned to this major.minor.
+ * What the hook entry runs.
+ * 1. `--hook-command` wins.
+ * 2. A repo whose package.json lists policyascode or @policyascode/cli runs that copy with node,
+ *    in exec form, so no shell has to expand the project folder.
+ * 3. Otherwise, if the entry already runs a global `policyascode`, or one is on PATH now, it runs
+ *    that. The choice sticks, so a build on a machine without it does not flip the file.
+ * 4. Otherwise npx, pinned to the exact version that ran build.
  */
-export function hookSpec(ctx: TargetContext): HookSpec {
-  if (ctx.hookCommand !== undefined && ctx.hookCommand.trim() !== '') return { command: ctx.hookCommand.trim() };
+export function hookSpec(ctx: TargetContext, existing?: string): HookSpec {
+  if (ctx.hookCommand !== undefined && ctx.hookCommand.trim() !== '') return { command: ctx.hookCommand.trim(), kind: 'override', notes: [] };
   const pkgText = ctx.read('package.json');
+  let hasPackageJson = false;
   if (pkgText) {
+    hasPackageJson = true;
     try {
       const pkg = JSON.parse(pkgText) as Record<string, Record<string, string> | undefined>;
       const deps = { ...pkg.dependencies, ...pkg.devDependencies };
       const name = deps['policyascode'] ? 'policyascode' : deps['@policyascode/cli'] ? '@policyascode/cli' : undefined;
-      if (name) return { command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/node_modules/${name}/dist/cli.js`, 'hook', 'claude-code'] };
+      if (name) {
+        const notes: string[] = [];
+        if (!ctx.exists(`node_modules/${name}/dist/cli.js`)) {
+          notes.push(`package.json lists ${name}, but node_modules/${name} is not installed here. Run "npm install" before you start Claude Code; until then the hook cannot run.`);
+        }
+        return { command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/node_modules/${name}/dist/cli.js`, 'hook', 'claude-code'], kind: 'local', notes };
+      }
     } catch {
-      // fall through to the published package
+      // fall through
     }
   }
-  const [major, minor] = VERSION.split('.');
-  return { command: `npx -y --prefer-offline policyascode@${major}.${minor} hook claude-code` };
+  const installLine = hasPackageJson
+    ? `npm install --save-dev policyascode@${VERSION}`
+    : `npm install --global policyascode@${VERSION}`;
+  const global = existing === 'policyascode hook claude-code' || (existing === undefined && (ctx.onPath?.('policyascode') ?? false));
+  if (global) {
+    return {
+      command: 'policyascode hook claude-code',
+      kind: 'global',
+      notes: ['The hook runs the policyascode on PATH. Everyone who works in this repo needs it installed ("npm install --global policyascode"), or the hook cannot run.'],
+    };
+  }
+  const spec = NPX_SPEC();
+  spec.notes.push(`The hook runs through npx on every tool call: ${NPX_COST}. Run "${installLine}", then build again, to use a local copy.`);
+  return spec;
+}
+
+/** The install command to suggest for this repo. */
+export function installAdvice(ctx: TargetContext): string {
+  return ctx.read('package.json') !== undefined
+    ? `npm install --save-dev policyascode@${VERSION}`
+    : `npm install --global policyascode@${VERSION}`;
 }
 
 export function permissionsFor(policy: MergedPolicy): { deny: string[]; ask: string[]; byRule: Map<string, string[]> } {
@@ -79,7 +117,8 @@ const OWNED_RE = /<!-- policyascode:settings (\{.*?\}) -->/;
 function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   const { deny, ask, byRule } = permissionsFor(policy);
   const hooked = new Set(hookRules(policy));
-  const spec = hooked.size > 0 ? hookSpec(ctx) : undefined;
+  const settingsText = ctx.read(SETTINGS);
+  const spec = hooked.size > 0 ? hookSpec(ctx, existingHookLine(settingsText)) : undefined;
   const enforcedBy = (r: MergedRule) => {
     const entries = byRule.get(r.id);
     if (hooked.has(r.id)) return `the policyascode PreToolUse hook in ${SETTINGS}${entries ? `, and the permission ${entries.length === 1 ? 'entry' : 'entries'} ${entries.join(', ')}` : ''}`;
@@ -87,56 +126,89 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   };
   const body = renderBody(policy, { skipImportedFrom: (f) => f === CLAUDE_MD, enforcedBy });
   const claudeMd = ctx.read(CLAUDE_MD);
-  const previous = ownedBefore(claudeMd, ctx.read(STATE), policy);
+  const removable = removableEntries(claudeMd, ctx.read(STATE), policy);
 
-  const settingsText = ctx.read(SETTINGS);
+  const notes: string[] = [...(spec?.notes ?? [])];
+  const failOpen = ctx.hookFailOpen === true;
+  if (spec && failOpen) {
+    notes.push('The hook entry has no "onFailure": "block" (--hook-fail-open): if the hook cannot run, Claude Code runs the tool call unchecked.');
+  }
   let settingsOut: string | undefined;
   let createdHooks = false;
   if (settingsText !== undefined || deny.length > 0 || ask.length > 0 || spec) {
-    const r = updateSettings(settingsText, { deny, ask, spec }, previous);
+    const r = updateSettings(settingsText, { deny, ask, spec, failOpen }, removable, notes);
     settingsOut = r.text;
     createdHooks = r.createdHooks;
   }
 
   const owned: State = { deny, ask, ...(spec ? { hook: specLine(spec) } : {}), ...(createdHooks ? { createdHooks: true } : {}) };
-  // The record of owned entries goes in the CLAUDE.md block, which a repo commits, so a build in
-  // a fresh clone can still find and replace them. .policyascode/ is often not committed.
+  // The record of owned entries goes in the CLAUDE.md block, which a repo commits. It only
+  // documents what build added; build never removes an entry on the record's word alone.
   const record = settingsOut !== undefined ? `\n\n<!-- policyascode:settings ${JSON.stringify(owned)} -->` : '';
   const files: OutputFile[] = [{ path: CLAUDE_MD, content: upsertBlock(claudeMd, body + record) }];
   if (settingsOut !== undefined) {
-    files.push({ path: SETTINGS, content: settingsOut });
+    files.push({ path: SETTINGS, content: settingsOut, ...(notes.length ? { notes } : {}) });
     const state: State = { note: `${GENERATED_LINE} Permission entries and the hook entry policyascode added to .claude/settings.json, so the next build can replace them. Do not edit.`, ...owned };
     files.push({ path: STATE, content: JSON.stringify(state, null, 2) + '\n', internal: true });
   }
   return files;
 }
 
-/**
- * What earlier builds added to settings.json: the record in CLAUDE.md and the state file,
- * together. When neither exists (a fresh clone of a repo built with 0.1, which kept only the
- * uncommitted state file), the entries 0.1 would write for the current rules count as ours.
- */
-function ownedBefore(claudeMd: string | undefined, stateText: string | undefined, policy: MergedPolicy): State {
-  const out: State = { deny: [], ask: [] };
-  const add = (s: Partial<State>) => {
-    for (const k of ['deny', 'ask'] as const) if (Array.isArray(s[k])) for (const e of s[k]!) if (typeof e === 'string' && !out[k].includes(e)) out[k].push(e);
-    if (typeof s.hook === 'string') out.hook = s.hook;
-    if (s.createdHooks === true) out.createdHooks = true;
-  };
-  const record = claudeMd ? OWNED_RE.exec(claudeMd)?.[1] : undefined;
-  for (const text of [stateText, record]) {
-    if (!text) continue;
-    try {
-      add(JSON.parse(text) as Partial<State>);
-    } catch {
-      // A broken record only means old entries are not cleaned up.
+/** The command line of the policyascode hook entry already in settings.json, if any. */
+function existingHookLine(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  try {
+    const groups = (JSON.parse(text) as { hooks?: { PreToolUse?: Array<{ hooks?: HookHandler[] }> } }).hooks?.PreToolUse;
+    for (const g of Array.isArray(groups) ? groups : []) {
+      for (const h of Array.isArray(g?.hooks) ? g.hooks : []) {
+        const line = h && typeof h === 'object' ? handlerLine(h) : undefined;
+        if (line && HOOK_MARK.test(line)) return line;
+      }
     }
+  } catch {
+    // updateSettings reports broken JSON
   }
-  if (!record) {
-    for (const r of policy.rules) {
-      const m = claudePermissions(r, true);
-      if (m) add(m.list === 'deny' ? { deny: m.entries } : { ask: m.entries });
+  return undefined;
+}
+
+interface Removable {
+  deny: string[];
+  ask: string[];
+  /** Entries the CLAUDE.md record claims but nothing confirms; build leaves them and says so. */
+  unconfirmed: string[];
+  createdHooks: boolean;
+}
+
+/**
+ * Entries an earlier build added that this build may take out. An entry counts only when both
+ * the uncommitted state file and the CLAUDE.md record list it, or when the current rules would
+ * have produced it under the 0.1 mapping (a build after an upgrade). The CLAUDE.md block can be
+ * edited by anyone, so its word alone never removes an entry.
+ */
+function removableEntries(claudeMd: string | undefined, stateText: string | undefined, policy: MergedPolicy): Removable {
+  const parse = (text: string | undefined): Partial<State> | undefined => {
+    if (!text) return undefined;
+    try {
+      return JSON.parse(text) as Partial<State>;
+    } catch {
+      return undefined;
     }
+  };
+  const record = parse(claudeMd ? OWNED_RE.exec(claudeMd)?.[1] : undefined);
+  const state = parse(stateText);
+  const list = (s: Partial<State> | undefined, k: 'deny' | 'ask') => (Array.isArray(s?.[k]) ? (s![k] as unknown[]).filter((e): e is string => typeof e === 'string') : []);
+  const out: Removable = { deny: [], ask: [], unconfirmed: [], createdHooks: record?.createdHooks === true && (state === undefined || state.createdHooks === true) };
+  const legacy = { deny: [] as string[], ask: [] as string[] };
+  for (const r of policy.rules) {
+    const m = claudePermissions(r, true);
+    if (m) legacy[m.list].push(...m.entries);
+  }
+  for (const k of ['deny', 'ask'] as const) {
+    const inRecord = list(record, k);
+    const inState = list(state, k);
+    out[k].push(...legacy[k]);
+    for (const e of inState) if (inRecord.includes(e) || record === undefined) out[k].push(e);
+    for (const e of inRecord) if (!out[k].includes(e)) out.unconfirmed.push(e);
   }
   return out;
 }
@@ -145,20 +217,21 @@ interface Wanted {
   deny: string[];
   ask: string[];
   spec: HookSpec | undefined;
+  failOpen: boolean;
 }
 
 /**
  * Apply this target's changes to settings.json as small text edits, so every other key, entry,
  * order, blank line and indent stays exactly as it was. A new file is written whole.
  */
-function updateSettings(text: string | undefined, want: Wanted, previous: State): { text: string; createdHooks: boolean } {
+function updateSettings(text: string | undefined, want: Wanted, removable: Removable, notes: string[]): { text: string; createdHooks: boolean } {
   if (text === undefined || text.trim() === '') {
     const value: Record<string, unknown> = {};
     const perms: Record<string, string[]> = {};
     if (want.deny.length) perms.deny = want.deny;
     if (want.ask.length) perms.ask = want.ask;
     if (Object.keys(perms).length) value.permissions = perms;
-    if (want.spec) value.hooks = { PreToolUse: [hookGroup(want.spec)] };
+    if (want.spec) value.hooks = { PreToolUse: [hookGroup(want.spec, want.failOpen)] };
     return { text: JSON.stringify(value, null, 2) + '\n', createdHooks: want.spec !== undefined };
   }
   let parsed: unknown;
@@ -170,9 +243,10 @@ function updateSettings(text: string | undefined, want: Wanted, previous: State)
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new TargetError(`${SETTINGS} must hold a JSON object`);
 
   const doc = new JsonDoc(text);
+  const kept: string[] = [];
   for (const key of ['deny', 'ask'] as const) {
     const wanted = want[key];
-    const prior = previous[key];
+    const prior = removable[key];
     const perms = doc.value.permissions as Record<string, unknown> | undefined;
     if (perms !== undefined && (perms === null || typeof perms !== 'object' || Array.isArray(perms))) {
       throw new TargetError(`${SETTINGS} has a "permissions" value that is not an object; fix it and run build again`);
@@ -183,36 +257,48 @@ function updateSettings(text: string | undefined, want: Wanted, previous: State)
       if (wanted.length) doc.set(['permissions', key], wanted);
       continue;
     }
-    const allOurs = current.length > 0 && current.every((e) => typeof e === 'string' && prior.includes(e));
+    let removed = 0;
     for (let i = current.length - 1; i >= 0; i--) {
       const e = current[i];
-      if (typeof e === 'string' && prior.includes(e) && !wanted.includes(e)) doc.set(['permissions', key, i], undefined);
+      if (typeof e !== 'string' || wanted.includes(e)) continue;
+      if (prior.includes(e)) {
+        doc.set(['permissions', key, i], undefined);
+        notes.push(`removed permissions.${key} entry ${e}: an earlier build added it and no rule needs it now.`);
+        removed += 1;
+      } else if (removable.unconfirmed.includes(e)) {
+        kept.push(`${key} ${e}`);
+      }
     }
     for (const e of wanted) {
       const now = (doc.value.permissions as Record<string, unknown[]>)[key]!;
       if (!now.includes(e)) doc.push(['permissions', key], e);
     }
     const after = (doc.value.permissions as Record<string, unknown[]>)[key]!;
-    if (after.length === 0 && allOurs) {
+    if (after.length === 0 && removed === current.length) {
       doc.set(['permissions', key], undefined);
       const rest = doc.value.permissions as Record<string, unknown>;
       if (Object.keys(rest).length === 0) doc.set(['permissions'], undefined);
     }
   }
-  const createdHooks = updateHook(doc, want.spec, previous);
+  for (const k of kept) {
+    notes.push(`left permissions.${k} in place: CLAUDE.md says an earlier build added it, but nothing confirms that. Remove it by hand if no rule needs it.`);
+  }
+  const createdHooks = updateHook(doc, want, removable);
   return { text: doc.text, createdHooks };
 }
 
 /**
- * Add, update or remove this target's PreToolUse hook entry. Every other hook stays as it is,
- * and an existing entry keeps any field a person added, such as onFailure. Returns true when
- * the "hooks" key exists because this target created it.
+ * Add, update or remove this target's PreToolUse hook entry: only handlers whose command runs
+ * `hook claude-code`. Every other hook stays as it is, and the entry keeps any field a person
+ * added. The entry it keeps sits in a group that matches every tool. Returns true when the
+ * "hooks" key exists because this target created it.
  */
-function updateHook(doc: JsonDoc, spec: HookSpec | undefined, previous: State): boolean {
+function updateHook(doc: JsonDoc, want: Wanted, removable: Removable): boolean {
+  const spec = want.spec;
   const isOurs = (h: unknown) => {
     if (!h || typeof h !== 'object') return false;
     const line = handlerLine(h as HookHandler);
-    return line !== undefined && (line === previous.hook || HOOK_MARK.test(line));
+    return line !== undefined && HOOK_MARK.test(line);
   };
   const hooksValue = doc.value.hooks;
   if (hooksValue !== undefined && (hooksValue === null || typeof hooksValue !== 'object' || Array.isArray(hooksValue))) {
@@ -220,10 +306,10 @@ function updateHook(doc: JsonDoc, spec: HookSpec | undefined, previous: State): 
   }
   if (hooksValue === undefined) {
     if (!spec) return false;
-    doc.set(['hooks'], { PreToolUse: [hookGroup(spec)] });
+    doc.set(['hooks'], { PreToolUse: [hookGroup(spec, want.failOpen)] });
     return true;
   }
-  let created = previous.createdHooks === true;
+  let created = removable.createdHooks;
   const groups = (hooksValue as Record<string, unknown>).PreToolUse;
   const found: Array<[number, number]> = [];
   if (Array.isArray(groups)) {
@@ -232,13 +318,26 @@ function updateHook(doc: JsonDoc, spec: HookSpec | undefined, previous: State): 
       if (Array.isArray(list)) list.forEach((h, hi) => isOurs(h) && found.push([gi, hi]));
     });
   }
+  const groupList = groups as Array<{ matcher?: unknown; hooks: HookHandler[] }>;
+  // Keep the first entry whose group matches every tool and holds nothing else, if any.
   let keep: [number, number] | undefined;
+  let carried: HookHandler | undefined;
   if (spec && found.length) {
-    keep = found[0]!;
+    keep = found.find(([gi]) => isAllMatcher(groupList[gi]!.matcher) && groupList[gi]!.hooks.length === 1);
+    if (!keep) {
+      // Our entry sits in a group with a narrower matcher or other hooks: move it to its own group.
+      const [gi, hi] = found[0]!;
+      carried = groupList[gi]!.hooks[hi]!;
+    }
+  }
+  if (keep) {
     const path = ['hooks', 'PreToolUse', keep[0], 'hooks', keep[1]];
-    const h = (groups as Array<{ hooks: HookHandler[] }>)[keep[0]]!.hooks[keep[1]]!;
-    if (h.command !== spec.command) doc.set([...path, 'command'], spec.command);
-    if (JSON.stringify(h.args) !== JSON.stringify(spec.args)) doc.set([...path, 'args'], spec.args);
+    const h = groupList[keep[0]]!.hooks[keep[1]]!;
+    if (h.command !== spec!.command) doc.set([...path, 'command'], spec!.command);
+    if (JSON.stringify(h.args) !== JSON.stringify(spec!.args)) doc.set([...path, 'args'], spec!.args);
+    if (want.failOpen && h.onFailure === 'block') doc.set([...path, 'onFailure'], undefined);
+    if (!want.failOpen && h.onFailure !== 'block') doc.set([...path, 'onFailure'], 'block');
+    if (groupList[keep[0]]!.matcher !== '*') doc.set(['hooks', 'PreToolUse', keep[0], 'matcher'], '*');
   }
   // Remove the rest, last first, so earlier indexes stay valid.
   const drop = found.filter((f) => f !== keep).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
@@ -248,9 +347,14 @@ function updateHook(doc: JsonDoc, spec: HookSpec | undefined, previous: State): 
     if (g.hooks.length === 0) doc.set(['hooks', 'PreToolUse', gi], undefined);
   }
   if (spec && !keep) {
+    const group = hookGroup(spec, want.failOpen);
+    if (carried) {
+      const { command: _c, args: _a, onFailure: _o, ...extra } = carried;
+      (group.hooks as HookHandler[])[0] = { ...extra, ...(group.hooks as HookHandler[])[0] };
+    }
     const now = (doc.value.hooks as Record<string, unknown>).PreToolUse;
-    if (Array.isArray(now)) doc.push(['hooks', 'PreToolUse'], hookGroup(spec));
-    else doc.set(['hooks', 'PreToolUse'], [hookGroup(spec)]);
+    if (Array.isArray(now)) doc.push(['hooks', 'PreToolUse'], group);
+    else doc.set(['hooks', 'PreToolUse'], [group]);
   }
   const after = doc.value.hooks as Record<string, unknown>;
   if (drop.length && Array.isArray(after.PreToolUse) && after.PreToolUse.length === 0) doc.set(['hooks', 'PreToolUse'], undefined);
@@ -259,6 +363,10 @@ function updateHook(doc: JsonDoc, spec: HookSpec | undefined, previous: State): 
     created = false;
   }
   return created;
+}
+
+function isAllMatcher(m: unknown): boolean {
+  return m === undefined || m === '*' || m === '';
 }
 
 type HookHandler = Record<string, unknown> & { command?: unknown; args?: unknown };
@@ -273,8 +381,11 @@ function specLine(spec: HookSpec): string {
   return [spec.command, ...(spec.args ?? [])].join(' ');
 }
 
-function hookGroup(spec: HookSpec): Record<string, unknown> {
-  return { matcher: '*', hooks: [{ type: 'command', command: spec.command, ...(spec.args ? { args: spec.args } : {}), timeout: HOOK_TIMEOUT }] };
+function hookGroup(spec: HookSpec, failOpen: boolean): Record<string, unknown> {
+  return {
+    matcher: '*',
+    hooks: [{ type: 'command', command: spec.command, ...(spec.args ? { args: spec.args } : {}), timeout: HOOK_TIMEOUT, ...(failOpen ? {} : { onFailure: 'block' }) }],
+  };
 }
 
 /**
@@ -298,7 +409,7 @@ class JsonDoc {
     const root = parseTree(this.text)!;
     const node = findNodeAtLocation(root, path);
     if (node) {
-      if (value === undefined) this.apply(modify(this.text, path, undefined, {}));
+      if (value === undefined) this.remove(node.parent?.type === 'property' ? node.parent : node);
       else this.splice(node.offset, node.length, this.render(value, this.indentAt(node.parent?.type === 'property' ? node.parent.offset : node.offset), this.isInline(node.parent?.parent)));
       return;
     }
@@ -312,6 +423,23 @@ class JsonDoc {
     }
     if (parent.type !== 'object' || typeof key !== 'string') throw new TargetError(`${SETTINGS}: cannot set ${path.join('.')}`);
     this.addChild(parent, `${JSON.stringify(key)}: `, value);
+  }
+
+  /** Take out a property or list element, with the comma that joins it to a neighbor. */
+  private remove(node: Node): void {
+    const siblings = node.parent?.children ?? [];
+    const i = siblings.indexOf(node);
+    const end = node.offset + node.length;
+    if (i > 0) {
+      const prev = siblings[i - 1]!;
+      this.splice(prev.offset + prev.length, end - (prev.offset + prev.length), '');
+    } else if (i === 0 && siblings.length > 1) {
+      this.splice(node.offset, siblings[1]!.offset - node.offset, '');
+    } else {
+      // The only child: drop it and the space around it, keeping the brackets.
+      const container = node.parent!;
+      this.splice(container.offset + 1, container.length - 2, '');
+    }
   }
 
   /** Append `value` to the list at `path`. */

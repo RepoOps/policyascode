@@ -5,23 +5,25 @@
  *
  * - A matching `deny` rule prints permissionDecision "deny".
  * - A matching `require_approval` rule prints permissionDecision "ask".
+ * - A write to a file of the policy chain or to .claude/settings*.json prints "ask" (built in).
  * - `auto_approve`, the policy's `default`, and tool calls no action maps to print nothing, so
  *   Claude Code's own permission settings decide. The hook never prints "allow".
  * - When POLICY.md is missing or has errors, or the input cannot be read, it prints "ask" with
  *   the reason, so a broken policy never lets a call through unseen and never locks the person
  *   out of fixing it.
  *
- * It reads files only, makes no network calls, and keeps nothing between calls.
+ * It reads the policy files, the .git HEAD file to learn the current branch, and the folders on
+ * the way to a path (to resolve links). It makes no network calls and keeps nothing between calls.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
 import { explain } from '../explain.js';
-import { evaluate } from '../eval/index.js';
+import { evaluate, parseExpr, type Expr } from '../eval/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import type { Decision, MergedPolicy } from '../types.js';
 import { STRICTNESS } from '../types.js';
-import { gitPush, simpleCommands, stripWrappers } from './shell.js';
+import { defaultCaseInsensitive, gitPush, simpleCommands } from './shell.js';
 
 export interface HookInput {
   hook_event_name?: string;
@@ -39,28 +41,77 @@ export interface HookOutput {
   };
 }
 
-/** One POLICY.md action derived from a tool call. `file` is an absolute path, made relative later. */
+/** One POLICY.md action derived from a tool call. */
 export interface ToolAction {
   action: string;
   args: Record<string, unknown>;
   /** For file.read and file.write: the absolute path the tool touches. */
   file?: string;
+  /** git.push whose branch the command does not say: checked against every branch a rule names. */
+  uncertainBranch?: boolean;
+  /** Found inside code another program runs (python -c and the like). */
+  indirect?: boolean;
+  /** The folder the action happens in, for finding a folder POLICY.md. */
+  dir?: string;
 }
 
 export { HOOK_ACTIONS, MCP_ARGS, hookChecks } from './actions.js';
 
 const WRITE_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
-const SHELL_TOOLS = ['Bash', 'PowerShell'];
+const SHELL_TOOLS = ['Bash', 'PowerShell', 'Monitor'];
 
 // ---------------------------------------------------------------------------------------------
 // Paths
 
 const isWin = (p: string) => /^[A-Za-z]:([\\/]|$)/.test(p) || p.startsWith('\\\\');
+const pathApi = (p: string) => (isWin(p) ? win32 : posix);
 
 /** Absolute form of `p`, resolved against `cwd` when it is relative. Windows paths stay Windows paths. */
 export function absolute(p: string, cwd: string): string {
   if (isWin(p) || isWin(cwd)) return win32.resolve(cwd, p);
   return posix.resolve(cwd, p);
+}
+
+/**
+ * The file a Windows path really names: NTFS stream suffixes (`::$DATA`, `:name`) and trailing
+ * dots and spaces of each part are dropped, as Windows does. Other paths are returned as is.
+ */
+export function windowsCanonical(p: string): string {
+  if (!isWin(p)) return p;
+  const m = /^([A-Za-z]:|\\\\[^\\/]+[\\/][^\\/]+)(.*)$/s.exec(p);
+  if (!m) return p;
+  const parts = m[2]!.split(/[\\/]/).map((seg) => {
+    if (seg === '.' || seg === '..') return seg;
+    const noStream = seg.includes(':') ? seg.slice(0, seg.indexOf(':')) : seg;
+    return noStream.replace(/[. ]+$/, '') || noStream;
+  });
+  return win32.normalize(m[1] + parts.join('\\'));
+}
+
+/**
+ * Resolve links (symlinks, junctions) and short names in the deepest part of the path that
+ * exists, so a link into secrets/ is checked as secrets/. Only on the platform the path is for.
+ */
+export function realFile(p: string): string {
+  const api = pathApi(p);
+  if (isWin(p) !== (process.platform === 'win32')) return p;
+  let head = p;
+  const tail: string[] = [];
+  for (let i = 0; i < 64; i++) {
+    if (existsSync(head)) {
+      try {
+        const real = realpathSync.native(head);
+        return tail.length ? api.join(real, ...tail.reverse()) : real;
+      } catch {
+        return p;
+      }
+    }
+    const up = api.dirname(head);
+    if (up === head) return p;
+    tail.push(api.basename(head));
+    head = up;
+  }
+  return p;
 }
 
 /**
@@ -81,12 +132,19 @@ export function relativeInside(abs: string, root: string): string | undefined {
   return outside ? undefined : rel.replace(/\\/g, '/');
 }
 
+function samePath(a: string, b: string, ci: boolean): boolean {
+  const n = (p: string) => (ci ? p.replace(/\\/g, '/').toLowerCase() : p.replace(/\\/g, '/'));
+  return n(a) === n(b);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Tool call to actions
 
 export interface MapOptions {
-  /** The current branch, for a git push that names no refspec. */
-  currentBranch?: (cwd: string) => string | undefined;
+  /** The current branch in a folder, for a push of HEAD; undefined when it cannot be read. */
+  currentBranch?: (dir: string) => string | undefined;
+  /** Program names and paths ignore case (Windows and macOS). */
+  caseInsensitive?: boolean;
 }
 
 /** The POLICY.md actions one tool call stands for. An empty list means the hook has nothing to check. */
@@ -94,51 +152,64 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
   const tool = String(input.tool_name ?? '');
   const ti = (input.tool_input ?? {}) as Record<string, unknown>;
   const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+  const ci = opts.caseInsensitive ?? defaultCaseInsensitive();
   const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
   const out: ToolAction[] = [];
-  const fileAction = (action: 'file.read' | 'file.write', p: string) => out.push({ action, args: {}, file: absolute(p, cwd) });
+  const fileAction = (action: 'file.read' | 'file.write', p: string, base: string, extra: Partial<ToolAction> = {}) => {
+    const file = absolute(p, base);
+    out.push({ action, args: {}, file, ...extra });
+  };
 
   if (SHELL_TOOLS.includes(tool)) {
     const command = str(ti.command);
     if (!command) return out;
-    out.push({ action: 'shell.exec', args: { command } });
+    out.push({ action: 'shell.exec', args: { command }, dir: cwd });
     const seen = new Set([command]);
-    for (const c of simpleCommands(command)) {
-      const bare = stripWrappers(c.words);
-      for (const variant of [c.text, c.words.join(' '), bare.join(' ')]) {
+    let here = cwd;
+    for (const c of simpleCommands(command, { powershell: tool === 'PowerShell', caseInsensitive: ci || tool === 'PowerShell' })) {
+      const extra: Partial<ToolAction> = { dir: here, ...(c.indirect ? { indirect: true } : {}) };
+      for (const words of [[c.text], c.words, c.core, ...c.alts]) {
+        const variant = words.join(' ').trim();
         if (variant && !seen.has(variant)) {
           seen.add(variant);
-          out.push({ action: 'shell.exec', args: { command: variant } });
+          out.push({ action: 'shell.exec', args: { command: variant }, ...extra });
         }
       }
-      const push = gitPush(bare);
+      const push = gitPush(c.core, ci) ?? c.alts.map((a) => gitPush(a, ci)).find(Boolean);
       if (push) {
-        const base = { ...(push.remote !== undefined ? { remote: push.remote } : {}) };
-        if (push.branches.length === 0) {
-          const branch = opts.currentBranch?.(cwd);
-          out.push({ action: 'git.push', args: { force: push.force, ...(branch ? { branch } : {}), ...base } });
-        }
-        for (const b of push.branches) {
-          const branch = b.branch === 'HEAD' ? opts.currentBranch?.(cwd) : b.branch;
-          out.push({ action: 'git.push', args: { force: push.force || b.force, ...(branch ? { branch } : {}), ...base } });
+        const dir = push.dir !== undefined ? absolute(push.dir, here) : here;
+        const remote = push.remote !== undefined ? { remote: push.remote } : {};
+        for (const t of push.targets) {
+          const branch = t.current ? opts.currentBranch?.(dir) : t.branch;
+          if (branch === undefined || t.uncertain) {
+            out.push({ action: 'git.push', args: { force: t.force, ...remote }, uncertainBranch: true, ...extra });
+          } else {
+            out.push({ action: 'git.push', args: { force: t.force, branch, ...remote }, ...extra });
+          }
         }
       }
-      for (const w of c.writes) fileAction('file.write', w);
+      for (const w of c.writes) fileAction('file.write', w, here, extra);
+      for (const r of c.reads) fileAction('file.read', r, here, extra);
+      if (c.cd !== undefined) here = absolute(c.cd, here);
     }
     return out;
   }
   if (WRITE_TOOLS.includes(tool)) {
     const p = str(ti.file_path) ?? str(ti.notebook_path);
-    if (p) fileAction('file.write', p);
+    if (p) fileAction('file.write', p, cwd);
     return out;
   }
   if (tool === 'Read') {
     const p = str(ti.file_path);
-    if (p) fileAction('file.read', p);
+    if (p) fileAction('file.read', p, cwd);
     return out;
   }
   if (tool === 'Grep' || tool === 'Glob' || tool === 'LS') {
-    fileAction('file.read', str(ti.path) ?? cwd);
+    const dir = str(ti.path) ?? cwd;
+    fileAction('file.read', dir, cwd);
+    // The files the search reads: the glob filter or pattern, under the folder.
+    const pattern = tool === 'Glob' ? str(ti.pattern) : str(ti.glob);
+    if (pattern) fileAction('file.read', pattern, absolute(dir, cwd));
     return out;
   }
   if (tool === 'WebFetch') {
@@ -146,7 +217,7 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     if (!url) return out;
     let host: string | undefined;
     try {
-      host = new URL(url).hostname;
+      host = new URL(url).hostname.toLowerCase().replace(/\.+$/, '');
     } catch {
       host = undefined;
     }
@@ -161,7 +232,18 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
   if (mcp) {
     const seg = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
-    out.push({ action: `mcp.${seg(mcp[1]!)}.${seg(mcp[2]!)}`, args: { server: mcp[1], tool: mcp[2], input: ti } });
+    const server = mcp[1]!;
+    const name = mcp[2]!;
+    out.push({ action: `mcp.${seg(server)}.${seg(name)}`, args: { server, tool: name, input: ti } });
+    // Plugin servers are named plugin_<plugin>_<server>. Names can hold "_", so try each split:
+    // a rule on mcp.github.* also covers mcp__plugin_github_github__create_issue.
+    if (server.startsWith('plugin_')) {
+      const parts = server.slice('plugin_'.length).split('_');
+      for (let i = 1; i < parts.length; i++) {
+        const s = parts.slice(i).join('_');
+        out.push({ action: `mcp.${seg(s)}.${seg(name)}`, args: { server: s, tool: name, input: ti } });
+      }
+    }
   }
   return out;
 }
@@ -169,14 +251,28 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
 // ---------------------------------------------------------------------------------------------
 // Finding the policy
 
-/** Nearest POLICY.md from `dir` upward, stopping at the folder that holds `.git`. */
-export function findPolicy(dir: string, file = 'POLICY.md'): string | undefined {
+/** The folder that holds `.git`, from `dir` upward. */
+export function gitRoot(dir: string): string | undefined {
+  const api = pathApi(dir);
   let d = dir;
   for (let i = 0; i < 64; i++) {
-    const p = absolute(file, d);
+    if (existsSync(api.join(d, '.git'))) return d;
+    const up = api.dirname(d);
+    if (up === d) return undefined;
+    d = up;
+  }
+  return undefined;
+}
+
+/** Nearest POLICY.md from `dir` upward, stopping at the folder that holds `.git`. */
+export function findPolicy(dir: string, file = 'POLICY.md'): string | undefined {
+  const api = pathApi(dir);
+  let d = dir;
+  for (let i = 0; i < 64; i++) {
+    const p = api.join(d, file);
     if (isFile(p)) return p;
-    if (existsSync(absolute('.git', d))) return undefined;
-    const up = isWin(d) ? win32.dirname(d) : posix.dirname(d);
+    if (existsSync(api.join(d, '.git'))) return undefined;
+    const up = api.dirname(d);
     if (up === d) return undefined;
     d = up;
   }
@@ -192,54 +288,56 @@ function isFile(p: string): boolean {
 }
 
 /** The branch HEAD points at, read from the .git folder or file; undefined when detached or unknown. */
-export function currentBranch(cwd: string): string | undefined {
-  let d = cwd;
-  for (let i = 0; i < 64; i++) {
-    const g = absolute('.git', d);
-    try {
-      const st = statSync(g);
-      let gitDir = g;
-      if (st.isFile()) {
-        const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(g, 'utf8'));
-        if (!m) return undefined;
-        gitDir = absolute(m[1]!.trim(), d);
-      }
-      const head = readFileSync(absolute('HEAD', gitDir), 'utf8');
-      const ref = /^ref:\s*refs\/heads\/(.+)$/m.exec(head);
-      return ref ? ref[1]!.trim() : undefined;
-    } catch {
-      // keep walking up
+export function currentBranch(dir: string): string | undefined {
+  if (!existsSync(dir)) return undefined;
+  const root = gitRoot(dir);
+  if (!root) return undefined;
+  const api = pathApi(root);
+  const g = api.join(root, '.git');
+  try {
+    let gitDir = g;
+    if (statSync(g).isFile()) {
+      const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(g, 'utf8'));
+      if (!m) return undefined;
+      gitDir = absolute(m[1]!.trim(), root);
     }
-    const up = isWin(d) ? win32.dirname(d) : posix.dirname(d);
-    if (up === d) return undefined;
-    d = up;
+    const head = readFileSync(api.join(gitDir, 'HEAD'), 'utf8');
+    const ref = /^ref:\s*refs\/heads\/(.+)$/m.exec(head);
+    return ref ? ref[1]!.trim() : undefined;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Deciding
 
 export interface HookOptions {
-  /** Start here instead of the input's cwd. */
+  /** The session folder, instead of CLAUDE_PROJECT_DIR or the git root of the input's cwd. */
   cwd?: string;
   /** Policy file name (default POLICY.md). */
   file?: string;
-  /** CLAUDE_PROJECT_DIR, tried when nothing is found from the input's cwd. */
+  /** CLAUDE_PROJECT_DIR: the folder the session started in. */
   projectDir?: string;
+  /** Program names and paths ignore case. Default: true on Windows and macOS. */
+  caseInsensitive?: boolean;
 }
 
 interface Loaded {
+  entry: string;
   policy: MergedPolicy;
   /** Folder of the org file (top of the extends chain): file paths are relative to it. */
   root: string;
+  /** Absolute paths of every file in the extends chain, org file first. */
+  files: string[];
 }
 
 function load(entry: string, cache: Map<string, Loaded | string>): Loaded | string {
   const hit = cache.get(entry);
   if (hit) return hit;
-  const dir = isWin(entry) ? win32.dirname(entry) : posix.dirname(entry);
-  const name = isWin(entry) ? win32.basename(entry) : posix.basename(entry);
+  const api = pathApi(entry);
+  const dir = api.dirname(entry);
+  const name = api.basename(entry);
   let result: Loaded | string;
   try {
     const policy = loadPolicy(name, { cwd: dir });
@@ -247,8 +345,8 @@ function load(entry: string, cache: Map<string, Loaded | string>): Loaded | stri
       const first = policy.diagnostics.filter((d) => d.severity === 'error').slice(0, 3).map((d) => formatDiagnostic(d)).join('; ');
       result = `${entry} has errors (${first}). Run "npx policyascode validate" and fix it.`;
     } else {
-      const org = absolute(policy.chain[0] ?? name, dir);
-      result = { policy, root: isWin(org) ? win32.dirname(org) : posix.dirname(org) };
+      const files = policy.chain.map((f) => realFile(absolute(f, dir)));
+      result = { entry, policy, root: api.dirname(files[0] ?? entry), files };
     }
   } catch (e) {
     result = `${entry} could not be read: ${(e as Error).message}`;
@@ -261,66 +359,140 @@ const ask = (reason: string): HookOutput => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason },
 });
 
+/** Every string a git.push rule compares to, so an unknown branch is checked against each. */
+function branchCandidates(policy: MergedPolicy, current: string | undefined): Array<string | undefined> {
+  const out = new Set<string | undefined>([undefined, 'main', 'master']);
+  if (current) out.add(current);
+  const walk = (e: Expr): void => {
+    if (e.kind === 'lit' && typeof e.value === 'string') out.add(e.value);
+    if (e.kind === 'list') e.items.forEach(walk);
+    if (e.kind === 'binary') {
+      walk(e.left);
+      walk(e.right);
+    }
+    if (e.kind === 'unary') walk(e.arg);
+    if (e.kind === 'call') {
+      if (e.target) walk(e.target);
+      e.args.forEach(walk);
+    }
+  };
+  for (const r of policy.rules) {
+    if (!r.match.when || !(r.match.action === 'git.push' || r.match.action === 'git.*' || r.match.action === '*')) continue;
+    try {
+      walk(parseExpr(r.match.when));
+    } catch {
+      // a rule that does not parse cannot match
+    }
+  }
+  return [...out];
+}
+
+interface Verdict {
+  decision: Decision;
+  action: ToolAction;
+  args: Record<string, unknown>;
+  loaded: Loaded;
+}
+
 /** Decide one tool call. Returns undefined when the hook has no decision and Claude Code's own settings apply. */
 export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | undefined {
   if (input.hook_event_name !== undefined && input.hook_event_name !== 'PreToolUse') return undefined;
-  const actions = actionsFor(input, { currentBranch });
+  const ci = opts.caseInsensitive ?? defaultCaseInsensitive();
+  const actions = actionsFor(input, { currentBranch, caseInsensitive: ci });
   if (actions.length === 0) return undefined;
 
   const file = opts.file ?? 'POLICY.md';
-  const starts = [opts.cwd, typeof input.cwd === 'string' ? input.cwd : undefined, opts.projectDir].filter((d): d is string => Boolean(d));
-  let entry: string | undefined;
-  for (const s of starts) {
-    entry = findPolicy(s, file);
-    if (entry) break;
-  }
+  const inputCwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
+  // The session's policy comes from where the session started, not from wherever Claude has
+  // moved to: CLAUDE_PROJECT_DIR, else the git root of the working folder.
+  const start = opts.cwd ?? opts.projectDir ?? (inputCwd ? gitRoot(inputCwd) ?? inputCwd : undefined) ?? process.cwd();
+  const entry = findPolicy(start, file);
   if (!entry) {
-    return ask(`policyascode: no ${file} found from ${starts[0] ?? 'the current folder'}, but .claude/settings.json runs the policyascode hook. Restore ${file}, or remove the hook entry, then try again.`);
+    return ask(`policyascode: no ${file} found from ${start}, but .claude/settings.json runs the policyascode hook. Restore ${file}, or remove the hook entry, then try again.`);
   }
-
   const cache = new Map<string, Loaded | string>();
   const session = load(entry, cache);
   if (typeof session === 'string') return ask(`policyascode: ${session} Until then every tool call asks first.`);
+  const sessionOrg = session.files[0]!;
 
-  let best: { decision: Decision; action: ToolAction; args: Record<string, unknown>; loaded: Loaded } | undefined;
+  // A folder POLICY.md counts only when its extends chain reaches the session's org file, so a
+  // file dropped into a folder can add rules but never replace the policy.
+  const policyFor = (dir: string | undefined): Loaded => {
+    if (!dir || relativeInside(dir, session.root) === undefined) return session;
+    const near = findPolicy(dir, file);
+    if (!near || samePath(near, entry, ci)) return session;
+    const l = load(near, cache);
+    if (typeof l === 'string') return session;
+    return l.files.some((f) => samePath(f, sessionOrg, ci)) ? l : session;
+  };
+
+  // Files only a person should change: every POLICY.md in the chains, and Claude Code settings.
+  const protectedFiles = new Set<string>();
+  const protect = (l: Loaded) => l.files.forEach((f) => protectedFiles.add(f));
+  protect(session);
+  const settingsDir = pathApi(session.root).join(realFile(opts.projectDir ?? session.root), '.claude');
+  protectedFiles.add(pathApi(settingsDir).join(settingsDir, 'settings.json'));
+  protectedFiles.add(pathApi(settingsDir).join(settingsDir, 'settings.local.json'));
+  protectedFiles.add(pathApi(session.root).join(session.root, '.claude', 'settings.json'));
+  protectedFiles.add(pathApi(session.root).join(session.root, '.claude', 'settings.local.json'));
+
+  let best: Verdict | undefined;
+  let builtIn: { action: ToolAction; path: string } | undefined;
+  const consider = (v: Verdict) => {
+    if (!best || STRICTNESS[v.decision.effect] > STRICTNESS[best.decision.effect]) best = v;
+  };
   for (const a of actions) {
-    let loaded: Loaded = session;
-    let args = a.args;
-    if (a.file) {
-      // A file inside the policy's tree uses the POLICY.md nearest to it, which extends the org file.
-      if (relativeInside(a.file, session.root) !== undefined) {
-        const dir = isWin(a.file) ? win32.dirname(a.file) : posix.dirname(a.file);
-        const near = findPolicy(dir, file);
-        if (near && near !== entry) {
-          const l = load(near, cache);
-          if (typeof l === 'string') return ask(`policyascode: ${l} Until then every tool call asks first.`);
-          loaded = l;
-        }
-      }
-      args = { ...a.args, path: policyPath(a.file, loaded.root) };
+    let target = a.file ? realFile(windowsCanonical(a.file)) : undefined;
+    const loaded = policyFor(target ? pathApi(target).dirname(target) : a.dir);
+    if (loaded !== session) protect(loaded);
+    const argSets: Array<Record<string, unknown>> = [];
+    if (target) {
+      const rel = policyPath(target, loaded.root);
+      argSets.push({ ...a.args, path: rel });
+      if (ci && rel.toLowerCase() !== rel) argSets.push({ ...a.args, path: rel.toLowerCase() });
+      if (a.action === 'file.write' && [...protectedFiles].some((f) => samePath(f, target!, ci))) builtIn ??= { action: a, path: rel };
+    } else if (a.uncertainBranch) {
+      for (const b of branchCandidates(loaded.policy, currentBranch(a.dir ?? start))) argSets.push(b === undefined ? a.args : { ...a.args, branch: b });
+    } else {
+      argSets.push(a.args);
     }
-    const d = evaluate(loaded.policy, { action: a.action, args });
-    if (!d.matched || d.effect === 'auto_approve') continue;
-    if (!best || STRICTNESS[d.effect] > STRICTNESS[best.decision.effect]) best = { decision: d, action: a, args, loaded };
-    if (d.effect === 'deny') break;
+    for (const args of argSets) {
+      const d = evaluate(loaded.policy, { action: a.action, args });
+      if (!d.matched || d.effect === 'auto_approve') continue;
+      consider({ decision: d, action: a, args, loaded });
+    }
+    if (best?.decision.effect === 'deny') break;
+    target = undefined;
   }
-  if (!best) return undefined;
 
-  const { decision: d, args, loaded } = best;
-  const why = summary(explain(loaded.policy, { action: best.action.action, args }).reason);
-  const what = `${best.action.action} ${describe(args)}`;
+  if (best?.decision.effect === 'deny') return output(best);
+  if (builtIn) {
+    return ask(`policyascode: ${builtIn.action.action} (path="${builtIn.path}") changes a POLICY.md file or Claude Code settings. These decide what agents may do, so a person approves each change.`);
+  }
+  return best ? output(best) : undefined;
+}
+
+function output(v: Verdict): HookOutput {
+  const { decision: d, args, loaded, action } = v;
+  const why = summary(explain(loaded.policy, { action: action.action, args }).reason);
+  const what = `${action.action} ${describe(args)}`;
+  const how = action.uncertainBranch
+    ? ' The command does not say which branch it pushes, so it was checked against each branch the policy names.'
+    : action.indirect
+      ? ' The command was found inside code another program runs.'
+      : '';
   const rule = d.matched!;
   if (d.effect === 'deny') {
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: `Denied by POLICY.md rule "${rule.id}" (${rule.file}, policy "${rule.policy}") for ${what}.${why ? ' ' + why : ''}`,
+        permissionDecisionReason: `Denied by POLICY.md rule "${rule.id}" (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}`,
       },
     };
   }
   const who = d.approvers.length ? ` from ${d.approvers.join(', ')}` : '';
-  return ask(`POLICY.md rule "${rule.id}" (${rule.file}, policy "${rule.policy}") requires approval${who} for ${what}.${why ? ' ' + why : ''}`);
+  return ask(`POLICY.md rule "${rule.id}" (${rule.file}, policy "${rule.policy}") requires approval${who} for ${what}.${how}${why ? ' ' + why : ''}`);
 }
 
 function describe(args: Record<string, unknown>): string {

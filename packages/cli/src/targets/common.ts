@@ -13,6 +13,10 @@ export interface TargetContext {
   exists: (relPath: string) => boolean;
   /** claude-code: the command its PreToolUse hook entry runs, instead of the one it picks. */
   hookCommand?: string;
+  /** claude-code: leave "onFailure": "block" out of the hook entry. */
+  hookFailOpen?: boolean;
+  /** True when a program with this name is on PATH. */
+  onPath?: (name: string) => boolean;
 }
 
 export interface OutputFile {
@@ -21,6 +25,8 @@ export interface OutputFile {
   content: string;
   /** Bookkeeping files that diff and the build table leave out. */
   internal?: boolean;
+  /** Things build should tell the person about this file. */
+  notes?: string[];
 }
 
 export interface Target {

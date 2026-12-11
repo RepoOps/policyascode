@@ -25,6 +25,13 @@ describe('the published packages', () => {
     expect(readFileSync(join(WRAPPER, 'dist', 'cli.js'), 'utf8')).toBe(readFileSync(join(CLI, 'dist', 'cli.js'), 'utf8'));
     for (const pkg of [cliPkg, wrapPkg]) expect(pkg.files).toContain('THIRD_PARTY_NOTICES.md');
     expect(readFileSync(join(CLI, 'THIRD_PARTY_NOTICES.md'), 'utf8')).toContain('## yaml ');
+    // The SBOM lists the same bundled packages as the notices.
+    const sbom = JSON.parse(readFileSync(join(CLI, 'sbom.cdx.json'), 'utf8'));
+    expect(sbom.bomFormat).toBe('CycloneDX');
+    expect(sbom.metadata.component.version).toBe(cliPkg.version);
+    const names = sbom.components.map((c: { name: string }) => c.name);
+    expect(names).toContain('yaml');
+    for (const n of names) expect(readFileSync(join(CLI, 'THIRD_PARTY_NOTICES.md'), 'utf8')).toContain(`## ${n} `);
   });
 
   it('the thin package runs on its own, with no node_modules', () => {

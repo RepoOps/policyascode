@@ -98,7 +98,7 @@ npx policyascode diff     # see what would change, write nothing
 
 | Tool | Files written | Enforced by the tool | Read as advice |
 |---|---|---|---|
-| Claude Code | `CLAUDE.md`, `.claude/settings.json` | Every `deny` and `require_approval` rule on shell commands, git pushes, file reads and writes, web fetches and MCP tool calls, checked by a hook before each tool call | Prose, and rules on other actions |
+| Claude Code | `CLAUDE.md`, `.claude/settings.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file tools, web fetches and MCP tool calls, checked by a hook before the call runs | Prose, and rules on other actions |
 | Codex | `AGENTS.md` | None yet | All rules and prose |
 | Cursor | `.cursor/rules/policy.mdc` | None yet | All rules and prose |
 | GitHub Copilot | `.github/copilot-instructions.md` | None yet | All rules and prose |
@@ -139,7 +139,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode diff` | Shows what `build` would change. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
-| `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks each tool call against POLICY.md before it runs. |
+| `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks the tool calls it maps against POLICY.md before they run. |
 
 Every command runs on your machine. Nothing is sent anywhere, and there is no telemetry. Details are on the [trust page](https://policyascode.com/trust).
 

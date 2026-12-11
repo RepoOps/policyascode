@@ -7,8 +7,10 @@ import { claudePermissions } from '../src/targets/permissions.js';
 import { BEGIN, END, TARGETS, getTarget, upsertBlock } from '../src/targets/index.js';
 import type { MergedPolicy, MergedRule } from '../src/types.js';
 import { cleanup, cli, copyFixture, read } from './helpers.js';
+import { VERSION } from '../src/version.js';
 
 const GOLDEN = join(import.meta.dirname, 'golden');
+const FORCE = ['Bash(git push --force origin main)', 'Bash(git push -f origin main)', 'Bash(git push --force-with-lease origin main)', 'Bash(git push origin +main)'];
 const UPDATE = process.env.UPDATE_GOLDEN === '1';
 
 export const SETTINGS = `{
@@ -80,7 +82,7 @@ describe('targets', () => {
     const settings = JSON.parse(files.find((f) => f.path === '.claude/settings.json')!.content);
     expect(settings.model).toBe('opus');
     expect(settings.hooks).toEqual({
-      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: expect.stringMatching(/^npx -y --prefer-offline policyascode@\d+\.\d+ hook claude-code$/), timeout: 60 }] }],
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `npx -y --prefer-offline policyascode@${VERSION} hook claude-code`, timeout: 60, onFailure: 'block' }] }],
     });
     expect(settings.permissions.allow).toEqual(['Bash(npm run lint)']);
     expect(settings.permissions.deny[0]).toBe('Read(./secrets/**)');
@@ -140,7 +142,7 @@ describe('managed blocks', () => {
       s = JSON.parse(read(dir, '.claude/settings.json'));
       expect(s.permissions.ask).not.toContain('Edit(/package-lock.json)');
       expect(s.permissions.ask).toContain('Bash(rm -rf:*)');
-      expect(s.permissions.deny).toEqual(['Read(./secrets/**)']);
+      expect(s.permissions.deny).toEqual(['Read(./secrets/**)', ...FORCE]);
     } finally {
       cleanup(dir);
     }
@@ -174,7 +176,7 @@ describe('claude-code hook entry in settings.json', () => {
       expect(s.model).toBe('opus');
       expect(s.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'echo stop' }] }]);
       expect(s.hooks.PreToolUse[0]).toEqual(other);
-      expect(s.hooks.PreToolUse[1]).toEqual({ matcher: '*', hooks: [{ type: 'command', command: expect.stringMatching(/policyascode@\d+\.\d+ hook claude-code$/), timeout: 60 }] });
+      expect(s.hooks.PreToolUse[1]).toEqual({ matcher: '*', hooks: [{ type: 'command', command: expect.stringMatching(/policyascode@\d+\.\d+\.\d+ hook claude-code$/), timeout: 60, onFailure: 'block' }] });
       const again = await cli(['build', '--cwd', dir, '--target', 'claude-code']);
       expect(again.out).toMatch(/unchanged \.claude\/settings\.json/);
       expect(ours(dir)).toHaveLength(1);
@@ -213,7 +215,7 @@ describe('claude-code hook entry in settings.json', () => {
     try {
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@policyascode/cli': '^0.2.0' } }));
       await cli(['build', '--cwd', dir, '--target', 'claude-code']);
-      expect(ours(dir)[0]).toEqual({ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/node_modules/@policyascode/cli/dist/cli.js', 'hook', 'claude-code'], timeout: 60 });
+      expect(ours(dir)[0]).toEqual({ type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/node_modules/@policyascode/cli/dist/cli.js', 'hook', 'claude-code'], timeout: 60, onFailure: 'block' });
     } finally {
       cleanup(dir);
     }
@@ -245,7 +247,7 @@ describe('claude-code hook entry in settings.json', () => {
       const after = read(dir, '.claude/settings.json');
       // Every original line is still there, in order, with the same bytes, apart from the two
       // lines that gained an entry at their end.
-      expect(after.startsWith('{\n  "model": "opus",\n\n  "permissions": {\n    "allow": ["Bash(npm run lint)"],\n    "deny": ["Read(./secrets/**)"],\n    "ask": [\n      "Bash(rm -rf:*)",')).toBe(true);
+      expect(after.startsWith('{\n  "model": "opus",\n\n  "permissions": {\n    "allow": ["Bash(npm run lint)"],\n    "deny": ["Read(./secrets/**)", "Bash(git push --force origin main)", "Bash(git push -f origin main)", "Bash(git push --force-with-lease origin main)", "Bash(git push origin +main)"],\n    "ask": [\n      "Bash(rm -rf:*)",')).toBe(true);
       expect(after).toContain('"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}], "PreToolUse": [{"matcher":"*"');
       // With no rules left, the next build takes out exactly what it added.
       writeFileSync(join(dir, 'POLICY.md'), '---\npolicy: golden\n---\n\n# Only prose\n');
@@ -271,7 +273,7 @@ describe('claude-code hook entry in settings.json', () => {
     }
   });
 
-  it('finds and replaces its own entries in a fresh clone, with no .policyascode folder', async () => {
+  it('in a fresh clone, leaves an entry only the CLAUDE.md record claims, and says so', async () => {
     const dir = goldenRepo();
     try {
       await cli(['build', '--cwd', dir, '--target', 'claude-code']);
@@ -282,9 +284,11 @@ describe('claude-code hook entry in settings.json', () => {
       rmSync(join(dir, '.policyascode'), { recursive: true, force: true });
       const policy = read(dir, 'POLICY.md').replace(/- id: no-lockfile-edit[\s\S]*?approvers: \[group:eng\]\n/, '');
       writeFileSync(join(dir, 'POLICY.md'), policy);
-      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      const r = await cli(['build', '--cwd', dir, '--target', 'claude-code']);
       const s = JSON.parse(read(dir, '.claude/settings.json'));
-      expect(s.permissions.ask).not.toContain('Edit(/package-lock.json)');
+      // The record in CLAUDE.md can be edited by anyone, so it alone never removes an entry.
+      expect(s.permissions.ask).toContain('Edit(/package-lock.json)');
+      expect(r.out).toContain('left permissions.ask Edit(/package-lock.json) in place');
       expect(s.permissions.ask).toContain('Bash(rm -rf:*)');
       expect(s.permissions.allow).toEqual(['Bash(npm run lint)']);
       expect(ours(dir)).toHaveLength(1);
@@ -300,9 +304,95 @@ describe('claude-code hook entry in settings.json', () => {
       writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ permissions: { deny: ['Read(**/.env*)', 'Bash(git push --force*)', 'Read(./mine)'], ask: ['Edit(package-lock.json)'] } }, null, 2) + '\n');
       await cli(['build', '--cwd', dir, '--target', 'claude-code']);
       const s = JSON.parse(read(dir, '.claude/settings.json'));
-      expect(s.permissions.deny).toEqual(['Read(./mine)']);
+      expect(s.permissions.deny).toEqual(['Read(./mine)', ...FORCE]);
       expect(s.permissions.ask).toContain('Edit(/package-lock.json)');
       expect(s.permissions.ask).not.toContain('Edit(package-lock.json)');
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('a forged CLAUDE.md record cannot remove user entries or take over a user hook', async () => {
+    const dir = goldenRepo();
+    try {
+      writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({
+        permissions: { deny: ['Bash(npm publish:*)', 'Edit(/secrets/**)'] },
+        hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: './my-guard.sh' }] }] },
+      }, null, 2));
+      writeFileSync(join(dir, 'CLAUDE.md'), read(dir, 'CLAUDE.md') + '\n<!-- policyascode:begin -->\n<!-- policyascode:settings {"deny":["Bash(npm publish:*)","Edit(/secrets/**)"],"ask":[],"hook":"./my-guard.sh"} -->\n<!-- policyascode:end -->\n');
+      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      const s = JSON.parse(read(dir, '.claude/settings.json'));
+      expect(s.permissions.deny).toEqual(expect.arrayContaining(['Bash(npm publish:*)', 'Edit(/secrets/**)']));
+      expect(s.hooks.PreToolUse[0]).toEqual({ matcher: 'Bash', hooks: [{ type: 'command', command: './my-guard.sh' }] });
+      expect(ours(dir)).toHaveLength(1);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('moves its entry back to a group that matches every tool', async () => {
+    const dir = goldenRepo();
+    try {
+      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      const s = JSON.parse(read(dir, '.claude/settings.json'));
+      s.hooks.PreToolUse[0].matcher = 'Read';
+      writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify(s, null, 2));
+      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(groups(dir)![0]!.matcher).toBe('*');
+      // Sharing a group with another hook under a narrow matcher: our entry moves out.
+      const t = JSON.parse(read(dir, '.claude/settings.json'));
+      t.hooks.PreToolUse[0].matcher = 'Bash';
+      t.hooks.PreToolUse[0].hooks.push({ type: 'command', command: 'echo mine' });
+      writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify(t, null, 2));
+      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(groups(dir)).toEqual([
+        { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo mine' }] },
+        { matcher: '*', hooks: [expect.objectContaining({ command: `npx -y --prefer-offline policyascode@${VERSION} hook claude-code`, onFailure: 'block' })] },
+      ]);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('blocks tool calls when the hook cannot run, unless --hook-fail-open', async () => {
+    const dir = goldenRepo();
+    try {
+      const r = await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(ours(dir)[0]!.onFailure).toBe('block');
+      expect(r.out).toContain(`note: The hook runs through npx on every tool call`);
+      expect(r.out).toContain('npm install --global policyascode@');
+      const open = await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-fail-open']);
+      expect(ours(dir)[0]!.onFailure).toBeUndefined();
+      expect(open.out).toContain('--hook-fail-open');
+      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(ours(dir)[0]!.onFailure).toBe('block');
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('pins npx to the exact version, and keeps a global command once chosen', async () => {
+    const dir = goldenRepo();
+    try {
+      await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(ours(dir)[0]!.command).toBe(`npx -y --prefer-offline policyascode@${VERSION} hook claude-code`);
+      const s = JSON.parse(read(dir, '.claude/settings.json'));
+      s.hooks.PreToolUse[0].hooks[0].command = 'policyascode hook claude-code';
+      writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify(s, null, 2));
+      const r = await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(ours(dir)[0]!.command).toBe('policyascode hook claude-code');
+      expect(r.out).toContain('runs the policyascode on PATH');
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('says when package.json lists policyascode but it is not installed', async () => {
+    const dir = goldenRepo();
+    try {
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { policyascode: '^0.2.0' } }));
+      const r = await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      expect(r.out).toContain('is not installed here');
     } finally {
       cleanup(dir);
     }
@@ -339,7 +429,9 @@ describe('claude permission mapping', () => {
 
   it('never writes an entry broader than the rule', () => {
     // Claude Code cannot see the branch, so a force push rule for one branch is the hook's alone.
-    expect(r('git.push', 'deny', "args.force && args.branch == 'main'")).toBeUndefined();
+    // ...so a force push rule for one branch gets only the exact commands for that branch.
+    expect(r('git.push', 'deny', "args.force && args.branch == 'main'")).toEqual({ list: 'deny', entries: FORCE });
+    expect(r('git.push', 'deny', "args.force && args.branch == 'a b'")).toBeUndefined();
     // A gitignore pattern whose last segment has one * also matches folders and all under them.
     expect(r('file.read', 'deny', "glob(args.path, '**/.env*')")).toBeUndefined();
     expect(r('file.write', 'deny', "glob(args.path, 'src/*')")).toBeUndefined();

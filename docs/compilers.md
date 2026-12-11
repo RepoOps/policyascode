@@ -12,7 +12,7 @@ A compiler, also called a target, turns the merged policy into the files one too
 
 | Target | Files it writes | What the tool gets |
 |---|---|---|
-| `claude-code` | `CLAUDE.md` (managed block), `.claude/settings.json` (a `PreToolUse` hook entry, and `permissions.deny` and `permissions.ask` entries) | Prose and a rules summary in `CLAUDE.md`; a hook that checks every tool call against POLICY.md; `Bash(...)`, `Read(...)` and `Edit(...)` patterns where a pattern means exactly what the rule means |
+| `claude-code` | `CLAUDE.md` (managed block), `.claude/settings.json` (a `PreToolUse` hook entry, and `permissions.deny` and `permissions.ask` entries) | Prose and a rules summary in `CLAUDE.md`; a hook that checks the tool calls it maps against POLICY.md; `Bash(...)`, `Read(...)` and `Edit(...)` patterns where a pattern means exactly what the rule means |
 | `codex` | `AGENTS.md` (managed block) | Prose and a rules summary |
 | `cursor` | `.cursor/rules/policy.mdc` | Prose and a rules summary, with `alwaysApply: true` |
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
@@ -43,14 +43,16 @@ A rule is enforced for a target only when the tool itself checks it before the a
 Everything else reaches the tool as text in the rules summary.
 
 For `claude-code`, `build` installs a `PreToolUse` hook that runs `policyascode hook
-claude-code` before every tool call. The hook maps the call to POLICY.md actions and checks
-them against the merged policy, so every `deny` and `require_approval` rule on an action it
-can see is enforced, whatever its `when` says. See the
-[Claude Code guide](guides/claude-code.md) for the mapping.
+claude-code` before each tool call. The hook maps shell commands, git pushes, file tools,
+web fetches and searches, and MCP tool calls to POLICY.md actions and checks them against the
+merged policy. Shell commands are read best effort: the hook cannot see values only known at
+run time, scripts in files, or programs that build commands from their input, and file rules
+reach shell commands only where the command's words name the file. See the
+[Claude Code guide](guides/claude-code.md) for exactly what it maps and what it cannot see.
 
 | Rule | claude-code | codex | cursor | copilot | json |
 |---|---|---|---|---|---|
-| `deny` or `require_approval` on `shell.exec`, `git.push`, `file.read`, `file.write`, `web.fetch`, `web.search` or `mcp.<server>.<tool>`, reading only the `args` the hook fills in | Enforced by the hook | Advice | Advice | Advice | Data |
+| `deny` or `require_approval` on `shell.exec`, `git.push`, `file.read`, `file.write`, `web.fetch`, `web.search` or `mcp.<server>.<tool>`, reading only the `args` the hook fills in | Enforced by the hook, for the tool calls it maps | Advice | Advice | Advice | Data |
 | A rule that reads `env` | Advice | Advice | Advice | Advice | Data |
 | A rule on any other action, such as `code.deploy.*` or `payment.refund` | Advice | Advice | Advice | Advice | Data |
 | `auto_approve` | Claude Code's own settings decide | Advice | Advice | Advice | Data |

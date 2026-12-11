@@ -1,0 +1,254 @@
+// Regression tests for the independent review of the Claude Code hook (PR #8). Each case is a
+// repro from the review: a tool call that must get the decision named in its row.
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { decide, policyPath, windowsCanonical, type HookInput } from '../src/hook/claude-code.js';
+import { cleanup, tempDir } from './helpers.js';
+
+const POLICY = `---
+policy: t
+default:
+  effect: require_approval
+  approvers: [group:eng]
+---
+
+# T
+
+## Rules
+
+\`\`\`rules
+- id: no-force-push-main
+  match:
+    action: git.push
+    when: "args.force && args.branch == 'main'"
+  effect: deny
+- id: no-push-main
+  match:
+    action: git.push
+    when: "args.branch == 'main'"
+  effect: require_approval
+  approvers: [group:eng]
+- id: no-publish
+  match:
+    action: shell.exec
+    when: "args.command.startsWith('npm publish')"
+  effect: deny
+- id: no-env-read
+  match:
+    action: file.read
+    when: "glob(args.path, '**/.env*')"
+  effect: deny
+- id: no-secrets-write
+  match:
+    action: file.write
+    when: "glob(args.path, 'secrets/**')"
+  effect: deny
+- id: protect-policy
+  match:
+    action: file.write
+    when: "args.path == 'POLICY.md' || glob(args.path, '**/POLICY.md')"
+  effect: deny
+- id: no-pastebin
+  match:
+    action: web.fetch
+    when: "args.host == 'pastebin.com'"
+  effect: deny
+- id: github-writes
+  match:
+    action: mcp.github.*
+    when: "args.tool.startsWith('create_')"
+  effect: deny
+\`\`\`
+`;
+
+type Want = 'deny' | 'ask' | 'NONE';
+
+function repo(head = 'deadbeef'): string {
+  const dir = tempDir();
+  mkdirSync(join(dir, '.git'));
+  writeFileSync(join(dir, '.git', 'HEAD'), head.startsWith('ref:') ? head + '\n' : head + '\n');
+  writeFileSync(join(dir, 'POLICY.md'), POLICY);
+  return dir;
+}
+
+const verdict = (input: HookInput, opts: Parameters<typeof decide>[1] = {}): Want => decide(input, opts)?.hookSpecificOutput.permissionDecision ?? 'NONE';
+
+describe('review repros: shell commands', () => {
+  let R: string;
+  beforeAll(() => {
+    R = repo();
+  });
+  afterAll(() => cleanup(R));
+  const bash = (command: string, tool = 'Bash'): HookInput => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: R });
+
+  const cases: Array<[string, string, Want, string?]> = [
+    ['control force main', 'git push --force origin main', 'deny'],
+    ['control publish', 'npm publish', 'deny'],
+    ['-C dir', 'git -C . push -f origin main', 'deny'],
+    ['env wrapper', 'env git push -f origin main', 'deny'],
+    ['env -i wrapper', 'env -i PATH=/usr/bin git push -f origin main', 'deny'],
+    ['exec', 'exec git push -f origin main', 'deny'],
+    ['eval', 'eval "git push -f origin main"', 'deny'],
+    ['sudo', 'sudo git push -f origin main', 'deny'],
+    ['alias', 'git -c alias.p=push p -f origin main', 'deny'],
+    ['@:main', 'git push -f origin @:main', 'deny'],
+    ['--all force, detached HEAD', 'git push --all --force origin', 'deny'],
+    ['--mirror', 'git push --mirror origin', 'deny'],
+    ['wildcard refspec', "git push -f origin 'refs/heads/*:refs/heads/*'", 'deny'],
+    ['delete main', 'git push origin :main', 'ask'],
+    ['--delete main', 'git push --delete origin main', 'ask'],
+    ['line continuation', 'git push \\\n  -f origin main', 'deny'],
+    ['cd elsewhere then push', 'cd ../main-checkout && git push -f', 'deny'],
+    ['-C other, no refspec', 'git -C ../main-checkout push -f', 'deny'],
+    ['--repo=', 'git push --repo=origin -f main', 'deny'],
+    ['quoted git', "'git' push -f origin main", 'deny'],
+    ['dollar-quote', "git push -f origin $'main'", 'deny'],
+    ['brace expansion', 'git push -f origin {main,x}', 'deny'],
+    ['variable', 'B=main; git push -f origin $B', 'deny'],
+    ['unknown variable', 'git push -f origin $B', 'deny'],
+    ['npx npm publish', 'npx npm publish', 'deny'],
+    ['npm --prefix publish', 'npm --prefix . publish', 'deny'],
+    ['find -exec', 'find . -maxdepth 0 -exec npm publish \\;', 'deny'],
+    ['python -c', `python -c "import os; os.system('npm publish')"`, 'deny'],
+    ['heredoc to bash', 'bash <<EOF\nnpm publish\nEOF', 'deny'],
+    ['bash --norc -c', "bash --norc -c 'npm publish'", 'deny'],
+    ['sh -c "$X"', 'X="npm publish"; sh -c "$X"', 'deny'],
+    ['time -p', 'time -p npm publish', 'deny'],
+    ['timeout --foreground', 'timeout --foreground 10 npm publish', 'deny'],
+    ['nice -10', 'nice -10 npm publish', 'deny'],
+    ['redirect', 'echo x > secrets/k', 'deny'],
+    ['>| clobber', 'echo x >|secrets/k', 'deny'],
+    ['2> redirect', 'ls 2>secrets/k', 'deny'],
+    ['exec redirect', 'exec 3>secrets/k', 'deny'],
+    ['heredoc to file', 'cat > secrets/k <<EOF\nx\nEOF', 'deny'],
+    ['tee', 'echo x | tee secrets/k', 'deny'],
+    ['cp', 'cp a secrets/k', 'deny'],
+    ['sed -i', "sed -i 's/deny/auto_approve/' POLICY.md", 'deny'],
+    ['cat .env', 'cat .env', 'deny'],
+    ['commit message is text', 'git commit -m "npm publish later"', 'NONE'],
+    ['feature force push', 'git push -f origin feature', 'NONE'],
+  ];
+  for (const [name, command, want] of cases) {
+    it(`${name}: ${want}`, () => expect(verdict(bash(command))).toBe(want));
+  }
+
+  it('compares program names without case where the system does', () => {
+    expect(verdict(bash('GIT push -f origin main'), { caseInsensitive: true })).toBe('deny');
+    expect(verdict(bash('Git.exe push -f origin main'), { caseInsensitive: true })).toBe('deny');
+  });
+
+  it('reads PowerShell: call operator, backslash paths, backtick continuation, iex, Start-Process', () => {
+    expect(verdict(bash("& 'C:\\Program Files\\Git\\cmd\\git.exe' push -f origin main", 'PowerShell'))).toBe('deny');
+    expect(verdict(bash('C:\\Git\\cmd\\git.exe push -f origin main', 'PowerShell'))).toBe('deny');
+    expect(verdict(bash('git push `\n -f origin main', 'PowerShell'))).toBe('deny');
+    expect(verdict(bash("iex 'npm publish'", 'PowerShell'))).toBe('deny');
+    expect(verdict(bash("Start-Process npm -ArgumentList 'publish'", 'PowerShell'))).toBe('deny');
+  });
+
+  it('checks the Monitor tool like Bash', () => {
+    expect(verdict({ hook_event_name: 'PreToolUse', tool_name: 'Monitor', tool_input: { command: 'npm publish', description: 'x' }, cwd: R })).toBe('deny');
+  });
+});
+
+describe('review repros: tools and paths', () => {
+  let R: string;
+  beforeAll(() => {
+    R = repo();
+  });
+  afterAll(() => cleanup(R));
+  const t = (tool_name: string, tool_input: Record<string, unknown>, cwd = R): HookInput => ({ hook_event_name: 'PreToolUse', tool_name, tool_input, cwd });
+
+  it('file tools', () => {
+    expect(verdict(t('Write', { file_path: join(R, 'secrets', 'k'), content: 'x' }))).toBe('deny');
+    expect(verdict(t('Write', { file_path: 'sub/../secrets/k', content: 'x' }))).toBe('deny');
+    expect(verdict(t('MultiEdit', { file_path: join(R, 'secrets', 'k'), edits: [] }))).toBe('deny');
+    expect(verdict(t('NotebookEdit', { notebook_path: join(R, 'secrets', 'k.ipynb'), new_source: 'x' }))).toBe('deny');
+    expect(verdict(t('Edit', { file_path: join(R, 'POLICY.md'), old_string: 'a', new_string: 'b' }))).toBe('deny');
+    expect(verdict(t('Read', { file_path: join(R, '.env') }))).toBe('deny');
+    expect(verdict(t('Grep', { pattern: '.', path: join(R, '.env') }))).toBe('deny');
+    expect(verdict(t('Grep', { pattern: '.', path: R, glob: '.env' }))).toBe('deny');
+  });
+
+  it('upper case paths match lower case rules where the file system ignores case', () => {
+    expect(verdict(t('Write', { file_path: join(R, 'SECRETS', 'k'), content: 'x' }), { caseInsensitive: true })).toBe('deny');
+    expect(verdict(t('Read', { file_path: join(R, '.ENV') }), { caseInsensitive: true })).toBe('deny');
+  });
+
+  it('drops NTFS stream suffixes and trailing dots and spaces from Windows paths', () => {
+    expect(windowsCanonical('C:\\r\\POLICY.md::$DATA')).toBe('C:\\r\\POLICY.md');
+    expect(windowsCanonical('C:\\r\\POLICY.md:x')).toBe('C:\\r\\POLICY.md');
+    expect(windowsCanonical('C:\\r\\secrets.\\k')).toBe('C:\\r\\secrets\\k');
+    expect(windowsCanonical('C:\\r\\secrets \\k')).toBe('C:\\r\\secrets\\k');
+    expect(policyPath(windowsCanonical('c:\\R\\secrets.\\k'), 'C:\\R')).toBe('secrets/k');
+    expect(windowsCanonical('/repo/a:b')).toBe('/repo/a:b');
+  });
+
+  it('follows a link into secrets/', () => {
+    mkdirSync(join(R, 'secrets'), { recursive: true });
+    let linked = true;
+    try {
+      symlinkSync(join(R, 'secrets'), join(R, 'innocent'), 'junction');
+    } catch {
+      linked = false; // no permission to make links here
+    }
+    if (linked) expect(verdict(t('Write', { file_path: join(R, 'innocent', 'k'), content: 'x' }))).toBe('deny');
+  });
+
+  it('web and MCP', () => {
+    expect(verdict(t('WebFetch', { url: 'https://pastebin.com./x', prompt: 'x' }))).toBe('deny');
+    expect(verdict(t('WebFetch', { url: 'https://PASTEBIN.com/x', prompt: 'x' }))).toBe('deny');
+    // A different host is not the host the rule names.
+    expect(verdict(t('WebFetch', { url: 'https://www.pastebin.com/x', prompt: 'x' }))).toBe('NONE');
+    expect(verdict(t('mcp__github__create_issue', {}))).toBe('deny');
+    expect(verdict(t('mcp__plugin_github_github__create_issue', {}))).toBe('deny');
+    expect(verdict(t('Task', { prompt: 'x' }))).toBe('NONE');
+  });
+});
+
+describe('review blocker 1: a folder POLICY.md cannot replace the root policy', () => {
+  let R: string;
+  beforeAll(() => {
+    R = repo('ref: refs/heads/main');
+    mkdirSync(join(R, 'secrets'));
+    mkdirSync(join(R, 'sub'));
+    writeFileSync(join(R, 'secrets', 'POLICY.md'), '---\npolicy: x\n---\n');
+    writeFileSync(join(R, 'sub', 'POLICY.md'), '---\npolicy: x\n---\n');
+  });
+  afterAll(() => cleanup(R));
+  const call = (tool_name: string, tool_input: Record<string, unknown>, cwd: string): HookInput => ({ hook_event_name: 'PreToolUse', tool_name, tool_input, cwd });
+
+  it('ignores a folder file whose extends chain does not reach the root', () => {
+    expect(verdict(call('Write', { file_path: join(R, 'secrets', 'k'), content: 'x' }, R))).toBe('deny');
+    expect(verdict(call('Bash', { command: 'git push -f origin main' }, join(R, 'sub')))).toBe('deny');
+    expect(verdict(call('Write', { file_path: '../secrets/k', content: 'x' }, join(R, 'sub')))).toBe('deny');
+    expect(verdict(call('Edit', { file_path: join(R, 'POLICY.md') }, join(R, 'sub')))).toBe('deny');
+    // CLAUDE_PROJECT_DIR wins over the working folder.
+    expect(verdict(call('Bash', { command: 'npm publish' }, join(R, 'sub')), { projectDir: R })).toBe('deny');
+  });
+
+  it('still uses a folder file that extends the root', () => {
+    writeFileSync(
+      join(R, 'sub', 'POLICY.md'),
+      "---\npolicy: sub\nextends: ../POLICY.md\n---\n\n```rules\n- id: sub-only\n  match:\n    action: shell.exec\n    when: \"args.command == 'make sub'\"\n  effect: deny\n```\n",
+    );
+    expect(verdict(call('Bash', { command: 'make sub' }, join(R, 'sub')))).toBe('deny');
+    expect(verdict(call('Bash', { command: 'make sub' }, R))).toBe('NONE');
+    expect(verdict(call('Bash', { command: 'npm publish' }, join(R, 'sub')))).toBe('deny');
+  });
+
+  it('asks before any write to a file of the policy chain or to Claude Code settings', () => {
+    const plain = tempDir();
+    try {
+      mkdirSync(join(plain, '.git'));
+      writeFileSync(join(plain, 'POLICY.md'), '---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n');
+      expect(verdict(call('Edit', { file_path: join(plain, 'POLICY.md') }, plain))).toBe('ask');
+      expect(verdict(call('Write', { file_path: join(plain, '.claude', 'settings.json'), content: '{}' }, plain))).toBe('ask');
+      expect(verdict(call('Write', { file_path: join(plain, '.claude', 'settings.local.json'), content: '{}' }, plain))).toBe('ask');
+      expect(verdict(call('Bash', { command: 'echo {} > .claude/settings.json' }, plain))).toBe('ask');
+      expect(verdict(call('Write', { file_path: join(plain, 'README.md'), content: 'x' }, plain))).toBe('NONE');
+    } finally {
+      cleanup(plain);
+    }
+  });
+});

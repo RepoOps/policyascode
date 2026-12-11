@@ -46,7 +46,8 @@ function entriesFor(action: string, expr: Expr | undefined, v01 = false): string
     }
     case 'git.push':
       if (!expr) return ['Bash(git push:*)'];
-      return forcePush(expr, v01) ? ['Bash(git push --force*)'] : undefined;
+      if (forcePush(expr, v01)) return ['Bash(git push --force*)'];
+      return v01 ? undefined : forcePushTo(expr);
     default:
       return undefined;
   }
@@ -120,6 +121,20 @@ function forcePush(e: Expr, v01 = false): boolean {
     return parts.some((p) => forcePush(p)) && parts.every((p) => forcePush(p) || (p.kind === 'binary' && p.op === '==' && isArgsField(p.left, 'branch') && isString(p.right)));
   }
   return isArgsField(e, 'force') || (e.kind === 'binary' && e.op === '==' && isArgsField(e.left, 'force') && e.right.kind === 'lit' && e.right.value === true);
+}
+
+/**
+ * `args.force && args.branch == '<b>'`: the exact commands that force push to <b> on origin.
+ * Each matches one command only, so it is narrower than the rule; the hook covers the rest.
+ */
+function forcePushTo(e: Expr): string[] | undefined {
+  const parts = flatten(e, '&&');
+  if (parts.length !== 2 || !parts.some((p) => forcePush(p))) return undefined;
+  const b = parts.find((p) => p.kind === 'binary' && p.op === '==' && isArgsField(p.left, 'branch') && isString(p.right));
+  if (!b || b.kind !== 'binary') return undefined;
+  const branch = (b.right as Extract<Expr, { kind: 'lit' }>).value as string;
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch)) return undefined;
+  return [`Bash(git push --force origin ${branch})`, `Bash(git push -f origin ${branch})`, `Bash(git push --force-with-lease origin ${branch})`, `Bash(git push origin +${branch})`];
 }
 
 function flatten(e: Expr, op: '||' | '&&'): Expr[] {

@@ -26,7 +26,7 @@ maintainer reviews each one before it merges.
 
 Never force push to main. Work on a branch.
 
-- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .claude/settings.json.
+- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entries Bash(git push --force origin main), Bash(git push -f origin main), Bash(git push --force-with-lease origin main), Bash(git push origin +main).
 
 ## Releases
 
@@ -52,5 +52,5 @@ Agents never create, read or rotate credentials. Ask a person.
 
 If no rule matches: allow, no approval needed.
 
-<!-- policyascode:settings {"deny":["Bash(npm publish:*)"],"ask":["Edit(/.github/workflows/**)","Edit(/docs/spec.md)"],"hook":"node \"${CLAUDE_PROJECT_DIR}/packages/cli/dist/cli.js\" hook claude-code","createdHooks":true} -->
+<!-- policyascode:settings {"deny":["Bash(git push --force origin main)","Bash(git push -f origin main)","Bash(git push --force-with-lease origin main)","Bash(git push origin +main)","Bash(npm publish:*)"],"ask":["Edit(/.github/workflows/**)","Edit(/docs/spec.md)"],"hook":"node \"${CLAUDE_PROJECT_DIR}/packages/cli/dist/cli.js\" hook claude-code","createdHooks":true} -->
 <!-- policyascode:end -->

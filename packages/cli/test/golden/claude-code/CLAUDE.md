@@ -25,7 +25,7 @@ Secrets stay out of agent context.
 
 - `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`. Enforced by the policyascode PreToolUse hook in .claude/settings.json.
 - `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entry Edit(/package-lock.json).
-- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .claude/settings.json.
+- `no-force-push-main`: deny `git.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .claude/settings.json, and the permission entries Bash(git push --force origin main), Bash(git push -f origin main), Bash(git push --force-with-lease origin main), Bash(git push origin +main).
 
 ## Deploys
 
@@ -33,5 +33,5 @@ Secrets stay out of agent context.
 
 If no rule matches: require approval from group:eng.
 
-<!-- policyascode:settings {"deny":[],"ask":["Bash(rm -rf:*)","Bash(git clean -fdx)","Bash(git reset --hard)","Edit(/package-lock.json)"],"hook":"npx -y --prefer-offline policyascode@0.2 hook claude-code"} -->
+<!-- policyascode:settings {"deny":["Bash(git push --force origin main)","Bash(git push -f origin main)","Bash(git push --force-with-lease origin main)","Bash(git push origin +main)"],"ask":["Bash(rm -rf:*)","Bash(git clean -fdx)","Bash(git reset --hard)","Edit(/package-lock.json)"],"hook":"npx -y --prefer-offline policyascode@0.2.0 hook claude-code"} -->
 <!-- policyascode:end -->
