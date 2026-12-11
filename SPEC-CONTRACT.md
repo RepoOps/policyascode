@@ -39,7 +39,7 @@ POLICY.md is Markdown with optional YAML front matter.
 |---|---|---|
 | id | string | unique in the merged policy |
 | match.action | string | action key; `*` matches one or more dot-separated segments at the end, e.g. `code.deploy.*` |
-| match.when | string | expression over `args`, `env`; CEL subset: `== != < <= > >= && || !`, `in`, `size()`, string/number/bool literals, dotted paths. Unknown functions are a validation error. |
+| match.when | string | expression over `args`, `env`; CEL subset: `== != < <= > >= && || !`, `in` (with list literals like `['a','b']`), functions `size(x)`, `x.startsWith(s)`, `x.endsWith(s)`, `x.contains(s)`, `glob(x, pattern)` (`*` within a path segment, `**` across segments), string/number/bool literals, dotted paths. A path the action did not send is `null`, and any comparison with `null` is false. Unknown functions are a validation error. |
 | effect | enum | `auto_approve`, `require_approval`, `deny` |
 | approvers | list | `group:<name>` or `role:<name>`; required when effect is require_approval |
 | required_approvals | int >= 1 | |
@@ -50,10 +50,14 @@ POLICY.md is Markdown with optional YAML front matter.
 
 ## Merge
 
-Parent (from `extends`) first, then the child. A child rule may only be `deny` or
-`require_approval`. A child rule whose match overlaps a parent rule with a stricter effect is
-fine; a child `auto_approve` is a validation error naming the parent policy.
-Strictness order: `deny` > `require_approval` > `auto_approve`.
+Each file is evaluated on its own: within one file, rules are checked in file order and the
+first match wins. Across the chain (the `extends` parent, then each folder file down to the
+one being changed), the strictest result wins: `deny` > `require_approval` > `auto_approve`.
+A file with no matching rule contributes nothing; if no file matches, the org file's `default`
+applies, else `require_approval` with `rule: "(no rule)"`. When two files give the same effect,
+report the deepest file's rule and keep both approver lists (the child's must also approve).
+A child `auto_approve` rule is a validation error naming the parent file, because it could only
+ever loosen.
 
 ## Critical classes
 
@@ -94,4 +98,6 @@ advice-only for each target. Each target exports `enforces` and `advises` lists.
 - `validate`: errors as `file:line:column code message`.
 - No network calls. No telemetry.
 
-Out of v0.1 (shown as "coming" on the site): learn, say, watch, mcp, cedar, preview, Terraform.
+Also in v0.1 (owner, 2026-12-10): a `json` target writing `.policyascode/policy.json` with `"$schema": "https://policyascode.com/schema/v0.1.json"`, and `policyascode mcp`, a local stdio MCP server with the tool `policy_explain { action, args?, env? }` returning `{ verdict, rule_id, approvers, reason, policy, digest }` and the resource `policy://current`. npm package `@policyascode/cli` with bin `policyascode`, plus a thin `policyascode` package. License Apache 2.0 (code), CC BY 4.0 (docs).
+
+Out of v0.1 (shown as "coming" on the site): learn, say, watch, cedar, preview, Terraform.
