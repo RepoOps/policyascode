@@ -33,6 +33,15 @@ export function markdownPath(pathname) {
 }
 
 export default async function middleware(request) {
+  try {
+    return await negotiate(request);
+  } catch {
+    // Never break a page: on any error, serve the HTML as usual.
+    return undefined;
+  }
+}
+
+async function negotiate(request) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return;
   if (!wantsMarkdown(request.headers.get('accept'))) return;
   const url = new URL(request.url);
