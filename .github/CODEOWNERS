@@ -1,0 +1,4 @@
+# The maintainer reviews changes to the release path and the spec.
+.github/            @sellingascode
+docs/spec.md        @sellingascode
+packages/*/package.json @sellingascode
