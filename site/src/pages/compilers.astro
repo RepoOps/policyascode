@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Badge from '../components/Badge.astro';
 import { GITHUB } from '../lib/site';
 ---
-<Layout title="Compiler interface" description="A compiler turns one merged POLICY.md into the files a tool reads. See the v0.1 targets for Claude Code, Codex, Cursor, Copilot and JSON, and what each one enforces.">
+<Layout title="Compiler interface" description="A compiler turns one merged POLICY.md into the files a tool reads. See the targets for Claude Code, Codex, Cursor, Copilot and JSON, and what each one enforces.">
   <div class="wrap ref">
     <nav aria-label="Compiler sections" class="ref-nav">
       <a href="/docs" class="back">&#8592; Docs library</a>
@@ -29,7 +29,7 @@ import { GITHUB } from '../lib/site';
           <table class="table" style="min-width:680px">
             <thead><tr><th scope="col">Target</th><th scope="col">Files written</th><th scope="col">Rules</th><th scope="col">Prose</th></tr></thead>
             <tbody>
-              <tr><td><strong>claude-code</strong></td><td class="mono">CLAUDE.md (managed block), .claude/settings.json</td><td><span class="strong">Enforced</span> for shell and file rules, as <code>permissions.deny</code> and <code>permissions.ask</code>; the rest as a summary</td><td>Advice</td></tr>
+              <tr><td><strong>claude-code</strong></td><td class="mono">CLAUDE.md (managed block), .claude/settings.json</td><td><span class="strong">Enforced</span> by a <code>PreToolUse</code> hook that checks every tool call: shell, git push, file, web and MCP rules; the rest as a summary</td><td>Advice</td></tr>
               <tr><td><strong>codex</strong></td><td class="mono">AGENTS.md (managed block)</td><td>Rules summary, advice</td><td>Advice</td></tr>
               <tr><td><strong>cursor</strong></td><td class="mono">.cursor/rules/policy.mdc</td><td>Rules summary, advice, with <code>alwaysApply: true</code></td><td>Advice</td></tr>
               <tr><td><strong>copilot</strong></td><td class="mono">.github/copilot-instructions.md (managed block)</td><td>Rules summary, advice</td><td>Advice</td></tr>
@@ -42,20 +42,21 @@ import { GITHUB } from '../lib/site';
 
       <section id="permissions">
         <h2 class="h2-ref">What Claude Code enforces</h2>
-        <p>In v0.1 these rule shapes become Claude Code permission entries. Everything else goes in the rules summary as text.</p>
+        <p><code>policyascode build</code> adds a <code>PreToolUse</code> hook to <code>.claude/settings.json</code>. Before each tool call, Claude Code sends the call to <code>policyascode hook claude-code</code>, which checks it against POLICY.md. A <code>deny</code> rule blocks the call and a <code>require_approval</code> rule asks the person running the session. The hook never answers allow, so Claude Code's own settings still decide everything else.</p>
         <div class="table-wrap">
           <table class="table" style="min-width:560px">
-            <thead><tr><th scope="col">Rule in POLICY.md</th><th scope="col">Claude Code entry</th></tr></thead>
+            <thead><tr><th scope="col">Claude Code tool</th><th scope="col">POLICY.md action</th><th scope="col">Status</th></tr></thead>
             <tbody>
-              <tr><td class="mono">shell.exec, when: args.command == '&lt;cmd&gt;'</td><td class="mono">Bash(&lt;cmd&gt;)</td></tr>
-              <tr><td class="mono">shell.exec, when: args.command.startsWith('&lt;prefix&gt;')</td><td class="mono">Bash(&lt;prefix&gt;:*)</td></tr>
-              <tr><td class="mono">file.read with an args.path glob</td><td class="mono">Read(&lt;glob&gt;)</td></tr>
-              <tr><td class="mono">file.write with an args.path glob</td><td class="mono">Edit(&lt;glob&gt;)</td></tr>
-              <tr><td class="mono">git.push, when: args.force &amp;&amp; args.branch == 'main'</td><td class="mono">Bash(git push --force*), deny</td></tr>
+              <tr><td class="mono">Bash, PowerShell</td><td class="mono">shell.exec (args.command), and git.push (args.force, args.branch, args.remote)</td><td><span class="strong">Enforced</span></td></tr>
+              <tr><td class="mono">Write, Edit, MultiEdit, NotebookEdit</td><td class="mono">file.write (args.path)</td><td><span class="strong">Enforced</span></td></tr>
+              <tr><td class="mono">Read, Grep, Glob</td><td class="mono">file.read (args.path)</td><td><span class="strong">Enforced</span></td></tr>
+              <tr><td class="mono">WebFetch, WebSearch</td><td class="mono">web.fetch (args.url, args.host), web.search (args.query)</td><td><span class="strong">Enforced</span></td></tr>
+              <tr><td class="mono">mcp__server__tool</td><td class="mono">mcp.server.tool (args.server, args.tool, args.input)</td><td><span class="strong">Enforced</span></td></tr>
+              <tr><td>Rules that read env, or name another action such as code.deploy.*</td><td>No tool call maps to them</td><td>Advice</td></tr>
             </tbody>
           </table>
         </div>
-        <p>A <code>deny</code> rule lands in <code>permissions.deny</code> and a <code>require_approval</code> rule in <code>permissions.ask</code>.</p>
+        <p>Where a permission pattern means exactly what a rule means, <code>build</code> also writes it to <code>permissions.deny</code> or <code>permissions.ask</code> as a second check, and never a pattern broader than the rule. The <a href="/docs/guides/claude-code">Claude Code guide</a> has the details.</p>
       </section>
 
       <section id="interface">

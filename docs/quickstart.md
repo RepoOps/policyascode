@@ -68,12 +68,12 @@ npx policyascode build
 ```
 
 `build` validates the file, then writes the files your tools read, such as a managed block
-in `CLAUDE.md` and `AGENTS.md`, the file `.cursor/rules/policy.mdc`, and deny and ask
-entries in `.claude/settings.json`. [The CLI reference](cli.md#build) says which targets it
+in `CLAUDE.md` and `AGENTS.md`, the file `.cursor/rules/policy.mdc`, and a hook entry in
+`.claude/settings.json`. [The CLI reference](cli.md#build) says which targets it
 picks. It prints a
-table of which rules each tool enforces and which it only sees as advice. The force push
-rule above becomes a `Bash(git push --force*)` deny entry for Claude Code, and advice text
-for the others.
+table of which rules each tool enforces and which it only sees as advice. For Claude Code,
+the hook checks the force push rule above on every `git push` and blocks
+`git push --force origin main`; the other tools get it as advice text.
 
 Commit `POLICY.md` and the built files. Each tool reads its file from the repo on every
 machine that checks it out.

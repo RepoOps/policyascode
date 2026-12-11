@@ -20,12 +20,16 @@ rules in other files in `.cursor/rules/`.
 
 ## What Cursor enforces
 
-In v0.1, nothing. Every rule reaches Cursor as text in the rule file. That is advice: the
+Nothing yet. Every rule reaches Cursor as text in the rule file. That is advice: the
 model reads it, and no setting stops an action if the model does not follow it.
 
 `build` prints the advice list for the `cursor` target. For a rule that must hold, run the
 action through a system that enforces approvals, or check it with the
 [json target or the MCP server](../for-tool-builders.md).
+
+Cursor now runs hooks such as `beforeShellExecution`, `beforeMCPExecution` and
+`beforeReadFile`, which can allow, deny or ask. A later version of the `cursor` target will
+use them. See [Compilers](../compilers.md#next-codex-and-cursor-hooks).
 
 ## Getting it to every machine
 

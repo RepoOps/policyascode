@@ -58,6 +58,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `diff` | Shows what `build` would change. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
+| `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks each tool call against POLICY.md and blocks or asks before it runs. |
 
 Add it to any MCP client:
 

@@ -98,9 +98,11 @@ Within one file, the first matching rule decides, so put narrow rules before bro
 
 ## Action keys
 
-`shell.exec` (reads `args.command`), `file.read` and `file.write` (read `args.path`) and
-`git.push` (reads `args.force`, `args.branch`) have a meaning for the Claude Code compiler,
-which can turn rules on them into deny and ask entries in `.claude/settings.json`. Other keys are free
+`shell.exec` (reads `args.command`), `file.read` and `file.write` (read `args.path`),
+`git.push` (reads `args.force`, `args.branch`, `args.remote`), `web.fetch` (reads `args.url`,
+`args.host`), `web.search` (reads `args.query`) and `mcp.<server>.<tool>` (reads
+`args.server`, `args.tool`, `args.input`) have a meaning for the Claude Code compiler, whose
+hook checks rules on them before each tool call. Other keys are free
 to define. Put the general part first (`payment.refund`), so `*` patterns work.
 
 ## When expressions
@@ -129,10 +131,11 @@ Giving one `auto_approve` is a validation warning. Use `require_approval` or `de
 
 `build --target` takes `claude-code`, `codex`, `cursor`, `copilot` and `json`. Without it,
 `build` uses `applies_to`, then the tools it finds in the repo, then the four tool targets.
-Claude Code enforces some rule shapes itself, through `.claude/settings.json`: `shell.exec`
-with `args.command == '<cmd>'` or `args.command.startsWith('<prefix>')`, `file.read` and
-`file.write` with `glob(args.path, '<glob>')`, and the force push deny. Every other rule,
-and every rule for Codex, Cursor and Copilot, reaches the tool as advice text. `json` writes `.policyascode/policy.json` for any agent or
+For Claude Code, `build` adds a `PreToolUse` hook to `.claude/settings.json` that checks every
+tool call against POLICY.md: `deny` and `require_approval` rules on `shell.exec`, `git.push`,
+`file.read`, `file.write`, `web.fetch`, `web.search` and `mcp.<server>.<tool>` are enforced.
+Rules that read `env` or name other actions, and every rule for Codex, Cursor and Copilot,
+reach the tool as advice text. `json` writes `.policyascode/policy.json` for any agent or
 framework.
 
 ## Asking the policy at run time
