@@ -3,4 +3,4 @@ dist/
 .astro/
 .vercel/
 .policyascode/
-.claude/
+/.claude/
