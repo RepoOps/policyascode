@@ -3,4 +3,5 @@ dist/
 .astro/
 .vercel/
 .policyascode/
-/.claude/
+/.claude/*
+!/.claude/settings.json

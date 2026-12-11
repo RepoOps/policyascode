@@ -30,6 +30,12 @@ jobs:
         if: matrix.node != 20
         run: npm -w site run build
 
+      # This repo's own POLICY.md: its tests pass and the generated files are current.
+      - name: Check this repo's POLICY.md
+        run: |
+          node packages/cli/dist/cli.js test
+          node packages/cli/dist/cli.js diff --exit-code --target claude-code,codex,cursor,copilot
+
       # Run each example's tests blocks with the CLI built above.
       - name: Test examples
         run: |

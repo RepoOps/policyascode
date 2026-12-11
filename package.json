@@ -1,9 +1,14 @@
 {
   "name": "policyascode-monorepo",
   "private": true,
-  "workspaces": ["packages/*", "site"],
+  "workspaces": [
+    "packages/*",
+    "site"
+  ],
   "scripts": {
     "test": "npm -w packages/cli test",
-    "build": "npm -w packages/cli run build && npm -w site run build"
+    "build": "npm -w packages/cli run build && npm -w site run build",
+    "policy:test": "node packages/cli/dist/cli.js test",
+    "policy:build": "node packages/cli/dist/cli.js build --target claude-code,codex,cursor,copilot"
   }
 }
