@@ -1,0 +1,29 @@
+{
+  "name": "policyascode",
+  "version": "0.1.0",
+  "description": "Runs @policyascode/cli, so `npx policyascode` works. One POLICY.md for every AI agent.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RepoOps/policyascode.git",
+    "directory": "packages/policyascode"
+  },
+  "homepage": "https://policyascode.com",
+  "bin": {
+    "policyascode": "bin.js"
+  },
+  "files": [
+    "bin.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@policyascode/cli": "0.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
