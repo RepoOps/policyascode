@@ -347,7 +347,8 @@ export function copyTargets(copy: Copy, base: string): string[] {
       } catch {
         names = undefined;
       }
-      if (names) out.push(...names.map((n) => api.join(dest, n)));
+      // Too many entries to list one by one: count the whole destination as replaced.
+      if (names && names.length <= 300) out.push(...names.map((n) => api.join(dest, n)));
       else out.push(dest);
     } else if (into) {
       out.push(api.join(dest, api.basename(absolute(src, base))));
@@ -540,9 +541,14 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
 
   // A folder POLICY.md counts only when its extends chain reaches the session's org file, so a
   // file dropped into a folder can add rules but never replace the policy.
+  const nearCache = new Map<string, string>();
   const policyFor = (dir: string | undefined): Loaded => {
     if (!dir || relativeInside(dir, session.root) === undefined) return session;
-    const near = findPolicy(dir, file);
+    let near = nearCache.get(dir);
+    if (near === undefined) {
+      near = findPolicy(dir, file) ?? '';
+      nearCache.set(dir, near);
+    }
     if (!near || samePath(near, entry, ci)) return session;
     const l = load(near, cache);
     if (typeof l === 'string') return session;
@@ -568,12 +574,19 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   // The code of the running hook. Deleting it only stops the hook, which then blocks calls
   // ("onFailure": "block"); changing it could make the hook pass everything.
   protectedDirs.add(pathApi(packageRoot()).join(realFile(packageRoot()), 'dist'));
+  // One listing of the POLICY.md files in the repo per tool call, matched in memory, so a
+  // command that touches thousands of paths costs one git run, not one per path.
+  let policyIndex: string[] | undefined;
+  const policyFilesUnder = (dir: string): string[] => {
+    if (policyIndex === undefined) policyIndex = listPolicyFiles(session.root, file);
+    return policyIndex.filter((f) => insideOf(f, dir, ci));
+  };
   const touchesProtected = (target: string, removeOnly: boolean, replace = false): boolean => {
     const remove = removeOnly || replace;
     // Any file with the policy's name inside the repo: a new one can join the chain.
     const base = pathApi(target).basename(target);
     if ((ci ? base.toLowerCase() === file.toLowerCase() : base === file) && relativeInside(target, session.root) !== undefined) return true;
-    if (remove && relativeInside(target, session.root) !== undefined && policyFilesUnder(target, file).length) return true;
+    if (remove && relativeInside(target, session.root) !== undefined && isDirectory(target) && policyFilesUnder(target).length) return true;
     for (const f of protectedFiles) {
       if (samePath(f, target, ci)) return true;
       if (remove && insideOf(f, target, ci)) return true;
@@ -654,18 +667,26 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   return best ? output(best) : undefined;
 }
 
+function isDirectory(p: string): boolean {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Files with the policy's name inside a folder. In a git repo this asks git (tracked and
- * untracked files, not ignored ones such as node_modules); elsewhere it walks a few levels,
- * skipping node_modules and .git, and stops after a few thousand entries.
+ * Every file with the policy's name in the repo, as absolute paths. In a git repo one
+ * `git ls-files` run lists them (tracked and untracked, not ignored folders such as
+ * node_modules); elsewhere a walk a few levels deep that skips node_modules and .git and stops
+ * after a few thousand entries.
  */
-function policyFilesUnder(dir: string, name: string): string[] {
-  const root = gitRoot(dir);
-  if (root) {
-    const rel = policyPath(dir, root);
-    const spec = rel === '.' ? `:(glob)**/${name}` : `:(glob)${rel}/**/${name}`;
-    const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', spec], { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true });
-    if (r.status === 0) return r.stdout.split(/\r?\n/).filter(Boolean);
+function listPolicyFiles(root: string, name: string): string[] {
+  const api = pathApi(root);
+  const top = gitRoot(root);
+  if (top) {
+    const r = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--', `:(glob)**/${name}`], { cwd: top, encoding: 'utf8', timeout: 5000, windowsHide: true });
+    if (r.status === 0) return r.stdout.split(/\r?\n/).filter(Boolean).map((l) => api.join(top, l));
   }
   let budget = 5000;
   const found: string[] = [];
@@ -677,12 +698,12 @@ function policyFilesUnder(dir: string, name: string): string[] {
       return;
     }
     for (const e of entries) {
-      if (--budget < 0 || found.length) return;
-      if (e.isFile() && e.name.toLowerCase() === name.toLowerCase()) found.push(pathApi(d).join(d, e.name));
-      if (e.isDirectory() && depth < 6 && e.name !== 'node_modules' && e.name !== '.git') walk(pathApi(d).join(d, e.name), depth + 1);
+      if (--budget < 0) return;
+      if (e.isFile() && e.name.toLowerCase() === name.toLowerCase()) found.push(api.join(d, e.name));
+      if (e.isDirectory() && depth < 6 && e.name !== 'node_modules' && e.name !== '.git') walk(api.join(d, e.name), depth + 1);
     }
   };
-  walk(dir, 0);
+  walk(root, 0);
   return found;
 }
 
@@ -716,24 +737,64 @@ function gitChangesProtected(dir: string, check: GitCheck, protectedFiles: strin
     const out = r.stdout.split(/\r?\n/).filter(Boolean);
     return files.filter((f) => out.includes(f));
   };
+  // Does a ref name a commit? true, false, or undefined when git failed or timed out.
+  const resolves = (ref: string): boolean | undefined => {
+    const r = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    if (r.status === 0) return true;
+    if (r.error || r.signal) return undefined; // timed out or could not run
+    // git ran and found no such commit (exit 1), or no upstream / not a revision (exit 128).
+    if (r.status === 1 || (r.status === 128 && /no upstream|upstream branch|unknown revision|bad revision|not a valid|needed a single revision|does not point to a branch/i.test(r.stderr ?? ''))) return false;
+    return undefined;
+  };
   switch (check.kind) {
-    case 'diff':
+    case 'diff': {
+      // `git checkout x` with no `--`: x is a commit if it names one, else a path.
+      if (check.ref && check.refOrPath) {
+        const isRef = resolves(check.ref);
+        if (isRef === undefined) return files;
+        if (!isRef) {
+          const scopes = [check.ref, ...(check.paths ?? [])].map((p) => policyPath(absolute(p, dir), root));
+          const inScope = files.filter((f) => scopes.some((s) => s === '.' || f === s || f.startsWith(s.replace(/\/$/, '') + '/')));
+          return inScope.length ? named(['diff', '--name-only', '--', ...inScope]).filter((f) => inScope.includes(f)) : [];
+        }
+      }
+      if (check.ref) {
+        const ok = resolves(check.ref);
+        if (ok === undefined) return files;
+        if (!ok) return []; // git will refuse the command: nothing changes
+      }
       // Working tree against the ref (or the index): a difference means the command rewrites it.
       return changed([...(check.ref ? [check.ref] : []), '--', ...files]);
+    }
     case 'merge': {
+      const head = resolves('HEAD');
+      if (head === undefined) return files;
+      if (!head) return []; // no commit yet: nothing to merge into
       const dirty = changed(['HEAD', '--', ...files]);
       if (dirty.length) return dirty;
-      return changed(['HEAD', check.ref ?? '@{upstream}', '--', ...files]);
+      const target = check.ref ?? '@{upstream}';
+      const ok = resolves(target);
+      if (ok === undefined) return files;
+      if (!ok) return []; // no upstream or no such branch: git will refuse
+      return changed(['HEAD', target, '--', ...files]);
     }
     case 'commits': {
       const out: string[] = [];
       for (const c of check.commits) {
+        const ok = resolves(c);
+        if (ok === undefined) return files;
+        if (!ok) continue;
         for (const f of named(['show', '--name-only', '--format=', c])) if (!out.includes(f)) out.push(f);
       }
       return out;
     }
-    case 'stash':
+    case 'stash': {
+      const ref = check.stash ?? 'refs/stash';
+      const ok = resolves(/^\d+$/.test(ref) ? `stash@{${ref}}` : ref);
+      if (ok === undefined) return files;
+      if (!ok) return []; // no stash: git will refuse
       return named(['stash', 'show', '--name-only', '--include-untracked', ...(check.stash ? [check.stash] : [])]);
+    }
     case 'clean':
       return named(['ls-files', '--others', '--exclude-standard', '--', ...files]);
   }

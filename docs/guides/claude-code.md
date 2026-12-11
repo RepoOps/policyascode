@@ -107,12 +107,16 @@ A `deny` rule that matches still wins.
 - A copy, move or sync whose destination would replace a protected file or the hook's code:
   `cp -r src/. node_modules/policyascode/`, `rsync -a src/ node_modules/policyascode/`,
   `cp -T`, or `cp x .claude/settings.json`. Copying into an existing folder adds the source
-  inside it (`folder/name`), so only that path counts.
+  inside it (`folder/name`), so only that path counts. A source with more than 300 entries
+  counts as replacing the whole destination.
 - A shell glob that matches one of them, or a folder holding one, such as `rm -rf *` or
-  `rm -rf .cl*`. The hook expands the glob against the disk.
+  `rm -rf .cl*`. The hook expands the glob against the disk (the first 300 matches) and also
+  checks the pattern itself against the protected paths.
 - git commands that would change one, found by asking git (each check is capped at 5
-  seconds; a failure or timeout asks): `checkout` and `restore` of paths, including folders
-  such as `.` (`git diff` between the source and the working tree); `checkout`, `switch`,
+  seconds; a failure or timeout asks, while a ref, upstream or stash that does not exist counts
+  as no change, since git will refuse the command): `checkout` and `restore` of paths, including folders
+  such as `.` (`git diff` between the source and the working tree; without `--`, a word that
+  does not name a commit is a path, so `git checkout .` is a path checkout); `checkout`, `switch`,
   `reset --hard`, `merge`, `rebase` and `pull` (`git diff` against the target);
   `revert` and `cherry-pick` (the files the commit changes); `stash pop` and `stash apply`
   (`git stash show`); `stash push` (uncommitted changes); `clean` (untracked policy files);

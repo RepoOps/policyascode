@@ -337,6 +337,7 @@ describe('git commands that rewrite the tree ask when a policy file has uncommit
     writeFileSync(join(R, 'a.txt'), 'a\n');
     git('add', '.');
     git('-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'init');
+    git('branch', 'other');
   });
   afterAll(() => cleanup(R));
   const run = (command: string) => verdict({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: R });
@@ -436,5 +437,51 @@ describe('third review repros', () => {
     expect(run('rm -rf node_modules')).toBe('NONE');
     expect(run('rm -rf node_modules', 'bypassPermissions')).toBe('NONE');
     expect(run('rm -rf node_modules/big')).toBe('NONE');
+  });
+});
+
+describe('final review: cost and ordinary git commands', () => {
+  let R: string;
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', ...args], { cwd: R, encoding: 'utf8' });
+  beforeAll(() => {
+    R = tempDir();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(R, 'POLICY.md'), "---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n\n```rules\n- id: s\n  match:\n    action: file.write\n    when: \"glob(args.path, 'secrets/**')\"\n  effect: deny\n```\n");
+    writeFileSync(join(R, '.gitignore'), 'out/\n');
+    git('add', '.');
+    git('commit', '-qm', 'init');
+    mkdirSync(join(R, 'many'));
+    for (let i = 0; i < 2000; i++) writeFileSync(join(R, 'many', `f${i}`), '');
+  });
+  afterAll(() => cleanup(R));
+  const run = (command: string, mode?: string) =>
+    decide({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: R, ...(mode ? { permission_mode: mode } : {}) }, { projectDir: R })?.hookSpecificOutput.permissionDecision ?? 'NONE';
+
+  it('a 2,000-file copy or glob delete takes well under a second of hook time', () => {
+    for (const cmd of ['cp -r many/. out/', 'rm -rf many/*', 'cp many/f1 many/f2 many/f3 out/']) {
+      const t = Date.now();
+      expect(run(cmd), cmd).toBe('NONE');
+      expect(Date.now() - t, cmd).toBeLessThan(1000);
+    }
+  });
+
+  it('git checkout of a path without -- is a path, not a ref', () => {
+    expect(run('git checkout .')).toBe('NONE');
+    expect(run('git checkout .gitignore')).toBe('NONE');
+    expect(run('git checkout .', 'bypassPermissions')).toBe('NONE');
+    writeFileSync(join(R, 'POLICY.md'), '---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n');
+    try {
+      expect(run('git checkout .')).toBe('ask');
+      expect(run('git checkout POLICY.md')).toBe('ask');
+    } finally {
+      git('checkout', '--', 'POLICY.md');
+    }
+  });
+
+  it('nothing to compare is no change: pull with no upstream, stash pop with no stash, an unknown ref', () => {
+    expect(run('git pull')).toBe('NONE');
+    expect(run('git stash pop')).toBe('NONE');
+    expect(run('git reset --hard no-such-ref')).toBe('NONE');
+    expect(run('git revert no-such-commit')).toBe('NONE');
   });
 });

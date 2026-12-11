@@ -35,7 +35,7 @@ export interface Copy {
 /** What a git command can change, for the hook to check with git itself. */
 export type GitCheck =
   /** Working tree files under `paths` (all when absent) end up as in `ref`, or as in the index. */
-  | { kind: 'diff'; ref?: string; paths?: string[] }
+  | { kind: 'diff'; ref?: string; paths?: string[]; refOrPath?: boolean }
   /** The changes of these commits are applied (cherry-pick) or undone (revert). */
   | { kind: 'commits'; commits: string[] }
   /** A stash is applied. */
@@ -952,10 +952,12 @@ export function gitTouches(args: string[]): GitTouch | undefined {
         return { paths, check: { kind: 'diff', ...(before[0] ? { ref: before[0] } : {}), paths } };
       }
       const pos = plain(rest);
-      if (pos.length >= 2) return { paths: pos.slice(1), check: { kind: 'diff', ref: pos[0]!, paths: pos.slice(1) } };
       // A branch switch; -b with no start point changes no file.
       if (rest.some((a) => a === '-b' || a === '-B' || a === '--orphan') && pos.length === 0) return undefined;
-      return { paths: [], check: { kind: 'diff', ref: pos[0] ?? 'HEAD' } };
+      if (pos.length === 0) return undefined;
+      // Without `--`, the first word is a commit if it names one and a path otherwise; the
+      // hook asks git which.
+      return { paths: pos.slice(1), check: { kind: 'diff', ref: pos[0]!, refOrPath: true, ...(pos.length > 1 ? { paths: pos.slice(1) } : {}) } };
     }
     case 'restore': {
       const paths = dash !== -1 ? rest.slice(dash + 1) : plain(rest);
