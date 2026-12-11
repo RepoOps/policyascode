@@ -23,12 +23,18 @@ The `claude-code` target writes two files:
   `build` edits only its own entries; every other key, entry, blank line and indent in the
   file stays as it was.
 
-`build` takes out a permission entry it added earlier only when both the CLAUDE.md comment
-and `.policyascode/claude-code.json` (which repos usually do not commit) list it, and it
-prints each one it removes. Anyone can edit CLAUDE.md, so the comment alone never removes an
-entry; in a fresh clone `build` leaves such entries in place and names them. It changes only
-hook entries whose command runs `hook claude-code`, and keeps that entry in a group that
-matches every tool.
+`build` takes out a permission entry only when both the CLAUDE.md comment and
+`.policyascode/claude-code.json` list it, and prints each one it removes. Anyone can edit
+either file, and repos usually do not commit `.policyascode/`, so in a fresh clone `build`
+removes nothing: an entry an earlier build added and no rule needs any more stays, and `build`
+names it. The one exception is the first build in a repo that 0.1 built (a CLAUDE.md managed
+block with no comment and no state file): there the entries 0.1 would write for the current
+rules count as its own and are replaced.
+
+`build` changes only hook entries it recognizes: the three commands it writes itself (shown
+under [The hook command](#the-hook-command)) and a `--hook-command` value, which it records in
+the CLAUDE.md comment so later builds find it. It keeps that entry in a group that matches
+every tool.
 
 ## What the hook checks
 
@@ -40,7 +46,7 @@ to POLICY.md actions, checks them against your merged policy with the same code 
 |---|---|---|
 | A `deny` rule matches | `permissionDecision: "deny"`, naming the rule and quoting its section | Blocks the call and shows Claude the reason |
 | A `require_approval` rule matches | `permissionDecision: "ask"`, naming the rule and its approvers | Asks the person running the session |
-| The call writes a `POLICY.md` of the policy, or `.claude/settings.json` or `settings.local.json` | `permissionDecision: "ask"` | Asks the person running the session |
+| The call changes a protected file (see [Built-in protections](#built-in-protections)) | `permissionDecision: "ask"` | Asks the person running the session |
 | An `auto_approve` rule matches, or no rule matches | Nothing | Its own permission settings decide, as if there were no hook |
 
 The hook never answers "allow", so it can only make Claude Code stricter. It ignores the
@@ -50,6 +56,11 @@ a default of `require_approval` would otherwise ask about every file read.
 Claude Code asks the person at the keyboard. It cannot route the request to the approvers a
 rule names; the reason names them so that person knows who should decide.
 
+In `bypassPermissions` mode Claude Code runs a call the hook answers "ask" without asking
+anyone (we saw this with Claude Code 2.1.321). No person can approve a call there, so in that
+mode the hook answers "deny" wherever it would answer "ask", and says why. In `dontAsk` mode
+Claude Code denies those calls itself.
+
 ### Which policy applies
 
 The hook reads the `POLICY.md` in the folder the session started in (`CLAUDE_PROJECT_DIR`),
@@ -57,6 +68,30 @@ or the nearest one above it, up to the folder that holds `.git`. Without
 `CLAUDE_PROJECT_DIR` it starts from the git root of the call's working folder. A folder
 `POLICY.md` nearer to the work counts only when its `extends` chain reaches that file, so a
 file dropped into a folder can add rules but never replace the policy.
+
+### Built-in protections
+
+These calls ask even when no rule names them, because they can change what agents may do.
+A `deny` rule that matches still wins.
+
+- A write, delete or move of any file named `POLICY.md` inside the repo, of
+  `.claude/settings.json` or `.claude/settings.local.json` in the project, or of
+  `~/.claude/settings.json` or `~/.claude/settings.local.json` (where `disableAllHooks` would
+  turn the hook off).
+- A write inside the `dist` folder of the running hook, or of `node_modules/policyascode` or
+  `node_modules/@policyascode/cli` in the project. Deleting that code only stops the hook,
+  which then blocks calls when the entry has `"onFailure": "block"`.
+- Deleting or moving a folder that holds one of those files, such as `rm -rf .claude` or a
+  folder with a `POLICY.md` in it.
+- A shell glob that matches one of them, such as `rm -rf *`.
+- git commands that write those files: `checkout` or `restore` of the file, `rm`, `mv`,
+  `stash push` with the path, and `apply` or `am` of a patch that names it. git commands that
+  can rewrite any tracked file (`reset --hard`, `stash`, `checkout` or `switch` of a branch,
+  `clean`, `merge`, `pull`, `rebase`, `cherry-pick`, `revert`) ask when a `POLICY.md` or
+  settings file has uncommitted changes; the hook runs `git status` for that.
+- `policyascode build`, however it is started, since it rewrites the hook entry.
+- A write whose path holds `$` or a backtick the hook cannot expand, and a read like that when
+  the policy has a `file.read` rule.
 
 ### Which tool calls it maps
 
@@ -67,7 +102,7 @@ file dropped into a folder can add rules but never replace the policy.
 | the same, for files a command plainly writes or reads | `file.write`, `file.read` | `path` |
 | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | `file.write` | `path` |
 | `Read` | `file.read` | `path` |
-| `Grep`, `Glob` | `file.read`, for the folder searched and for the folder joined with the `glob` filter or `pattern` | `path` |
+| `Grep`, `Glob` | `file.read`, for the folder searched and for the folder joined with the `glob` filter or `pattern` (a filter with no `/` matches a name at any depth) | `path` |
 | `WebFetch` | `web.fetch` | `url`, `host` (lower case, without a trailing dot) |
 | `WebSearch` | `web.search` | `query` |
 | `mcp__<server>__<tool>` | `mcp.<server>.<tool>` | `server`, `tool`, `input` |
@@ -84,22 +119,23 @@ and also `mcp.github.create_issue` (and the other ways to split the name at `_`)
 The hook reads a command line without running it:
 
 - It splits at `&&`, `||`, `;`, `|`, `&` and new lines, and reads the commands inside `$( )`,
-  backticks, `( )`, `sh -c '...'`, `bash -c`, `eval`, `find -exec`, `cmd /c`, `pwsh -Command`,
-  and PowerShell's `&`, `iex` and `Start-Process`.
-- It drops leading `VAR=value` assignments and expands `$VAR` when the same line assigned it.
+  backticks, `( )`, shell function bodies, `sh -c '...'`, `bash -c`, `eval`, `env -S`,
+  `find -exec`, `cmd /c`, `pwsh -Command`, `pwsh -EncodedCommand` (decoded), and PowerShell's
+  `&`, `iex`, `Start-Process` and `{ }` script blocks.
+- It drops leading `VAR=value` assignments and expands `$VAR` when the same line assigned it,
+  and expands `~`, `$HOME`, `$PWD`, `$(pwd)` and `{a,b}` in file paths.
 - It strips wrappers: `env` (with its options and assignments), `sudo`, `doas`, `exec`,
   `command`, `builtin`, `time`, `timeout`, `nice`, `nohup`, `stdbuf`, `noglob`, `xargs` and
   `npx`. It also checks npm, pnpm, yarn and git with their global options removed, so
   `npm --prefix . publish` and `npx npm publish` count as `npm publish`.
 - Program names lose their folder and `.exe`; on Windows and macOS they are compared without
   case, so `GIT.exe` is `git`.
-- Code passed to `python -c`, `node -e`, `perl -e`, `ruby -e` and similar is scanned for
-  command text, and a match there counts as the command.
+- Code passed to `python -c`, `node -e`, `perl -e`, `ruby -e` and similar, or fed to them as
+  a here-document, is scanned for command text (with `'a' + 'b'` joined), and a match there
+  counts as the command.
 
-It cannot see what is only known when the command runs: a variable set elsewhere, the output
-of another command, a script in a file, or a program that builds commands from its input
-(`xargs` reading a list, `make`, an npm script). A rule on `args.command` matches the
-spellings above and nothing else, so write and test the command forms you care about.
+A rule on `args.command` matches the spellings above and nothing else, so write and test the
+command forms you care about.
 
 ### git push
 
@@ -126,12 +162,35 @@ hook:
 - on Windows and macOS, also checks the path in lower case, so `SECRETS/k` matches a rule on
   `secrets/**`. Write path rules in lower case for this to help.
 
-File rules apply to the file tools and to shell commands whose words name the file: output
-redirections (`>`, `>>`, `>|`, `2>`), `tee`, `cp`, `mv`, `install`, `ln`, `rm`, `touch`,
-`truncate`, `mkdir`, `chmod`, `sed -i`, `perl -i`, `dd of=`, and PowerShell's `Set-Content`,
-`Add-Content`, `Out-File`, `New-Item`, `Remove-Item`, `Copy-Item` and `Move-Item` for writes;
-`cat`, `head`, `tail`, `less`, `more`, `type`, `Get-Content`, `source` and `<` for reads. A file
-a script or another program writes is not seen.
+File rules apply to the file tools and to shell commands whose words name the file:
+
+- writes: output redirections (`>`, `>>`, `>|`, `2>`), `tee`, `cp` and `mv` destinations,
+  `install`, `ln`, `rsync`, `scp`, `touch`, `truncate`, `mkdir`, `chmod`, `sed -i`, `perl -i`,
+  `dd of=`, `curl -o`, `wget -O`, git `checkout`/`restore`/`stash push` of a path and the
+  files a patch names for `git apply`, and PowerShell's `Set-Content`, `Add-Content`,
+  `Out-File`, `New-Item` and `Copy-Item`;
+- deletes and moves (checked as `file.write`): `rm`, `rmdir`, `unlink`, `shred`, `mv` sources,
+  `git rm`, `git mv`, `Remove-Item`, `Move-Item`;
+- reads: `cat`, `head`, `tail`, `less`, `more`, `type`, `Get-Content`, `source`, `<`, `cp`
+  sources, and the files given to `grep`, `rg`, `awk` and `sed`.
+
+A path with wildcards (`secrets/*`, a Grep filter such as `*env*`) is checked against the
+names your file rules use: a filter that could match `.env` is checked as `.env`.
+
+### What the hook cannot see
+
+These are limits of 0.2. Keep important rules in review and tests as well.
+
+- Values known only when the command runs: a variable set in an earlier tool call or by the
+  environment, the output of another command, input piped to `xargs`.
+- Scripts in files (`bash deploy.sh`, `python tool.py`), and programs that run commands from
+  their own configuration (`make`, npm scripts, git hooks, aliases in a shell profile).
+- Code that builds a command in ways other than joining quoted strings, for example from a
+  list or a computed name.
+- Files written or read by a program the hook does not know, or by a script.
+- `npm install` or `npm ci` replacing `node_modules`, including the hook's own copy.
+- A glob or variable in a path that the hook cannot match to a rule's names.
+- Paths on network shares (`\\host\C$\...`) are checked as absolute paths outside the repo.
 
 ### When POLICY.md is broken or the hook cannot run
 
@@ -176,8 +235,10 @@ for a local install (Node's own start included). `init` and `build`
 print the install command when the hook would use npx.
 
 The hook reads the policy files, `.git/HEAD` (and the `gitdir` file of a worktree) to learn
-the current branch, and the folders on the way to a path to resolve links. It makes no
-network call and keeps nothing between calls.
+the current branch, the folders on the way to a path to resolve links, a folder's contents
+when a command deletes it (to find a `POLICY.md`), and a patch file named to `git apply`. For
+git commands that can rewrite the tree it runs `git status`. It makes no network call and
+keeps nothing between calls.
 
 ### Permission entries
 

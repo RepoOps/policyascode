@@ -15,15 +15,18 @@
  * It reads the policy files, the .git HEAD file to learn the current branch, and the folders on
  * the way to a path (to resolve links). It makes no network calls and keeps nothing between calls.
  */
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
+import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 import { explain } from '../explain.js';
-import { evaluate, parseExpr, type Expr } from '../eval/index.js';
+import { evaluate, globToRegExp, matchAction, parseExpr, type Expr } from '../eval/index.js';
+import { packageRoot } from '../version.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import type { Decision, MergedPolicy } from '../types.js';
 import { STRICTNESS } from '../types.js';
-import { defaultCaseInsensitive, gitPush, simpleCommands } from './shell.js';
+import { defaultCaseInsensitive, expandBraces, gitPush, simpleCommands } from './shell.js';
 
 export interface HookInput {
   hook_event_name?: string;
@@ -53,6 +56,16 @@ export interface ToolAction {
   indirect?: boolean;
   /** The folder the action happens in, for finding a folder POLICY.md. */
   dir?: string;
+  /** The file or folder is deleted or moved away, so everything inside it is touched too. */
+  remove?: boolean;
+  /** The path holds wildcards (a Grep or Glob filter, or a shell glob). */
+  pattern?: boolean;
+  /** The path holds $ or a backtick the hook could not expand. */
+  unresolved?: boolean;
+  /** A built-in ask, with its reason: no POLICY.md rule needed. */
+  builtin?: string;
+  /** A git command that can rewrite any tracked file in the repo around this folder. */
+  gitTree?: string;
 }
 
 export { HOOK_ACTIONS, MCP_ARGS, hookChecks } from './actions.js';
@@ -156,8 +169,15 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
   const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
   const out: ToolAction[] = [];
   const fileAction = (action: 'file.read' | 'file.write', p: string, base: string, extra: Partial<ToolAction> = {}) => {
-    const file = absolute(p, base);
-    out.push({ action, args: {}, file, ...extra });
+    if (!p) return;
+    const fromShell = extra.dir !== undefined;
+    for (const one of fromShell ? expandBraces(p) : [p]) {
+      const flags: Partial<ToolAction> = {};
+      // Only a shell path can hold an unexpanded variable or a glob; a tool's path is literal.
+      if (fromShell && /[$`]/.test(windowsCanonical(one))) flags.unresolved = true;
+      else if (fromShell && /[*?[]/.test(one)) flags.pattern = true;
+      out.push({ action, args: {}, file: absolute(one, base), ...extra, ...flags });
+    }
   };
 
   if (SHELL_TOOLS.includes(tool)) {
@@ -166,7 +186,7 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     out.push({ action: 'shell.exec', args: { command }, dir: cwd });
     const seen = new Set([command]);
     let here = cwd;
-    for (const c of simpleCommands(command, { powershell: tool === 'PowerShell', caseInsensitive: ci || tool === 'PowerShell' })) {
+    for (const c of simpleCommands(command, { powershell: tool === 'PowerShell', caseInsensitive: ci || tool === 'PowerShell', home: homedir(), pwd: cwd })) {
       const extra: Partial<ToolAction> = { dir: here, ...(c.indirect ? { indirect: true } : {}) };
       for (const words of [[c.text], c.words, c.core, ...c.alts]) {
         const variant = words.join(' ').trim();
@@ -189,7 +209,15 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
         }
       }
       for (const w of c.writes) fileAction('file.write', w, here, extra);
+      for (const r of c.removes) fileAction('file.write', r, here, { ...extra, remove: true });
       for (const r of c.reads) fileAction('file.read', r, here, extra);
+      if (c.git) {
+        for (const p of c.git.paths) fileAction('file.write', p, here, { ...extra, ...(c.git.remove ? { remove: true } : {}) });
+        const root = gitRoot(here) ?? here;
+        for (const patch of c.git.patches ?? []) for (const t of patchTargets(absolute(patch, here))) fileAction('file.write', t, root, extra);
+        if (c.git.wholeTree) out.push({ action: 'builtin', args: {}, gitTree: here, ...extra });
+      }
+      if (c.policyBuild) out.push({ action: 'builtin', args: {}, builtin: 'policyascode build rewrites the Claude Code hook entry and permission entries, so a person approves each run.', ...extra });
       if (c.cd !== undefined) here = absolute(c.cd, here);
     }
     return out;
@@ -209,7 +237,11 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     fileAction('file.read', dir, cwd);
     // The files the search reads: the glob filter or pattern, under the folder.
     const pattern = tool === 'Glob' ? str(ti.pattern) : str(ti.glob);
-    if (pattern) fileAction('file.read', pattern, absolute(dir, cwd));
+    for (const one of pattern ? expandBraces(pattern) : []) {
+      // A filter without a slash matches a file name at any depth.
+      const p = one.includes('/') || one.includes('\\') ? one : `**/${one}`;
+      fileAction('file.read', p, absolute(dir, cwd), { pattern: true });
+    }
     return out;
   }
   if (tool === 'WebFetch') {
@@ -246,6 +278,19 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     }
   }
   return out;
+}
+
+/** The files a patch changes, from its diff headers. Unreadable or large patches give none. */
+function patchTargets(file: string): string[] {
+  try {
+    if (statSync(file).size > 4_000_000) return [];
+    const out = new Set<string>();
+    for (const m of readFileSync(file, 'utf8').matchAll(/^(?:\+\+\+ b\/|--- a\/|diff --git a\/\S+ b\/)(\S+)/gm)) out.add(m[1]!);
+    for (const m of readFileSync(file, 'utf8').matchAll(/^diff --git a\/(\S+) /gm)) out.add(m[1]!);
+    return [...out];
+  } catch {
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -426,22 +471,68 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
     return l.files.some((f) => samePath(f, sessionOrg, ci)) ? l : session;
   };
 
-  // Files only a person should change: every POLICY.md in the chains, and Claude Code settings.
+  // Files only a person should change: every POLICY.md in the chains, the project's and the
+  // user's Claude Code settings, and the code of the hook itself.
   const protectedFiles = new Set<string>();
+  const protectedDirs = new Set<string>();
   const protect = (l: Loaded) => l.files.forEach((f) => protectedFiles.add(f));
   protect(session);
-  const settingsDir = pathApi(session.root).join(realFile(opts.projectDir ?? session.root), '.claude');
-  protectedFiles.add(pathApi(settingsDir).join(settingsDir, 'settings.json'));
-  protectedFiles.add(pathApi(settingsDir).join(settingsDir, 'settings.local.json'));
-  protectedFiles.add(pathApi(session.root).join(session.root, '.claude', 'settings.json'));
-  protectedFiles.add(pathApi(session.root).join(session.root, '.claude', 'settings.local.json'));
+  const api = pathApi(session.root);
+  for (const base of new Set([realFile(opts.projectDir ?? session.root), session.root])) {
+    protectedFiles.add(api.join(base, '.claude', 'settings.json'));
+    protectedFiles.add(api.join(base, '.claude', 'settings.local.json'));
+    protectedDirs.add(api.join(base, 'node_modules', 'policyascode', 'dist'));
+    protectedDirs.add(api.join(base, 'node_modules', '@policyascode', 'cli', 'dist'));
+  }
+  const home = realFile(homedir());
+  protectedFiles.add(pathApi(home).join(home, '.claude', 'settings.json'));
+  protectedFiles.add(pathApi(home).join(home, '.claude', 'settings.local.json'));
+  // The code of the running hook. Deleting it only stops the hook, which then blocks calls
+  // ("onFailure": "block"); changing it could make the hook pass everything.
+  protectedDirs.add(pathApi(packageRoot()).join(realFile(packageRoot()), 'dist'));
+  const touchesProtected = (target: string, remove: boolean): boolean => {
+    // Any file with the policy's name inside the repo: a new one can join the chain.
+    const base = pathApi(target).basename(target);
+    if ((ci ? base.toLowerCase() === file.toLowerCase() : base === file) && relativeInside(target, session.root) !== undefined) return true;
+    if (remove && relativeInside(target, session.root) !== undefined && containsFileNamed(target, file, ci)) return true;
+    for (const f of protectedFiles) {
+      if (samePath(f, target, ci)) return true;
+      if (remove && insideOf(f, target, ci)) return true;
+    }
+    for (const d of protectedDirs) {
+      if (samePath(d, target, ci) || insideOf(target, d, ci)) return true;
+    }
+    return false;
+  };
+  const patternHitsProtected = (pattern: string): boolean => {
+    const re = globToRegExp(pattern.replace(/\\/g, '/'));
+    const reCi = new RegExp(re.source, 'i');
+    return [...protectedFiles].some((f) => (ci ? reCi : re).test(f.replace(/\\/g, '/')));
+  };
 
   let best: Verdict | undefined;
-  let builtIn: { action: ToolAction; path: string } | undefined;
+  let builtIn: { action: ToolAction; reason: string } | undefined;
+  const protectedReason = (a: ToolAction, rel: string) =>
+    `policyascode: ${a.action} (path="${rel}") ${a.remove ? 'deletes or moves' : 'changes'} a POLICY.md file, Claude Code settings, or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
   const consider = (v: Verdict) => {
     if (!best || STRICTNESS[v.decision.effect] > STRICTNESS[best.decision.effect]) best = v;
   };
   for (const a of actions) {
+    if (a.action === 'builtin') {
+      if (a.builtin) builtIn ??= { action: a, reason: `policyascode: ${a.builtin}` };
+      if (a.gitTree) {
+        const dirty = dirtyProtected(a.gitTree, [...protectedFiles]);
+        if (dirty.length) builtIn ??= { action: a, reason: `policyascode: this git command can overwrite uncommitted changes to ${dirty.join(', ')}, which decide what agents may do, so a person approves it.` };
+      }
+      continue;
+    }
+    if (a.unresolved) {
+      const readRules = a.action === 'file.read' && session.policy.rules.some((r) => r.effect !== 'auto_approve' && matchAction(r.match.action, 'file.read'));
+      if (a.action === 'file.write' || readRules) {
+        builtIn ??= { action: a, reason: `policyascode: ${a.action} names a path with $ or a backtick (${a.file}) that the hook cannot expand, so it cannot check it against POLICY.md. A person approves it.` };
+      }
+      continue;
+    }
     let target = a.file ? realFile(windowsCanonical(a.file)) : undefined;
     const loaded = policyFor(target ? pathApi(target).dirname(target) : a.dir);
     if (loaded !== session) protect(loaded);
@@ -450,7 +541,8 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
       const rel = policyPath(target, loaded.root);
       argSets.push({ ...a.args, path: rel });
       if (ci && rel.toLowerCase() !== rel) argSets.push({ ...a.args, path: rel.toLowerCase() });
-      if (a.action === 'file.write' && [...protectedFiles].some((f) => samePath(f, target!, ci))) builtIn ??= { action: a, path: rel };
+      if (a.action === 'file.write' && (a.pattern ? patternHitsProtected(target) : touchesProtected(target, a.remove === true))) builtIn ??= { action: a, reason: protectedReason(a, rel) };
+      if (a.pattern) for (const sample of samplesFor(loaded.policy, a.action, rel)) argSets.push({ ...a.args, path: sample });
     } else if (a.uncertainBranch) {
       for (const b of branchCandidates(loaded.policy, currentBranch(a.dir ?? start))) argSets.push(b === undefined ? a.args : { ...a.args, branch: b });
     } else {
@@ -466,10 +558,93 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   }
 
   if (best?.decision.effect === 'deny') return output(best);
-  if (builtIn) {
-    return ask(`policyascode: ${builtIn.action.action} (path="${builtIn.path}") changes a POLICY.md file or Claude Code settings. These decide what agents may do, so a person approves each change.`);
-  }
+  if (builtIn) return ask(builtIn.reason);
   return best ? output(best) : undefined;
+}
+
+/** True when a folder holds a file with this name, within a few levels and a few thousand entries. */
+function containsFileNamed(dir: string, name: string, ci: boolean): boolean {
+  let budget = 5000;
+  const want = ci ? name.toLowerCase() : name;
+  const walk = (d: string, depth: number): boolean => {
+    let entries: Dirent[];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return false;
+    }
+    for (const e of entries) {
+      if (--budget < 0) return true; // too big to search: treat it as holding one
+      if (e.isFile() && (ci ? e.name.toLowerCase() : e.name) === want) return true;
+      if (e.isDirectory() && depth < 6 && e.name !== 'node_modules' && e.name !== '.git' && walk(pathApi(d).join(d, e.name), depth + 1)) return true;
+    }
+    return false;
+  };
+  return walk(dir, 0);
+}
+
+function insideOf(child: string, parent: string, ci: boolean): boolean {
+  const n = (p: string) => {
+    const x = p.replace(/\\/g, '/').replace(/\/+$/, '');
+    return ci ? x.toLowerCase() : x;
+  };
+  const c = n(child);
+  const pr = n(parent);
+  return c !== pr && c.startsWith(pr + '/');
+}
+
+/** Protected files inside the git repo around `dir` that have uncommitted changes. */
+function dirtyProtected(dir: string, files: string[]): string[] {
+  const root = gitRoot(dir);
+  if (!root) return [];
+  const inRepo = files.filter((f) => relativeInside(f, root) !== undefined && existsSync(f));
+  if (!inRepo.length) return [];
+  const r = spawnSync('git', ['status', '--porcelain', '--', ...inRepo], { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true });
+  if (r.status !== 0) return inRepo.map((f) => policyPath(f, root)); // cannot tell: assume changed
+  return r.stdout
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((l) => l.slice(3).trim());
+}
+
+/**
+ * Paths a wildcard path could stand for, taken from the strings in the policy's rules for this
+ * action: a Grep filter such as *env* is checked as if it read .env when a rule names .env*.
+ */
+function samplesFor(policy: MergedPolicy, action: string, patternRel: string): string[] {
+  const re = globToRegExp(patternRel);
+  const reCi = new RegExp(re.source, 'i');
+  const lits = new Set<string>();
+  const walk = (e: Expr): void => {
+    if (e.kind === 'lit' && typeof e.value === 'string') lits.add(e.value);
+    if (e.kind === 'list') e.items.forEach(walk);
+    if (e.kind === 'binary') {
+      walk(e.left);
+      walk(e.right);
+    }
+    if (e.kind === 'unary') walk(e.arg);
+    if (e.kind === 'call') {
+      if (e.target) walk(e.target);
+      e.args.forEach(walk);
+    }
+  };
+  for (const r of policy.rules) {
+    if (r.effect === 'auto_approve' || !r.match.when || !matchAction(r.match.action, action)) continue;
+    try {
+      walk(parseExpr(r.match.when));
+    } catch {
+      // cannot match
+    }
+  }
+  const prefix = patternRel.includes('/') ? patternRel.slice(0, patternRel.search(/[*?[]/)).replace(/[^/]*$/, '') : '';
+  const out: string[] = [];
+  for (const lit of lits) {
+    for (const fill of ['', 'x']) {
+      const sample = lit.replace(/\*\*\//g, '').replace(/\*\*/g, fill || 'x').replace(/\*/g, fill).replace(/\?/g, 'x');
+      for (const cand of [sample, prefix + sample]) if (cand && (re.test(cand) || reCi.test(cand)) && !out.includes(cand)) out.push(cand);
+    }
+  }
+  return out;
 }
 
 function output(v: Verdict): HookOutput {
@@ -513,6 +688,21 @@ function summary(reason: string): string {
   return text.length > 400 ? text.slice(0, 397) + '...' : text;
 }
 
+/**
+ * In bypassPermissions mode Claude Code runs a call the hook answers "ask" without asking
+ * anyone (seen with Claude Code 2.1.321). No person can approve it there, so the hook denies it.
+ */
+export function forMode(out: HookOutput | undefined, mode: unknown): HookOutput | undefined {
+  if (!out || mode !== 'bypassPermissions' || out.hookSpecificOutput.permissionDecision !== 'ask') return out;
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: `This needs a person's approval, and this session skips permission prompts (bypassPermissions), so policyascode denies it. ${out.hookSpecificOutput.permissionDecisionReason}`,
+    },
+  };
+}
+
 /** Read the hook input, decide, and return what to print (an empty string for no decision). */
 export function runHook(stdin: string, opts: HookOptions = {}): string {
   let input: HookInput;
@@ -523,9 +713,9 @@ export function runHook(stdin: string, opts: HookOptions = {}): string {
     return JSON.stringify(ask(`policyascode: the hook input is not valid JSON (${(e as Error).message}), so the call was not checked against POLICY.md.`));
   }
   try {
-    const out = decide(input, opts);
+    const out = forMode(decide(input, opts), input.permission_mode);
     return out ? JSON.stringify(out) : '';
   } catch (e) {
-    return JSON.stringify(ask(`policyascode: the hook failed (${(e as Error).message}), so the call was not checked against POLICY.md.`));
+    return JSON.stringify(forMode(ask(`policyascode: the hook failed (${(e as Error).message}), so the call was not checked against POLICY.md.`), input.permission_mode));
   }
 }

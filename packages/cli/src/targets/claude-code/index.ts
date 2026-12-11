@@ -3,7 +3,7 @@ import { hookChecks } from '../../hook/actions.js';
 import type { MergedPolicy, MergedRule } from '../../types.js';
 import { VERSION } from '../../version.js';
 import { claudePermissions } from '../permissions.js';
-import { GENERATED_LINE, TargetError, renderBody, upsertBlock, type OutputFile, type Target, type TargetContext } from '../common.js';
+import { BEGIN, GENERATED_LINE, TargetError, renderBody, upsertBlock, type OutputFile, type Target, type TargetContext } from '../common.js';
 
 export const CLAUDE_MD = 'CLAUDE.md';
 export const SETTINGS = '.claude/settings.json';
@@ -19,8 +19,21 @@ interface State {
   createdHooks?: boolean;
 }
 
-/** Every hook command this target writes runs `... hook claude-code`; that finds its entry again. */
-export const HOOK_MARK = /\bhook\s+claude-code\b/;
+/** The hook commands build writes on its own, any version. */
+export const BUILD_FORMS: RegExp[] = [
+  /^npx -y --prefer-offline policyascode@\d+\.\d+(\.\d+)?(-[0-9A-Za-z.]+)? hook claude-code$/,
+  /^policyascode hook claude-code$/,
+  /^node \$\{CLAUDE_PROJECT_DIR\}\/node_modules\/(policyascode|@policyascode\/cli)\/dist\/cli\.js hook claude-code$/,
+];
+
+/**
+ * True when a hook command line is this target's: one of the forms build writes, or a custom
+ * command (from --hook-command now, or recorded by an earlier build) that runs `hook claude-code`.
+ */
+export function isOurHook(line: string, custom: Array<string | undefined>): boolean {
+  if (BUILD_FORMS.some((re) => re.test(line))) return true;
+  return /\bhook\s+claude-code$/.test(line) && custom.some((c) => c !== undefined && c === line);
+}
 /** Seconds Claude Code waits for the hook. */
 export const HOOK_TIMEOUT = 60;
 /** What we measured for the npx form, for the build warning and the docs. */
@@ -118,7 +131,9 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   const { deny, ask, byRule } = permissionsFor(policy);
   const hooked = new Set(hookRules(policy));
   const settingsText = ctx.read(SETTINGS);
-  const spec = hooked.size > 0 ? hookSpec(ctx, existingHookLine(settingsText)) : undefined;
+  const removable = removableEntries(ctx.read(CLAUDE_MD), ctx.read(STATE), policy);
+  const custom = [ctx.hookCommand?.trim(), ...removable.hooks];
+  const spec = hooked.size > 0 ? hookSpec(ctx, existingHookLine(settingsText, custom)) : undefined;
   const enforcedBy = (r: MergedRule) => {
     const entries = byRule.get(r.id);
     if (hooked.has(r.id)) return `the policyascode PreToolUse hook in ${SETTINGS}${entries ? `, and the permission ${entries.length === 1 ? 'entry' : 'entries'} ${entries.join(', ')}` : ''}`;
@@ -126,7 +141,6 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   };
   const body = renderBody(policy, { skipImportedFrom: (f) => f === CLAUDE_MD, enforcedBy });
   const claudeMd = ctx.read(CLAUDE_MD);
-  const removable = removableEntries(claudeMd, ctx.read(STATE), policy);
 
   const notes: string[] = [...(spec?.notes ?? [])];
   const failOpen = ctx.hookFailOpen === true;
@@ -136,7 +150,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   let settingsOut: string | undefined;
   let createdHooks = false;
   if (settingsText !== undefined || deny.length > 0 || ask.length > 0 || spec) {
-    const r = updateSettings(settingsText, { deny, ask, spec, failOpen }, removable, notes);
+    const r = updateSettings(settingsText, { deny, ask, spec, failOpen, custom }, removable, notes);
     settingsOut = r.text;
     createdHooks = r.createdHooks;
   }
@@ -155,14 +169,14 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
 }
 
 /** The command line of the policyascode hook entry already in settings.json, if any. */
-function existingHookLine(text: string | undefined): string | undefined {
+function existingHookLine(text: string | undefined, custom: Array<string | undefined>): string | undefined {
   if (!text) return undefined;
   try {
     const groups = (JSON.parse(text) as { hooks?: { PreToolUse?: Array<{ hooks?: HookHandler[] }> } }).hooks?.PreToolUse;
     for (const g of Array.isArray(groups) ? groups : []) {
       for (const h of Array.isArray(g?.hooks) ? g.hooks : []) {
         const line = h && typeof h === 'object' ? handlerLine(h) : undefined;
-        if (line && HOOK_MARK.test(line)) return line;
+        if (line && isOurHook(line, custom)) return line;
       }
     }
   } catch {
@@ -177,13 +191,16 @@ interface Removable {
   /** Entries the CLAUDE.md record claims but nothing confirms; build leaves them and says so. */
   unconfirmed: string[];
   createdHooks: boolean;
+  /** Hook command lines an earlier build recorded. */
+  hooks: string[];
 }
 
 /**
  * Entries an earlier build added that this build may take out. An entry counts only when both
- * the uncommitted state file and the CLAUDE.md record list it, or when the current rules would
- * have produced it under the 0.1 mapping (a build after an upgrade). The CLAUDE.md block can be
- * edited by anyone, so its word alone never removes an entry.
+ * the CLAUDE.md record and the state file in .policyascode/ list it. Anyone can edit either
+ * file, and the state file is usually not committed, so one of them alone never removes an
+ * entry. The 0.1 mapping of the current rules counts only for a repo 0.1 built: a CLAUDE.md
+ * managed block, with neither a record nor a state file.
  */
 function removableEntries(claudeMd: string | undefined, stateText: string | undefined, policy: MergedPolicy): Removable {
   const parse = (text: string | undefined): Partial<State> | undefined => {
@@ -197,18 +214,25 @@ function removableEntries(claudeMd: string | undefined, stateText: string | unde
   const record = parse(claudeMd ? OWNED_RE.exec(claudeMd)?.[1] : undefined);
   const state = parse(stateText);
   const list = (s: Partial<State> | undefined, k: 'deny' | 'ask') => (Array.isArray(s?.[k]) ? (s![k] as unknown[]).filter((e): e is string => typeof e === 'string') : []);
-  const out: Removable = { deny: [], ask: [], unconfirmed: [], createdHooks: record?.createdHooks === true && (state === undefined || state.createdHooks === true) };
-  const legacy = { deny: [] as string[], ask: [] as string[] };
-  for (const r of policy.rules) {
-    const m = claudePermissions(r, true);
-    if (m) legacy[m.list].push(...m.entries);
-  }
+  const out: Removable = {
+    deny: [],
+    ask: [],
+    unconfirmed: [],
+    createdHooks: record?.createdHooks === true && state?.createdHooks === true,
+    hooks: [record?.hook, state?.hook].filter((h): h is string => typeof h === 'string'),
+  };
+  const builtBy01 = !record && !stateText && claudeMd !== undefined && claudeMd.includes(BEGIN);
   for (const k of ['deny', 'ask'] as const) {
     const inRecord = list(record, k);
     const inState = list(state, k);
-    out[k].push(...legacy[k]);
-    for (const e of inState) if (inRecord.includes(e) || record === undefined) out[k].push(e);
-    for (const e of inRecord) if (!out[k].includes(e)) out.unconfirmed.push(e);
+    for (const e of inState) if (inRecord.includes(e)) out[k].push(e);
+    for (const e of [...inRecord, ...inState]) if (!out[k].includes(e) && !out.unconfirmed.includes(e)) out.unconfirmed.push(e);
+  }
+  if (builtBy01) {
+    for (const r of policy.rules) {
+      const m = claudePermissions(r, true);
+      if (m) out[m.list].push(...m.entries);
+    }
   }
   return out;
 }
@@ -218,6 +242,8 @@ interface Wanted {
   ask: string[];
   spec: HookSpec | undefined;
   failOpen: boolean;
+  /** Custom hook commands to recognize as this target's. */
+  custom: Array<string | undefined>;
 }
 
 /**
@@ -281,7 +307,7 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
     }
   }
   for (const k of kept) {
-    notes.push(`left permissions.${k} in place: CLAUDE.md says an earlier build added it, but nothing confirms that. Remove it by hand if no rule needs it.`);
+    notes.push(`kept permissions.${k}: an earlier build may have added it, but its CLAUDE.md record and .policyascode/claude-code.json do not both list it, so build cannot tell it from an entry someone added by hand. It stays.`);
   }
   const createdHooks = updateHook(doc, want, removable);
   return { text: doc.text, createdHooks };
@@ -298,7 +324,7 @@ function updateHook(doc: JsonDoc, want: Wanted, removable: Removable): boolean {
   const isOurs = (h: unknown) => {
     if (!h || typeof h !== 'object') return false;
     const line = handlerLine(h as HookHandler);
-    return line !== undefined && HOOK_MARK.test(line);
+    return line !== undefined && isOurHook(line, want.custom);
   };
   const hooksValue = doc.value.hooks;
   if (hooksValue !== undefined && (hooksValue === null || typeof hooksValue !== 'object' || Array.isArray(hooksValue))) {

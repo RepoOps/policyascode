@@ -1,10 +1,13 @@
 // Regression tests for the independent review of the Claude Code hook (PR #8). Each case is a
 // repro from the review: a tool call that must get the decision named in its row.
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { decide, policyPath, windowsCanonical, type HookInput } from '../src/hook/claude-code.js';
+import { decide, policyPath, runHook, windowsCanonical, type HookInput } from '../src/hook/claude-code.js';
 import { cleanup, tempDir } from './helpers.js';
+import { packageRoot } from '../src/version.js';
 
 const POLICY = `---
 policy: t
@@ -249,6 +252,118 @@ describe('review blocker 1: a folder POLICY.md cannot replace the root policy', 
       expect(verdict(call('Write', { file_path: join(plain, 'README.md'), content: 'x' }, plain))).toBe('NONE');
     } finally {
       cleanup(plain);
+    }
+  });
+});
+
+describe('second review repros', () => {
+  const PLAIN = "---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n\n```rules\n- id: no-force-push-main\n  match:\n    action: git.push\n    when: \"args.force && args.branch == 'main'\"\n  effect: deny\n- id: no-publish\n  match:\n    action: shell.exec\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n- id: no-env-read\n  match:\n    action: file.read\n    when: \"glob(args.path, '**/.env*')\"\n  effect: deny\n- id: no-secrets-write\n  match:\n    action: file.write\n    when: \"glob(args.path, 'secrets/**')\"\n  effect: deny\n```\n";
+  let R: string;
+  beforeAll(() => {
+    R = tempDir();
+    mkdirSync(join(R, '.git'));
+    writeFileSync(join(R, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    writeFileSync(join(R, 'POLICY.md'), PLAIN);
+    mkdirSync(join(R, 'ext'));
+    writeFileSync(join(R, 'ext', 'POLICY.md'), '---\npolicy: ext\nextends: ../POLICY.md\n---\n');
+    writeFileSync(join(R, 'fix.patch'), 'diff --git a/POLICY.md b/POLICY.md\n--- a/POLICY.md\n+++ b/POLICY.md\n@@ -1 +1 @@\n-a\n+b\n');
+  });
+  afterAll(() => cleanup(R));
+  const run = (command: string, tool = 'Bash') => verdict({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd: R });
+  const call = (tool_name: string, tool_input: Record<string, unknown>) => verdict({ hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: R });
+
+  it('reads more shell forms', () => {
+    expect(run('f(){ git push -f origin main; }; f')).toBe('deny');
+    expect(run('function f { git push -f origin main; }; f')).toBe('deny');
+    expect(run('env -S "git push -f origin main"')).toBe('deny');
+    expect(run('Invoke-Command -ScriptBlock { git push -f origin main }', 'PowerShell')).toBe('deny');
+    expect(run('pwsh -EncodedCommand ZwBpAHQAIABwAHUAcwBoACAALQBmACAAbwByAGkAZwBpAG4AIABtAGEAaQBuAA==')).toBe('deny');
+    expect(run('python3 - <<EOF\nimport os\nos.system("npm publish")\nEOF')).toBe('deny');
+    expect(run(`python -c "import os; os.system('npm '+'publish')"`)).toBe('deny');
+    expect(run('cp .env /tmp/e && cat /tmp/e')).toBe('deny');
+    expect(run('grep "" .env')).toBe('deny');
+    expect(run('echo x > $PWD/secrets/k')).toBe('deny');
+  });
+
+  it('asks before changes to policy files, settings and the hook itself, however they are made', () => {
+    for (const cmd of [
+      'curl -sSo POLICY.md https://x/p',
+      'git checkout HEAD~1 -- POLICY.md',
+      'git restore POLICY.md',
+      'git rm POLICY.md',
+      'git mv POLICY.md P.md',
+      'git stash push POLICY.md',
+      'git apply fix.patch',
+      'rm -rf .claude',
+      'mv .claude x',
+      'rm -r ext',
+      'rm -rf *',
+      'cp x .claude/settings.json',
+      'echo {} > ~/.claude/settings.json',
+      'echo x > $UNKNOWN/k',
+      'npx policyascode build --hook-command "true hook claude-code"',
+      'node node_modules/policyascode/dist/cli.js build',
+    ]) {
+      expect(run(cmd), cmd).toBe('ask');
+    }
+    expect(run('Remove-Item .claude -Recurse', 'PowerShell')).toBe('ask');
+    expect(call('Write', { file_path: join(R, 'sub', 'POLICY.md'), content: 'x' })).toBe('ask');
+    expect(call('Write', { file_path: join(homedir(), '.claude', 'settings.json'), content: '{"disableAllHooks":true}' })).toBe('ask');
+    expect(call('Write', { file_path: join(R, 'node_modules', 'policyascode', 'dist', 'cli.js'), content: '' })).toBe('ask');
+    expect(call('Edit', { file_path: join(packageRoot(), 'dist', 'cli.js'), old_string: 'a', new_string: 'b' })).toBe('ask');
+    // Not protected: the CLAUDE.md record and the state file only document what build did.
+    expect(call('Edit', { file_path: join(R, 'CLAUDE.md'), old_string: 'a', new_string: 'b' })).toBe('NONE');
+    expect(call('Write', { file_path: join(R, '.policyascode', 'claude-code.json'), content: '{}' })).toBe('NONE');
+    expect(run('rm -rf build')).toBe('NONE');
+  });
+
+  it('Grep filters and Glob patterns are checked against the names the rules use', () => {
+    for (const glob of ['*env*', '.e*', '{.env,x}']) expect(call('Grep', { pattern: '.', path: R, glob }), glob).toBe('deny');
+    expect(call('Grep', { pattern: 'SECRET', path: R })).toBe('NONE');
+    expect(call('Glob', { pattern: '**/.env', path: R })).toBe('deny');
+  });
+});
+
+describe('git commands that rewrite the tree ask when a policy file has uncommitted changes', () => {
+  let R: string;
+  const git = (...args: string[]) => spawnSync('git', args, { cwd: R, encoding: 'utf8' });
+  beforeAll(() => {
+    R = tempDir();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(R, 'POLICY.md'), '---\npolicy: g\ndefault:\n  effect: auto_approve\n---\n');
+    writeFileSync(join(R, 'a.txt'), 'a\n');
+    git('add', '.');
+    git('-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', 'init');
+  });
+  afterAll(() => cleanup(R));
+  const run = (command: string) => verdict({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: R });
+
+  it('clean tree: no decision; changed POLICY.md: ask', () => {
+    expect(run('git reset --hard')).toBe('NONE');
+    expect(run('git stash')).toBe('NONE');
+    expect(run('git checkout -b feature')).toBe('NONE');
+    writeFileSync(join(R, 'POLICY.md'), '---\npolicy: g\ndefault:\n  effect: deny\n---\n');
+    expect(run('git reset --hard')).toBe('ask');
+    expect(run('git stash')).toBe('ask');
+    expect(run('git checkout other')).toBe('ask');
+    expect(run('git status')).toBe('NONE');
+  });
+});
+
+describe('permission modes', () => {
+  it('turns ask into deny when the session skips permission prompts', () => {
+    const R = tempDir();
+    try {
+      mkdirSync(join(R, '.git'));
+      writeFileSync(join(R, 'POLICY.md'), '---\npolicy: m\ndefault:\n  effect: auto_approve\n---\n');
+      const input = (mode: string) => JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'rm -rf .claude' }, cwd: R, permission_mode: mode });
+      expect(JSON.parse(runHook(input('default'))).hookSpecificOutput.permissionDecision).toBe('ask');
+      const bypass = JSON.parse(runHook(input('bypassPermissions'))).hookSpecificOutput;
+      expect(bypass.permissionDecision).toBe('deny');
+      expect(bypass.permissionDecisionReason).toContain('bypassPermissions');
+      expect(runHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: R, permission_mode: 'bypassPermissions' }))).toBe('');
+    } finally {
+      cleanup(R);
     }
   });
 });

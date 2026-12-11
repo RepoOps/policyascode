@@ -17,6 +17,21 @@ export interface ShellOptions {
   powershell?: boolean;
   /** Compare program names without case (Windows and macOS). */
   caseInsensitive?: boolean;
+  /** The home folder, for ~ and $HOME. */
+  home?: string;
+  /** The working folder, for $PWD, $(pwd) and `pwd`. */
+  pwd?: string;
+}
+
+export interface GitTouch {
+  /** Paths a git command writes: checkout or restore of files, rm, mv, stash push, apply. */
+  paths: string[];
+  /** The command can rewrite any tracked file: reset --hard, stash, checkout of a branch. */
+  wholeTree?: boolean;
+  /** Patch files whose targets the command writes. */
+  patches?: string[];
+  /** The paths are deleted or moved away (git rm, git mv). */
+  remove?: boolean;
 }
 
 export interface SimpleCommand {
@@ -32,10 +47,16 @@ export interface SimpleCommand {
   writes: string[];
   /** Files the command reads: cat, head, input redirections and the like. */
   reads: string[];
+  /** Files or folders the command deletes or moves away: rm, mv sources, Remove-Item, git rm. */
+  removes: string[];
   /** Found by scanning code another interpreter runs, not parsed as a command. */
   indirect?: boolean;
   /** For cd, pushd and Set-Location: the folder it moves to. */
   cd?: string;
+  /** For git commands that change files in the working tree. */
+  git?: GitTouch;
+  /** `policyascode build` or `diff`-free rebuild: it rewrites the hook entry. */
+  policyBuild?: boolean;
 }
 
 const MAX_DEPTH = 5;
@@ -62,8 +83,15 @@ export function simpleCommands(line: string, opts: ShellOptions = {}, depth = 0,
     depth,
   };
   if (depth > MAX_DEPTH) return ctx.out;
+  if (opts.home !== undefined && !ctx.vars.has('HOME')) ctx.vars.set('HOME', opts.home);
+  if (opts.pwd !== undefined && !ctx.vars.has('PWD')) ctx.vars.set('PWD', opts.pwd);
   // Line continuations.
-  const src = ctx.ps ? line.replace(/`\r?\n/g, ' ') : line.replace(/\\\r?\n/g, ' ');
+  let src = ctx.ps ? line.replace(/`\r?\n/g, ' ') : line.replace(/\\\r?\n/g, ' ');
+  if (!ctx.ps) {
+    // Function bodies run when the function is called: read them as a group of commands.
+    src = src.replace(/(^|[;&|\n]\s*)(?:function\s+)?[A-Za-z_][\w-]*\s*\(\s*\)\s*\{/g, '$1{ ').replace(/(^|[;&|\n]\s*)function\s+[A-Za-z_][\w-]*\s*\{/g, '$1{ ');
+    heredocsToInterpreters(src, ctx);
+  }
   for (const seg of segments(src, ctx)) {
     const cmd = readSegment(seg, ctx);
     if (cmd) ctx.out.push(cmd);
@@ -73,6 +101,20 @@ export function simpleCommands(line: string, opts: ShellOptions = {}, depth = 0,
 
 function nested(script: string, ctx: Ctx, ps = ctx.ps): void {
   ctx.out.push(...simpleCommands(script, { powershell: ps, caseInsensitive: ctx.ci }, ctx.depth + 1, new Map(ctx.vars)));
+}
+
+/** A here-document fed to python, node and the like: scan its body for command text. */
+function heredocsToInterpreters(src: string, ctx: Ctx): void {
+  const lines = src.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(.*?)<<-?\s*(['"]?)([A-Za-z_][\w]*)\2/.exec(lines[i]!);
+    if (!m) continue;
+    const end = lines.findIndex((l, j) => j > i && l.trim() === m[3]);
+    const body = lines.slice(i + 1, end === -1 ? undefined : end).join('\n');
+    const head = m[1]!.split(/[;&|]/).pop()!.trim().split(/\s+/);
+    const prog = programName(head[0] ?? '', ctx.ci).toLowerCase().replace(/[0-9.]+$/, '');
+    if (INTERPRETERS.includes(prog)) scanCode(body, ctx);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -414,13 +456,36 @@ function readSegment(seg: string, ctx: Ctx): SimpleCommand | undefined {
   }
   const cmdWords = words.slice(lead);
   if (cmdWords.length) cmdWords[0] = programName(cmdWords[0]!, ctx.ci);
-  return fromWords(cmdWords, seg, ctx, writes, reads);
+  return fromWords(cmdWords, seg, ctx, writes.map((w) => expandPath(w, ctx)), reads.map((r) => expandPath(r, ctx)));
+}
+
+/** ~, $HOME, $PWD, $(pwd) and `pwd` in a path, where the line or the session says what they are. */
+function expandPath(p: string, ctx: Ctx): string {
+  let out = p;
+  const home = ctx.vars.get('HOME');
+  const pwd = ctx.vars.get('PWD');
+  if (home !== undefined && (out === '~' || out.startsWith('~/') || out.startsWith('~\\'))) out = home + out.slice(1);
+  if (pwd !== undefined) out = out.replace(/\$\(pwd\)|`pwd`|\$\{PWD\}|\$PWD\b/g, pwd);
+  if (home !== undefined) out = out.replace(/\$\{HOME\}|\$HOME\b/g, home);
+  if (ctx.ps) {
+    if (home !== undefined) out = out.replace(/\$(env:)?(HOME|USERPROFILE)\b/gi, home);
+    if (pwd !== undefined) out = out.replace(/\$PWD\b/gi, pwd);
+  }
+  return out;
 }
 
 /** Build a simple command from words, and queue any command it runs. */
 function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [], reads: string[] = []): SimpleCommand {
+  // env -S 'cmd args': env splits the string and runs it.
+  if (programName(words[0] ?? '', ctx.ci) === 'env') {
+    const k = words.findIndex((w) => w === '-S' || w === '--split-string' || w.startsWith('--split-string='));
+    if (k !== -1) {
+      const str = words[k]!.includes('=') ? words[k]!.split(/=(.*)/s)[1]! : words[k + 1];
+      if (str) nested(str, ctx, false);
+    }
+  }
   const core = stripWrappers(words, ctx.ci);
-  const cmd: SimpleCommand = { words, core, alts: [], text, writes: [...writes], reads: [...reads] };
+  const cmd: SimpleCommand = { words, core, alts: [], text, writes: [...writes], reads: [...reads], removes: [] };
   const prog = core[0] ?? '';
   const args = core.slice(1);
   const nonOptions = (list: string[], valued: string[] = []) => {
@@ -440,6 +505,20 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
     return out;
   };
   const lc = prog.toLowerCase();
+  const expand = (list: string[]) => list.map((x) => expandPath(x, ctx));
+
+  // PowerShell script blocks: { ... } passed to Invoke-Command, ForEach-Object and the like.
+  if (ctx.ps) {
+    const open = args.indexOf('{');
+    const close = args.lastIndexOf('}');
+    if (open !== -1) nested(args.slice(open + 1, close > open ? close : undefined).join(' '), ctx, true);
+    const enc = args.findIndex((a) => /^-(e|ec|enc|encodedcommand)$/i.test(a));
+    if ((lc === 'pwsh' || lc === 'powershell') && enc !== -1 && args[enc + 1]) nested(decodeUtf16(args[enc + 1]!), ctx, true);
+  }
+  if ((lc === 'pwsh' || lc === 'powershell') && !ctx.ps) {
+    const enc = args.findIndex((a) => /^-(e|ec|enc|encodedcommand)$/i.test(a));
+    if (enc !== -1 && args[enc + 1]) nested(decodeUtf16(args[enc + 1]!), ctx, true);
+  }
 
   // Commands that run a script given as text.
   if (SHELLS.includes(prog)) {
@@ -485,27 +564,28 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
   }
 
   // Files a command plainly writes or reads.
-  if (prog === 'tee') cmd.writes.push(...nonOptions(args));
+  if (prog === 'tee') cmd.writes.push(...expand(nonOptions(args)));
   if (prog === 'cp' || prog === 'mv' || prog === 'install' || prog === 'ln') {
     const t = args.findIndex((a) => a === '-t' || a.startsWith('--target-directory'));
-    if (t !== -1) cmd.writes.push(args[t]!.includes('=') ? args[t]!.split('=')[1]! : args[t + 1] ?? '');
+    if (t !== -1) cmd.writes.push(expandPath(args[t]!.includes('=') ? args[t]!.split('=')[1]! : args[t + 1] ?? '', ctx));
     else {
       const files = nonOptions(args, ['-S', '--suffix', '-m', '--mode', '-o', '--owner', '-g', '--group']);
-      if (files.length >= 2) cmd.writes.push(files[files.length - 1]!);
+      if (files.length >= 2) cmd.writes.push(expandPath(files[files.length - 1]!, ctx));
     }
-    if (prog === 'mv') cmd.writes.push(...nonOptions(args).slice(0, -1));
+    if (prog === 'mv') cmd.removes.push(...expand(nonOptions(args, ['-t', '--target-directory', '-S', '--suffix']).slice(0, -1)));
   }
-  if (['rm', 'rmdir', 'touch', 'truncate', 'mkdir', 'unlink', 'shred', 'chmod', 'chown'].includes(prog)) {
+  if (['rm', 'rmdir', 'unlink', 'shred'].includes(prog)) cmd.removes.push(...expand(nonOptions(args)));
+  if (['touch', 'truncate', 'mkdir', 'chmod', 'chown'].includes(prog)) {
     let files = nonOptions(args, ['-s', '--size', '-r', '--reference', '-m', '--mode']);
     if (prog === 'chmod' || prog === 'chown') files = files.slice(1);
-    cmd.writes.push(...files);
+    cmd.writes.push(...expand(files));
   }
   if ((prog === 'sed' || prog === 'perl') && args.some((a) => /^-i/.test(a) || a.startsWith('--in-place') || /^-[a-z]*i/.test(a))) {
     const hasScriptOption = args.some((a) => a === '-e' || a === '-f' || a.startsWith('--expression') || a.startsWith('--file'));
     const files = nonOptions(args, ['-e', '-f', '--expression', '--file', '-l']);
-    cmd.writes.push(...(hasScriptOption ? files : files.slice(1)));
+    cmd.writes.push(...expand(hasScriptOption ? files : files.slice(1)));
   }
-  if (prog === 'dd') for (const a of args) if (a.startsWith('of=')) cmd.writes.push(a.slice(3));
+  if (prog === 'dd') for (const a of args) if (a.startsWith('of=')) cmd.writes.push(expandPath(a.slice(3), ctx));
   if (['set-content', 'add-content', 'out-file', 'new-item', 'remove-item', 'copy-item', 'move-item', 'clear-content', 'sc', 'ac', 'ni', 'ri', 'del', 'erase', 'cpi', 'copy', 'mi', 'move'].includes(lc)) {
     const named: string[] = [];
     const pos: string[] = [];
@@ -516,11 +596,37 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
       else if (!a.startsWith('-')) pos.push(a);
     }
     const copyLike = ['copy-item', 'cpi', 'copy', 'move-item', 'mi', 'move'].includes(lc);
-    cmd.writes.push(...named, ...(copyLike ? pos.slice(-1) : pos.slice(0, 1)));
+    const removeLike = ['remove-item', 'ri', 'del', 'erase'].includes(lc);
+    const targets = expand([...named, ...(copyLike ? pos.slice(-1) : pos.slice(0, 1))]);
+    (removeLike ? cmd.removes : cmd.writes).push(...targets);
+    if (lc === 'move-item' || lc === 'mi' || lc === 'move') cmd.removes.push(...expand(pos.slice(0, -1)));
   }
+  if (prog === 'cp' || prog === 'install' || prog === 'ln' || prog === 'rsync' || prog === 'scp') {
+    const files = nonOptions(args, ['-t', '--target-directory', '-S', '--suffix', '-m', '--mode', '-o', '--owner', '-g', '--group']);
+    cmd.reads.push(...expand(files.slice(0, -1)));
+    if (prog === 'rsync' || prog === 'scp') cmd.writes.push(...expand(files.slice(-1)));
+  }
+  if (['grep', 'egrep', 'fgrep', 'rg', 'ag', 'awk', 'gawk', 'sed'].includes(prog) && !(prog === 'sed' && args.some((a) => /^-[a-z]*i/.test(a) || a.startsWith('--in-place')))) {
+    const hasScript = args.some((a) => a === '-e' || a === '-f' || a.startsWith('--regexp') || a.startsWith('--file') || a.startsWith('--expression'));
+    const files = nonOptions(args, ['-e', '-f', '--regexp', '--file', '--expression', '-m', '-A', '-B', '-C', '-g', '--glob', '-t', '--type', '-F', '-v', '--include', '--exclude']);
+    cmd.reads.push(...expand(hasScript ? files : files.slice(1)));
+  }
+  if (prog === 'curl' || prog === 'wget') {
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i]!;
+      if ((prog === 'curl' && (a === '-o' || a === '--output')) || (prog === 'wget' && (a === '-O' || a === '--output-document'))) cmd.writes.push(expandPath(args[i + 1] ?? '', ctx));
+      else if (a.startsWith('--output=') || a.startsWith('--output-document=')) cmd.writes.push(expandPath(a.split(/=(.*)/s)[1]!, ctx));
+      else if (prog === 'curl' && /^-[A-Za-z]*o$/.test(a) && a.length > 2) cmd.writes.push(expandPath(args[i + 1] ?? '', ctx));
+    }
+  }
+  if (prog === 'git') {
+    const touch = gitTouches(args);
+    if (touch) cmd.git = { ...touch, paths: expand(touch.paths), ...(touch.patches ? { patches: expand(touch.patches) } : {}) };
+  }
+  if (isPolicyascodeBuild(core, ctx.ci)) cmd.policyBuild = true;
   if (READERS.includes(lc)) {
     const valued = prog === 'head' || prog === 'tail' ? ['-n', '-c'] : lc === 'get-content' || lc === 'gc' ? ['-totalcount', '-tail', '-head', '-encoding'] : [];
-    cmd.reads.push(...nonOptions(args, valued).filter((a) => !/^\d+$/.test(a)));
+    cmd.reads.push(...expand(nonOptions(args, valued).filter((a) => !/^\d+$/.test(a))));
   }
 
   // Other spellings: package managers and git with their global options removed.
@@ -540,7 +646,9 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
 }
 
 /** Code for another interpreter: look for command text in it, at every word boundary. */
-function scanCode(code: string, ctx: Ctx): void {
+function scanCode(raw: string, ctx: Ctx): void {
+  // 'npm ' + 'publish' is npm publish.
+  const code = raw.replace(/(['"])\s*\+\s*\1/g, '');
   let n = 0;
   for (let i = 0; i < code.length && n < 200; i++) {
     if (i > 0 && !/[\s'"`(;&|{[,=]/.test(code[i - 1]!)) continue;
@@ -744,3 +852,84 @@ function expandBraces(word: string): string[] {
   if (!m) return [word];
   return m[2]!.split(',').flatMap((part) => expandBraces(m[1] + part + m[3]));
 }
+
+function decodeUtf16(b64: string): string {
+  try {
+    return Buffer.from(b64, 'base64').toString('utf16le');
+  } catch {
+    return '';
+  }
+}
+
+/** `policyascode build`, however it is started: it rewrites the hook entry. */
+function isPolicyascodeBuild(core: string[], ci: boolean): boolean {
+  let i = 0;
+  const name = (w: string | undefined) => (w === undefined ? '' : programName(w, ci).toLowerCase());
+  if (name(core[0]) === 'node') i = 1;
+  const w = core[i] ?? '';
+  const isCli = /(^|[\\/])(policyascode|@policyascode[\\/]cli)(@[^\s\\/]*)?$/i.test(w) || /(policyascode|cli)[\\/]dist[\\/]cli\.js$/i.test(w) || name(w) === 'policyascode';
+  if (!isCli) return false;
+  return core.slice(i + 1).some((a) => a === 'build');
+}
+
+const GIT_PATH_VALUED = ['-s', '--source', '-m', '--message', '-b', '-B', '--conflict', '--pathspec-from-file', '--orphan'];
+
+/** The files a git command changes in the working tree, or that it may change any file. */
+export function gitTouches(args: string[]): GitTouch | undefined {
+  let i = 0;
+  while (i < args.length && args[i]!.startsWith('-')) i += GIT_VALUE_OPTIONS.includes(args[i]!) ? 2 : 1;
+  const sub = args[i];
+  const rest = args.slice(i + 1);
+  const dash = rest.indexOf('--');
+  const plain = (list: string[]) => {
+    const out: string[] = [];
+    for (let k = 0; k < list.length; k++) {
+      const a = list[k]!;
+      if (a.startsWith('-')) {
+        if (GIT_PATH_VALUED.includes(a)) k += 1;
+        continue;
+      }
+      out.push(a);
+    }
+    return out;
+  };
+  switch (sub) {
+    case 'checkout': {
+      if (dash !== -1) return { paths: rest.slice(dash + 1) };
+      const pos = plain(rest);
+      return pos.length >= 2 ? { paths: pos.slice(1) } : { paths: [], wholeTree: true };
+    }
+    case 'restore':
+      return { paths: dash !== -1 ? rest.slice(dash + 1) : plain(rest) };
+    case 'rm':
+    case 'mv':
+      return { paths: dash !== -1 ? [...plain(rest.slice(0, dash)), ...rest.slice(dash + 1)] : plain(rest), remove: true };
+    case 'switch':
+      return { paths: [], wholeTree: true };
+    case 'reset':
+      return rest.includes('--hard') || rest.includes('--merge') || rest.includes('--keep') ? { paths: [], wholeTree: true } : dash !== -1 ? { paths: rest.slice(dash + 1) } : undefined;
+    case 'stash': {
+      const action = rest[0] && !rest[0].startsWith('-') ? rest[0] : 'push';
+      if (action !== 'push' && action !== 'save' && action !== 'pop' && action !== 'apply' && action !== 'drop' && action !== '-p') return undefined;
+      const tail = rest[0] === action ? rest.slice(1) : rest;
+      const d = tail.indexOf('--');
+      const paths = action === 'push' ? (d !== -1 ? tail.slice(d + 1) : plain(tail)) : [];
+      return paths.length ? { paths } : { paths: [], wholeTree: true };
+    }
+    case 'clean':
+      return { paths: [], wholeTree: true };
+    case 'apply':
+    case 'am':
+      return { paths: [], patches: plain(rest) };
+    case 'merge':
+    case 'pull':
+    case 'rebase':
+    case 'cherry-pick':
+    case 'revert':
+      return { paths: [], wholeTree: true };
+    default:
+      return undefined;
+  }
+}
+
+export { expandBraces };

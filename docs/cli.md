@@ -82,7 +82,8 @@ marking each cell enforced or advice. For `claude-code`, enforced means the hook
 rule on the tool calls it maps; see the [Claude Code guide](guides/claude-code.md) for what
 the hook can and cannot see. Under the table, `build` prints notes: a hook that would run
 through npx (and the install command that avoids it), a hook entry without
-`"onFailure": "block"`, and each permission entry it removed or left in place. Read it after every change; a rule that you expected
+`"onFailure": "block"`, each permission entry it removed, and each one it kept because it
+could not confirm an earlier build added it. Read it after every change; a rule that you expected
 a tool to block may only reach that tool as text.
 
 If validation fails, `build` writes nothing and exits with code 1.
@@ -166,11 +167,14 @@ as JSON:
 ```
 
 It prints `deny` for a matching `deny` rule, `ask` for a matching `require_approval` rule or
-a write to a policy file or Claude Code settings file, and nothing otherwise, so Claude
-Code's own settings decide. It never prints `allow`. When `POLICY.md` is missing or has
-errors, it prints `ask` with the reason. It always exits with code 0. It reads the policy
-files, `.git/HEAD` to learn the current branch, and the folders on the way to a path, and
-makes no network call. `--cwd` and `--file` work as
+for one of the [built-in protections](guides/claude-code.md#built-in-protections) (changes
+to policy files, Claude Code settings or the hook's own code, `policyascode build`, and
+paths it cannot expand), and nothing otherwise, so Claude Code's own settings decide. It
+never prints `allow`. When `POLICY.md` is missing or has errors, it prints `ask` with the
+reason. In a `bypassPermissions` session it answers `deny` wherever it would answer `ask`, because no
+one can approve there. It always exits with code 0. It reads the policy files, `.git/HEAD`, the folders on
+the way to a path, and, for a few commands, a folder's contents, a patch file or
+`git status`; it makes no network call. `--cwd` and `--file` work as
 for the other commands. The [Claude Code guide](guides/claude-code.md) has the full mapping.
 
 ## Coming

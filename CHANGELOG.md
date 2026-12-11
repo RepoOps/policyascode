@@ -16,17 +16,26 @@ All notable changes to this project are listed here. The format follows
   `require_approval` rule. It prints nothing for `auto_approve`, for the policy's `default`
   and for calls no action maps to, so Claude Code's own settings decide those. It never
   prints `allow`. When POLICY.md is missing or has errors it prints `ask` with the reason. It
-  also asks before any write to a POLICY.md of the policy or to `.claude/settings.json` and
-  `settings.local.json`. It makes no network call.
+  makes no network call. In a `bypassPermissions` session, where Claude Code would run an
+  "ask" without asking, it answers `deny` instead.
+- Built-in protections: the hook asks before a write, delete or move of any `POLICY.md` in
+  the repo, the project's and the user's `.claude/settings.json` and `settings.local.json`,
+  or the hook's own code; before deleting or moving a folder that holds one; before git
+  commands that write them (`checkout`, `restore`, `rm`, `mv`, `stash push`, `apply`) or that
+  can rewrite the tree while one has uncommitted changes (`reset --hard`, `stash`, branch
+  `checkout`); before `policyascode build`; and before a write to a path with a variable it
+  cannot expand.
 - The mapping. `Bash`, `PowerShell` and `Monitor` become `shell.exec` for the whole command
   line and for each command found in it, `git.push` with `force`, `branch` and `remote` for
   each `git push`, and `file.write` or `file.read` for files a command plainly names
   (redirections, `tee`, `cp`, `mv`, `sed -i`, `rm`, `cat`, `head` and the like). The reader
-  splits command lists, reads `$( )`, backticks, `sh -c`, `eval`, `find -exec`, PowerShell
-  `iex` and `Start-Process`, expands variables assigned in the same line, strips wrappers
-  (`env`, `sudo`, `exec`, `timeout`, `npx` and others) and scans `python -c` style code. It is
-  best effort: it cannot see values only known at run time, scripts in files, or programs
-  that build commands from their input. `Write`, `Edit`, `MultiEdit` and `NotebookEdit`
+  splits command lists, reads `$( )`, backticks, function bodies, `sh -c`, `eval`, `env -S`,
+  `find -exec`, `pwsh -EncodedCommand`, PowerShell `iex`, `Start-Process` and script blocks,
+  expands variables assigned in the same line and `~`, `$HOME`, `$PWD` in paths, strips
+  wrappers (`env`, `sudo`, `exec`, `timeout`, `npx` and others), and scans `python -c` style
+  code and here-documents fed to interpreters. It is best effort: it cannot see values only
+  known at run time, scripts in files, or programs that build commands from their input.
+  The Claude Code guide lists these limits. `Write`, `Edit`, `MultiEdit` and `NotebookEdit`
   become `file.write`; `Read`, `Grep` and `Glob` become `file.read`.
 - The policy comes from `CLAUDE_PROJECT_DIR` (or the git root). A folder POLICY.md counts
   only when its `extends` chain reaches that file. Paths are relative to the org POLICY.md's
@@ -55,9 +64,11 @@ All notable changes to this project are listed here. The format follows
   enforced for Claude Code; rules that read `env`, rules on other actions, and `auto_approve`
   rules stay advice.
 - `build` edits `.claude/settings.json` in place and keeps every byte it does not own. It
-  changes only hook entries that run `hook claude-code`, and removes a permission entry only
-  when both its state file and the record in the CLAUDE.md block list it, printing each
-  removal. It no longer rewrites the whole file.
+  changes only hook entries in the forms it writes, or a `--hook-command` value it recorded.
+  It removes a permission entry only when both `.policyascode/claude-code.json` and the
+  record in the CLAUDE.md block list it, and prints each removal; in a fresh clone it removes
+  nothing and names the entries it kept. On the first build in a repo 0.1 built, the entries
+  0.1 would write for the current rules are replaced. It no longer rewrites the whole file.
 - Permission entries are never broader than the rule. A force push rule for one branch gets
   the four exact force push commands for that branch instead of `Bash(git push --force*)`,
   which blocked force pushes to every branch. Path entries start with `/` so they match only
