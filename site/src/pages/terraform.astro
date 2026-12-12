@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Badge from '../components/Badge.astro';
+import { source } from '../lib/site';
 ---
 <Layout title="Terraform provider (planned)" description="Planned: a Terraform and OpenTofu provider that publishes POLICY.md to PromptReports and sets the guardrails in your own systems. Not released yet.">
   <div class="wrap ref">
@@ -77,13 +78,13 @@ resource "promptreports_agent_key_broker" "stripe" {"{"}
           <table class="table" style="min-width:520px">
             <thead><tr><th scope="col">Resource</th><th scope="col">What it will manage</th></tr></thead>
             <tbody>
-              <tr><td class="mono">promptreports_policy</td><td>A POLICY.md published as a version</td></tr>
-              <tr><td class="mono">promptreports_approval_group</td><td>An approver group, its members and business hours</td></tr>
-              <tr><td class="mono">promptreports_toolset</td><td>Which tools an agent or workflow may use</td></tr>
-              <tr><td class="mono">promptreports_allowed_hosts</td><td>Hosts agents may reach; others are refused</td></tr>
-              <tr><td class="mono">promptreports_agent_key_broker</td><td>A tool credential the broker holds for agents</td></tr>
-              <tr><td class="mono">promptreports_guardrail_github</td><td>Branch protection that matches the policy</td></tr>
-              <tr><td class="mono">data.promptreports_coverage</td><td>Which agents and seats the policy reaches, and which it does not</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of promptreports_policy"><td class="mono">promptreports_policy</td><td>A POLICY.md published as a version</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of promptreports_approval_group"><td class="mono">promptreports_approval_group</td><td>An approver group, its members and business hours</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of promptreports_toolset"><td class="mono">promptreports_toolset</td><td>Which tools an agent or workflow may use</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of promptreports_allowed_hosts"><td class="mono">promptreports_allowed_hosts</td><td>Hosts agents may reach; others are refused</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of promptreports_agent_key_broker"><td class="mono">promptreports_agent_key_broker</td><td>A tool credential the broker holds for agents</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of promptreports_guardrail_github"><td class="mono">promptreports_guardrail_github</td><td>Branch protection that matches the policy</td></tr>
+              <tr data-href={source('docs/terraform.md')} title="Opens the source of data.promptreports_coverage"><td class="mono">data.promptreports_coverage</td><td>Which agents and seats the policy reaches, and which it does not</td></tr>
             </tbody>
           </table>
         </div>

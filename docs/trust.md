@@ -7,7 +7,7 @@ section: Trust
 
 ## What each command reads and sends
 
-In v0.1, nothing leaves your machine. The CLI makes no network calls and has no telemetry.
+Nothing leaves your machine. The CLI and the hook make no network calls and have no telemetry.
 
 | Command | Reads | Writes | Sends |
 |---|---|---|---|
@@ -16,6 +16,8 @@ In v0.1, nothing leaves your machine. The CLI makes no network calls and has no 
 | `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
 | `validate` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
+| `hook claude-code` | One tool call from Claude Code on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to Claude Code |
+| `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 
 `npx policyascode` downloads the package from the npm registry the first time you run it.
@@ -55,13 +57,15 @@ Today:
 ## How releases are built
 
 - The source is public at [github.com/RepoOps/policyascode](https://github.com/RepoOps/policyascode).
-- From the next release on, the public GitHub Actions workflow
-  `.github/workflows/release.yml` builds and publishes the packages when a maintainer pushes
-  a `v*` tag.
+- Since 0.1.1, the public GitHub Actions workflow `.github/workflows/release.yml` builds and
+  publishes the packages when a maintainer pushes a `v*` tag.
 - That workflow publishes with `npm publish --provenance`, so npm shows which commit and
   workflow built each package. Check it on the package page on npmjs.com, or with
   `npm audit signatures`.
-- Each release it makes on GitHub has an SBOM attached, made by `npm sbom`.
+- Each GitHub release it makes carries the tarballs, a CycloneDX SBOM of the packages inside
+  the bundle, and Sigstore attestations for both. Check a tarball with
+  `gh attestation verify <file>.tgz --repo RepoOps/policyascode`.
+- Both packages are one bundle with no runtime dependencies.
 - Version 0.1.0 was published before that workflow was in place, so it has no provenance
   attestation and no GitHub release or SBOM.
 

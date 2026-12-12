@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Badge from '../components/Badge.astro';
-import { GITHUB } from '../lib/site';
+import { GITHUB, commandSource } from '../lib/site';
 ---
 <Layout title="Trust" description="What the policyascode CLI reads, what it sends (nothing), and which rules are enforced and which are advice. License and how to report a security issue.">
   <section class="band-white top">
@@ -19,15 +19,18 @@ import { GITHUB } from '../lib/site';
         <table class="table" style="min-width:640px">
           <thead><tr><th scope="col">Command</th><th scope="col">Reads</th><th scope="col">Sends</th></tr></thead>
           <tbody>
-            <tr><td class="mono">init, build, test, diff, validate</td><td>POLICY.md and your tools' config files</td><td><strong class="ink">Nothing. Runs on your machine.</strong></td></tr>
-            <tr><td class="mono">mcp</td><td>POLICY.md</td><td><strong class="ink">Nothing.</strong> Answers the MCP client that started it, over stdio.</td></tr>
-            <tr><td class="mono">learn <Badge kind="coming" /></td><td>Agent session logs on your machine</td><td>Planned to send nothing; suggestions made locally.</td></tr>
-            <tr><td class="mono">say <Badge kind="coming" /></td><td>Your sentence and the rule fields</td><td>Planned to send those to the model provider whose key you set. Never to us.</td></tr>
-            <tr><td class="mono">preview, publish <Badge kind="pr" /></td><td>The merged policy</td><td>Will send the policy to your PromptReports org, only after you sign in.</td></tr>
+            <tr data-href={commandSource('init')} title="Opens the source of init"><td class="mono">init</td><td>Your AI tools' files in the repo. From the next release it also checks which AI tools are installed on this machine (their config folders, programs on PATH, VS Code extensions) and reads ~/.claude/settings.json; <code>--repo-only</code> skips the machine.</td><td><strong class="ink">Nothing. Runs on your machine.</strong></td></tr>
+            <tr data-href={commandSource('build, test, diff, validate')} title="Opens the source of build, test, diff, validate"><td class="mono">build, test, diff, validate</td><td>POLICY.md and its extends chain; build and diff also read the files they update</td><td><strong class="ink">Nothing.</strong></td></tr>
+            <tr data-href={commandSource('hook claude-code')} title="Opens the source of hook claude-code"><td class="mono">hook claude-code</td><td>One tool call from Claude Code, the policy files, .git/HEAD and the folders on the way to a path. It runs git to check commands that could change a protected file.</td><td><strong class="ink">Nothing.</strong> Its answer goes back to Claude Code.</td></tr>
+            <tr data-href={commandSource('watch')} title="Opens the source of watch"><td class="mono">watch <Badge kind="next" /></td><td>The same files as build, again on each save</td><td><strong class="ink">Nothing.</strong></td></tr>
+            <tr data-href={commandSource('mcp')} title="Opens the source of mcp"><td class="mono">mcp</td><td>POLICY.md</td><td><strong class="ink">Nothing.</strong> Answers the MCP client that started it, over stdio.</td></tr>
+            <tr data-href={commandSource('learn')} title="Opens the source of learn"><td class="mono">learn <Badge kind="coming" /></td><td>Agent session logs on your machine</td><td>Planned to send nothing; suggestions made locally.</td></tr>
+            <tr data-href={commandSource('say')} title="Opens the source of say"><td class="mono">say <Badge kind="coming" /></td><td>Your sentence and the rule fields</td><td>Planned to send those to the model provider whose key you set. Never to us.</td></tr>
+            <tr data-href={commandSource('preview, publish')} title="Opens the source of preview, publish"><td class="mono">preview, publish <Badge kind="pr" /></td><td>The merged policy</td><td>Will send the policy to your PromptReports org, only after you sign in.</td></tr>
           </tbody>
         </table>
       </div>
-      <p>The v0.1 CLI makes no network calls and collects no usage data. There is no telemetry to turn off.</p>
+      <p>The CLI and the hook make no network calls and collect no usage data. There is no telemetry to turn off. When you run policyascode through npx, npm may download the package from the npm registry; that is npm's network call, not ours.</p>
     </section>
 
     <section id="enforced">
@@ -36,15 +39,16 @@ import { GITHUB } from '../lib/site';
       <div class="grid grid-220">
         <div class="card"><span class="eyebrow">ENFORCED</span><strong class="ink">Your own systems</strong><span class="sm">Branch protection, database roles, cloud roles. Holds even if every other layer fails. You set these yourself today.</span></div>
         <div class="card"><span class="eyebrow">ENFORCED <Badge kind="pr" /></span><strong class="ink">PromptReports gateway</strong><span class="sm">Agents will hold no keys; each approved call will get a short token.</span></div>
-        <div class="card"><span class="eyebrow">ENFORCED</span><strong class="ink">Claude Code permissions</strong><span class="sm"><code>permissions.deny</code> and <code>permissions.ask</code> entries that <code>build</code> writes to .claude/settings.json for shell and file rules.</span></div>
-        <div class="card card-dashed"><span class="eyebrow advice">ADVICE</span><strong class="ink">Prose and instruction files</strong><span class="sm">CLAUDE.md, AGENTS.md, Cursor rules, Copilot instructions. Agents usually follow them; nothing makes them.</span></div>
+        <div class="card"><span class="eyebrow">ENFORCED</span><strong class="ink">Claude Code hook</strong><span class="sm"><code>build</code> adds a <code>PreToolUse</code> hook to .claude/settings.json. Before each tool call it blocks what a <code>deny</code> rule matches and asks the person for a <code>require_approval</code> rule, for the shell, git push, file, web and MCP calls it maps. It also asks before an agent changes POLICY.md, the Claude Code settings or the hook's own code. With <code>"onFailure": "block"</code>, a hook that cannot run blocks the call.</span></div>
+        <div class="card card-dashed"><span class="eyebrow advice">ADVICE</span><strong class="ink">Prose and instruction files</strong><span class="sm">CLAUDE.md, AGENTS.md, Cursor rules, Copilot instructions. Every rule is advice in Codex, Cursor and Copilot today, and so is a Claude Code rule no tool call maps to. Agents usually follow them; nothing makes them.</span></div>
       </div>
+      <p>The hook stops an agent from doing what the policy forbids by mistake, or because instructions injected into its context told it to. It is not a sandbox against an agent that sets out to work around it: a shell is too expressive to read completely, and a determined agent can always find a form the hook does not see. To contain that, run agents in a sandbox, a container or a separate OS account that has no access to the resources you need to protect. The <a href="/docs/guides/claude-code">Claude Code guide</a> lists what the hook checks and what it cannot see.</p>
       <p><code>policyascode build</code> prints, for each tool, which rules it enforces and which are advice only.</p>
     </section>
 
     <section id="supply">
       <h2 class="h2-md">How releases are built</h2>
-      <p>The source is public on <a href={GITHUB}>GitHub</a>, and the CLI has a short dependency list. Releases will be built in public CI from tagged commits and published to npm with provenance, so you can check which commit built the package you installed.</p>
+      <p>The source is public on <a href={GITHUB}>GitHub</a>. Since 0.1.1, each release is built by the public release workflow from a tagged commit and published to npm with provenance, so <code>npm audit signatures</code> shows which commit built the package you installed. The GitHub release carries the tarballs, a CycloneDX software bill of materials of the bundled packages, and attestations you can check with <code>gh attestation verify</code>. The packages ship as one bundle with no runtime dependencies. 0.1.0 was published before that workflow and has no provenance.</p>
     </section>
 
     <section id="license">

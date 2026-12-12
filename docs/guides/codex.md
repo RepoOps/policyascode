@@ -48,4 +48,4 @@ git commit -m "Update agent policy"
 ## Org-wide settings
 
 For settings that apply across an organization, and for Codex's own approval and sandbox
-settings, see OpenAI's Codex documentation. v0.1 does not write them.
+settings, see OpenAI's Codex documentation. policyascode does not write them yet.

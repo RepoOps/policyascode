@@ -5,7 +5,7 @@ order: 5
 section: Reference
 ---
 
-**Status: planned. Not in v0.1.** Nothing on this page works yet.
+**Status: planned. Not released.** Nothing on this page works yet.
 
 Platform teams that manage many repos with Terraform will be able to manage `POLICY.md`
 the same way. The plan:

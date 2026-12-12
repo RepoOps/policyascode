@@ -3,9 +3,11 @@
 // 1440 and 390 pixels wide, in light and dark (wp-201 10.3). It works like the
 // PromptReports visual test (test/visual/compare.mjs in that repo).
 //
-// The mockup is in test/visual/mockup/: the pages that PromptReports draws from the approved
-// canvas (docs/mockups/policyascode/ there, scripts/policyascode-mockup.mjs). Copy them again
-// after the mockup changes there. They carry the dark theme the site follows.
+// The mockup is in test/visual/mockup/: the pages in PromptReports docs/mockups/policyascode/.
+// Since 2026-12-12 they are drawn from an approved build of this site
+// (scripts/policyascode-mockup.mjs --from-site site/dist there), under the standing yes for
+// mockups, so every page is guarded pixel for pixel. After an approved page change, redraw
+// them there and copy them here in the same pull request as the change.
 //
 // Two kinds of check:
 // - A part, such as the family bar, is compared alone. Both sides place it at the top left
@@ -43,10 +45,10 @@ const place = (sel) => (width) =>
 export function checks() {
   const c = [];
   // The family bar above the header, on every page (13.9).
-  c.push(['part/family-bar', '/', 'home.html', 'nav[aria-label="PromptReports family"]', 'nav.family']);
+  c.push(['part/family-bar', '/', 'header.html', 'nav[aria-label="PromptReports family"]']);
   // The header under it, and the footer.
-  c.push(['part/header', '/', 'home.html', 'header', 'header.site-header']);
-  c.push(['part/footer', '/', 'home.html', 'footer', 'footer']);
+  c.push(['part/header', '/', 'header.html', 'header']);
+  c.push(['part/footer', '/', 'footer.html', 'footer']);
   for (const [name, path] of [['home', '/'], ['docs', '/docs'], ['spec', '/spec'], ['compilers', '/compilers'], ['terraform', '/terraform'], ['trust', '/trust']]) {
     c.push([`page/${name}`, path, `${name}.html`]);
   }

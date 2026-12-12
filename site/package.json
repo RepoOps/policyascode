@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/check-agent-files.mjs",
+    "build": "astro build && node scripts/check-agent-files.mjs && node scripts/check-page-rules.mjs",
     "build:fixtures": "POLICYASCODE_DOCS_DIR=src/fixtures astro build",
     "preview": "astro preview",
     "check:dashes": "node scripts/check-dashes.mjs",
     "agent:sync": "node scripts/agent-routes.mjs",
     "check:agent": "node scripts/check-agent-files.mjs",
-    "test:visual": "node test/visual/compare.mjs"
+    "test:visual": "node test/visual/compare.mjs",
+    "check:page-rules": "node scripts/check-page-rules.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",

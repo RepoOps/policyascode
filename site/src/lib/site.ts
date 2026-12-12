@@ -10,3 +10,20 @@ export const LEGAL_PAGES_LIVE = false;
 export const PRICING = 'https://promptreports.ai/pricing/';
 export const DEFAULT_DESCRIPTION =
   'POLICY.md is one policy file for every AI agent: what it may do and who approves. Free and open source. One command compiles it for Claude Code, Codex, Cursor and Copilot.';
+
+/** The source of an item on GitHub: a file in the repo, with an optional #anchor. */
+export const source = (path: string) => `${GITHUB}/blob/main/${path}`;
+
+/** Where each CLI command's code lives, for table rows that open their source. */
+export const COMMAND_SOURCE: Record<string, string> = {
+  init: 'packages/cli/src/commands/init.ts',
+  build: 'packages/cli/src/commands/build.ts',
+  test: 'packages/cli/src/commands/test.ts',
+  diff: 'packages/cli/src/commands/diff.ts',
+  validate: 'packages/cli/src/commands/validate.ts',
+  watch: 'packages/cli/src/commands/watch.ts',
+  hook: 'packages/cli/src/hook/claude-code.ts',
+  mcp: 'packages/cli/src/mcp/server.ts',
+};
+/** A command's source, or the Coming section of the CLI docs for one not built yet. */
+export const commandSource = (cmd: string) => source(COMMAND_SOURCE[cmd.split(/[ ,]/)[0]] ?? 'docs/cli.md#coming');

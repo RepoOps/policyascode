@@ -173,9 +173,9 @@ export default definePolicy({
       heading: 'Git',
       prose: 'Never force push to main.',
       rules: [
-        { id: 'no-force-push-main', match: { action: 'git.push', when: "args.force && args.branch == 'main'" }, effect: 'deny' },
+        { id: 'no-force-push-main', match: { action: 'code.branch.push', when: "args.force && args.branch == 'main'" }, effect: 'deny' },
       ],
-      tests: [{ action: 'git.push', args: { force: true, branch: 'main' }, expect: 'deny' }],
+      tests: [{ action: 'code.branch.push', args: { force: true, branch: 'main' }, expect: 'deny' }],
     },
   ],
 });
