@@ -5,9 +5,10 @@ import { formatDiagnostic } from '../schema/index.js';
 
 export type Provider = 'anthropic' | 'openai';
 
-export const DEFAULT_MODELS: Record<Provider, string> = {
+// Only Anthropic has a default. OpenAI model names change often, so `--provider openai`
+// needs --model or POLICYASCODE_MODEL rather than a default that may not exist.
+export const DEFAULT_MODELS: Partial<Record<Provider, string>> = {
   anthropic: 'claude-opus-5-5',
-  openai: 'gpt-5',
 };
 
 export const KEY_VARS: Record<Provider, string> = {

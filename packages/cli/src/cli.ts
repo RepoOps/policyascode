@@ -78,7 +78,7 @@ Options:
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
-                     or gpt-5)
+                     for Anthropic; OpenAI needs --model)
   --days <n>         learn: read sessions from the last n days (default 14)
   --write            learn and say: add the rules to POLICY.md
   --module <path>    conformance: also check the target this module exports

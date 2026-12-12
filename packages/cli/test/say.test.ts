@@ -69,6 +69,14 @@ describe('say', () => {
     expect(body.messages).toEqual([{ role: 'system', content: RULE_FIELDS }, { role: 'user', content: 'no billing' }]);
   });
 
+  it('asks for a model with OpenAI and no --model, and calls nothing', async () => {
+    const { f, calls } = fakeFetch({});
+    const c = io();
+    expect(await sayCommand({ cwd: tempDir(), io: c.io, sentence: 'x', env: { OPENAI_API_KEY: 'o' }, fetch: f })).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(c.err.join('\n')).toContain('pass --model <id> or set POLICYASCODE_MODEL');
+  });
+
   it('says clearly what to do when no key is set, and calls nothing', async () => {
     const { f, calls } = fakeFetch({});
     const c = io();
