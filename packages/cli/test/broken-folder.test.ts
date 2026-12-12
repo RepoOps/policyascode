@@ -1,6 +1,6 @@
 // A folder POLICY.md that does not load used to be ignored, so its deny rules stopped without a
 // word (0.2.0 and 0.3.0). Each hook now stops the calls it could cover.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runHook } from '../src/hook/claude-code.js';
@@ -61,6 +61,34 @@ describe('a folder POLICY.md that does not load', () => {
     expect(JSON.parse(cursor).permission).toBe('ask');
     const read = runCursorHook(JSON.stringify({ hook_event_name: 'beforeReadFile', file_path: `${dir}/svc/a.txt`, content: '', workspace_roots: [dir] }), { projectDir: dir });
     expect(JSON.parse(read).permission).toBe('deny');
+  });
+
+  const good = folder();
+  const deniesIn = (sub: string) => claude('Write', { file_path: `${dir}/svc/${sub}/1.sql`, content: '' })?.permissionDecision;
+
+  it('counts a fence in any case, UTF-16 and NUL bytes as a policy', () => {
+    writeFileSync(join(dir, 'POLICY.md'), org());
+    const rules = '- { id: a, match: { action: x.y }, effect: deny }\n```\n';
+    const files: Array<string | Buffer> = ['```Rules\n' + rules, '```RULES\n' + rules, '~~~ Rules\n' + rules.replace('```', '~~~'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(good, 'utf16le')]), Buffer.from(good, 'utf16le'), '\0' + good, '---\n{ "policy": "s", "extends": "../POLICY.md", "spec": "0.9" }\n---\n'];
+    for (const f of files) {
+      writeFileSync(join(dir, 'svc', 'POLICY.md'), f);
+      expect(claude('Write', { file_path: `${dir}/svc/a.txt`, content: '' })?.permissionDecision, String(f).slice(0, 20)).toBe('ask');
+    }
+  });
+
+  it('a file below that is not part of this policy does not hide the folder rules above it', () => {
+    writeFileSync(join(dir, 'POLICY.md'), org());
+    writeFileSync(join(dir, 'svc', 'POLICY.md'), good);
+    const below = join(dir, 'svc', 'migrations', 'POLICY.md');
+    for (const other of ['# Privacy policy\n\nText.\n', '', '---\npolicy: q\n---\n\nText.\n']) {
+      writeFileSync(below, other);
+      expect(deniesIn('migrations'), other).toBe('deny');
+    }
+    // A broken one asks, and a rule above it still denies.
+    writeFileSync(below, '---\npolicy: m\nextends: ../POLICY.md\nspec: "9"\n---\n');
+    expect(deniesIn('migrations')).toBe('deny');
+    expect(claude('Read', { file_path: `${dir}/svc/migrations/a.txt` })?.permissionDecision).toBe('ask');
+    rmSync(below);
   });
 
   it('a good folder file decides, and another kind of POLICY.md is ignored', () => {

@@ -87,7 +87,9 @@ or the nearest one above it, up to the folder that holds `.git`. Without
 `POLICY.md` nearer to the work counts only when its `extends` chain reaches that file, so a
 file dropped into a folder can add rules but never replace the policy. If the nearest folder
 file has an error, the hook asks before every call in that folder and says what to fix, because
-a rule in it may apply. A `POLICY.md` that is plainly another kind of document is ignored.
+a rule in it may apply. A `POLICY.md` that is not part of this policy is passed over, and the
+hook looks in the folder above it: one whose `extends` chain does not reach the session's file, or
+one with no policy front matter and no `rules` block.
 
 ### Built-in protections
 

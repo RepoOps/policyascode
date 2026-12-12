@@ -201,8 +201,8 @@ too. `validate` and `build` print a warning for each old key and name the new on
 
 | Old key | New key | Since |
 |---|---|---|
-| `git.push` | `code.branch.push` | 0.3.0 |
-| `shell.exec` | `shell.command.run` | 0.3.0 |
+| `git.push` | `code.branch.push` | 0.4.0 |
+| `shell.exec` | `shell.command.run` | 0.4.0 |
 
 A pattern written for the new names, such as `code.*` or `code.branch.*`, also covers a
 push named with the old key.
@@ -369,7 +369,7 @@ with one of these prefixes: `code.deploy.`, `database.migration.`, `access.`, `c
 
 ## What changed in 0.2
 
-The CLI reads 0.2 from version 0.4.0 and reads a 0.1 file exactly as 0.3.0 did.
+The CLI reads 0.2 from version 0.4.0 and still reads a 0.1 file by the 0.1 rules.
 [RFC 0001](../rfcs/0001-spec-0.2.md) gives the reasons.
 
 | Part | 0.1 | 0.2 |
@@ -390,7 +390,9 @@ The CLI reads 0.2 from version 0.4.0 and reads a 0.1 file exactly as 0.3.0 did.
 | `spec` in a chain | Not checked | The same in every file |
 
 To move a file to 0.2, set `spec: "0.2"` in every file of its chain, change `env.<name>` to
-`context.<name>` in rules and tests, and run `policyascode validate`.
+`context.<name>` in rules and tests, and run `policyascode validate`. Where a `deny` on an absolute
+path such as `/etc/**` comes after a `require_approval` or another rule on `etc/**`, put the `deny`
+first: in 0.2 a rule that asks on `etc/**` also matches `/etc/x`, and the first match decides.
 
 ## Versioning
 

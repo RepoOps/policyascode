@@ -366,7 +366,7 @@ function checkForHub(expr: Expr, at: (pos: number) => Loc, ctx: Ctx, approves: b
       case 'binary':
         if (v02 && ['==', '!=', 'in'].includes(n.op)) {
           for (const w of [...(isEnv(n.left) ? words(n.right) : []), ...(isEnv(n.right) ? words(n.left) : [])]) {
-            if (!HUB_ENVS.includes(w.value)) ctx.note(at(w.pos), 'push/env', `env is only ${HUB_ENVS.join(' or ')} on the hub, never "${w.value}", so there this comparison is always the same`);
+            if (!HUB_ENVS.includes(w.value)) ctx.note(at(w.pos), 'push/env', `env is only ${HUB_ENVS.join(' or ')} on the hub, never "${w.value}", so there ${n.op === '!=' ? 'this comparison is always true' : 'this rule never matches'}`);
           }
         }
         for (const [a, b] of [[n.left, n.right], [n.right, n.left]] as const) {

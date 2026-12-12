@@ -8,14 +8,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [0.4.0] - 2026-12-12
 
+0.3.0 was never published on npm. 0.4.0 includes everything listed under it.
+
 ### Security
 
 - The hooks ignored a folder `POLICY.md` that had an error, without a word. A typing mistake in
   any rule, or a folder file on another spec version than the org file, turned every `deny` and
   `require_approval` rule of that folder off, and only the org file's rules applied. The Claude
   Code and Cursor hooks now ask before each call in that folder and say what to fix, and the Codex
-  hook denies it. A `POLICY.md` that is another kind of document is still ignored. Versions 0.2.0
-  and 0.3.0 have this problem. If you use folder files, run `policyascode validate` on each one.
+  hook denies it. A file with no policy front matter and no `rules` block is still ignored, and no
+  longer hides the folder rules above it. Version 0.2.0 on npm has both problems. If you use
+  folder files, run `policyascode validate` on each one.
 
 ### Added
 
@@ -66,6 +69,8 @@ All notable changes to this project are listed here. The format follows
   only managed permission rules count.
 
 ## [0.3.0] - 2026-12-12
+
+Not published on npm. 0.4.0 includes it.
 
 ### Added
 

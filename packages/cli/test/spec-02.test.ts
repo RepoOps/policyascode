@@ -228,6 +228,10 @@ describe('validate --for-push refuses what the hub refuses', () => {
     expect(found(rules)).toContain(code);
   });
 
+  it('says that a rule on another env word never matches there', () => {
+    expect(push(deny('a.b', "env == 'prod'")).diagnostics[0]!.message).toContain('so there this rule never matches');
+  });
+
   it('now compared with text, next to the warning every file gets', () => {
     expect(found(deny('a.b', "now > '2026'"))).toContain('error push/now');
   });

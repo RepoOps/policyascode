@@ -50,7 +50,7 @@
     {
       name: 'get_spec',
       title: 'Read the POLICY.md spec',
-      description: 'Returns the POLICY.md format spec v0.1 as Markdown: front matter, rules and tests blocks, when expressions, merging and critical classes.',
+      description: 'Returns the POLICY.md format spec v0.2 as Markdown: front matter, rules and tests blocks, when expressions, merging and critical classes.',
       inputSchema: { type: 'object', properties: {} },
       annotations: { readOnlyHint: true },
       execute: function () {

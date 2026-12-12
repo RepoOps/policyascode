@@ -547,17 +547,20 @@ const ask = (reason: string): HookVerdict => ({ effect: 'ask', reason });
 /**
  * True when a POLICY.md that does not load is meant for policyascode: its front matter names a
  * policy, a parent or a spec, or it has a rules block. Another document with the same name, such
- * as a privacy policy, is left alone. A file that cannot be read counts, because it could be one.
+ * as a privacy policy, is left alone. A file that cannot be read counts, because it could be one,
+ * and so does one in UTF-16 or with NUL bytes, which ">" in Windows PowerShell 5 writes.
  */
 function looksLikePolicy(abs: string): boolean {
   let text: string;
   try {
-    text = readFileSync(abs, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    const bytes = readFileSync(abs);
+    if (bytes.includes(0) || (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return true;
+    text = bytes.toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   } catch {
     return true;
   }
   const front = text.startsWith('---\n') ? (text.slice(4).split(/^---\s*$/m)[0] ?? '') : '';
-  return /^\s*["']?(policy|extends|spec)["']?\s*:/m.test(front) || /^\s*(`{3,}|~{3,})\s*rules\b/m.test(text);
+  return /(^|[{,])\s*["']?(policy|extends|spec)["']?\s*:/m.test(front) || /^\s*(`{3,}|~{3,})\s*rules\b/im.test(text);
 }
 
 /** Every string a code.branch.push rule compares to, so an unknown branch is checked against each. */
@@ -625,21 +628,32 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
   // One that cannot be loaded may hold a rule for this call, so the call asks first, as it does
   // when the session's own file is broken. Its reason is kept here.
   let broken: string | undefined;
-  const nearCache = new Map<string, string>();
+  const nearCache = new Map<string, Loaded>();
   const policyFor = (dir: string | undefined): Loaded => {
     if (!dir || relativeInside(dir, session.root) === undefined) return session;
-    let near = nearCache.get(dir);
-    if (near === undefined) {
-      near = findPolicy(dir, file) ?? '';
-      nearCache.set(dir, near);
+    const known = nearCache.get(dir);
+    if (known) return known;
+    // A file that is not part of this policy does not hide the folder rules above it, so look on
+    // upward. The same goes for a broken one: a rule above it may deny what it only asks about.
+    let found = session;
+    let from = dir;
+    for (;;) {
+      const near = findPolicy(from, file);
+      if (!near || samePath(near, entry, ci)) break;
+      const l = load(near, cache);
+      if (typeof l === 'string') {
+        if (looksLikePolicy(near)) broken ??= `policyascode: ${l} Until then every tool call in that folder asks first.`;
+      } else if (l.files.some((f) => samePath(f, sessionOrg, ci))) {
+        found = l;
+        break;
+      }
+      const here = pathApi(near).dirname(near);
+      const up = pathApi(here).dirname(here);
+      if (up === here || relativeInside(up, session.root) === undefined) break;
+      from = up;
     }
-    if (!near || samePath(near, entry, ci)) return session;
-    const l = load(near, cache);
-    if (typeof l === 'string') {
-      if (looksLikePolicy(near)) broken ??= `policyascode: ${l} Until then every tool call in that folder asks first.`;
-      return session;
-    }
-    return l.files.some((f) => samePath(f, sessionOrg, ci)) ? l : session;
+    if (!broken) nearCache.set(dir, found);
+    return found;
   };
 
   // Files only a person should change: every POLICY.md in the chains, the project's and the

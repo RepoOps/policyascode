@@ -14,13 +14,13 @@ content:</p>
 <li>Prose: all Markdown outside a <code>rules</code> or <code>tests</code> block.</li>
 <li>Fenced code blocks with the info string <code>rules</code> or <code>tests</code>.</li>
 </ol>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="md"><code class="language-md"><span class="line"><span style="color:#E1E4E8">---</span></span>
-<span class="line"><span style="color:#85E89D">policy</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">example</span></span>
-<span class="line"><span style="color:#85E89D">spec</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">"0.2"</span></span>
-<span class="line"><span style="color:#85E89D">default</span><span style="color:#E1E4E8">:</span></span>
-<span class="line"><span style="color:#85E89D">  effect</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">require_approval</span></span>
-<span class="line"><span style="color:#85E89D">  approvers</span><span style="color:#E1E4E8">: [</span><span style="color:#9ECBFF">group:eng</span><span style="color:#E1E4E8">]</span></span>
-<span class="line"><span style="color:#E1E4E8">---</span></span>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="md"><code class="language-md"><span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
+<span class="line"><span style="color:#E1E4E8">policy: example</span></span>
+<span class="line"><span style="color:#E1E4E8">spec: "0.2"</span></span>
+<span class="line"><span style="color:#E1E4E8">default:</span></span>
+<span class="line"><span style="color:#E1E4E8">  effect: require_approval</span></span>
+<span class="line"><span style="color:#E1E4E8">  approvers: [</span><span style="color:#DBEDFF;text-decoration:underline">group:eng</span><span style="color:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#79B8FF;font-weight:bold">---</span></span>
 <span class="line"></span>
 <span class="line"><span style="color:#79B8FF;font-weight:bold"># Example policy</span></span>
 <span class="line"></span>
@@ -318,12 +318,12 @@ too. <code>validate</code> and <code>build</code> print a warning for each old k
 <tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L197" title="Opens line 197 of docs/spec.md on GitHub">
 <td><code>git.push</code></td>
 <td><code>code.branch.push</code></td>
-<td>0.3.0</td>
+<td>0.4.0</td>
 </tr>
 <tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L198" title="Opens line 198 of docs/spec.md on GitHub">
 <td><code>shell.exec</code></td>
 <td><code>shell.command.run</code></td>
-<td>0.3.0</td>
+<td>0.4.0</td>
 </tr>
 </tbody>
 </table>
@@ -516,7 +516,7 @@ what no rule covers, so a local check does not fail on it.</li>
 with one of these prefixes: <code>code.deploy.</code>, <code>database.migration.</code>, <code>access.</code>, <code>credentials.</code>,
 <code>bank.</code>, <code>payment.</code>, <code>payout.</code>, <code>members.</code> or <code>comms.public_statement.</code>.</p>
 <h2 id="what-changed-in-02">What changed in 0.2</h2>
-<p>The CLI reads 0.2 from version 0.4.0 and reads a 0.1 file exactly as 0.3.0 did.
+<p>The CLI reads 0.2 from version 0.4.0 and still reads a 0.1 file by the 0.1 rules.
 <a href="https://github.com/RepoOps/policyascode/blob/main/rfcs/0001-spec-0.2.md">RFC 0001</a> gives the reasons.</p>
 <table>
 <thead>
@@ -600,7 +600,9 @@ with one of these prefixes: <code>code.deploy.</code>, <code>database.migration.
 </tbody>
 </table>
 <p>To move a file to 0.2, set <code>spec: "0.2"</code> in every file of its chain, change <code>env.&#x3C;name></code> to
-<code>context.&#x3C;name></code> in rules and tests, and run <code>policyascode validate</code>.</p>
+<code>context.&#x3C;name></code> in rules and tests, and run <code>policyascode validate</code>. Where a <code>deny</code> on an absolute
+path such as <code>/etc/**</code> comes after a <code>require_approval</code> or another rule on <code>etc/**</code>, put the <code>deny</code>
+first: in 0.2 a rule that asks on <code>etc/**</code> also matches <code>/etc/x</code>, and the first match decides.</p>
 <h2 id="versioning">Versioning</h2>
 <p>This is version 0.2. A file says so with <code>spec: "0.2"</code> in front matter. A file without <code>spec</code> is
 read as 0.1.</p>
