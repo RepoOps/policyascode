@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 
 - `policyascode build --managed` writes the device-management form of the Claude Code and
@@ -63,10 +65,9 @@ All notable changes to this project are listed here. The format follows
   after a save with errors, and never rebuilds for a file it wrote. Offline.
 - `policy.config.ts` (or `.mts`, `.js`, `.mjs`): the same policy written as code, with
   `definePolicy` and the types `PolicyConfig`, `ConfigSection`, `RuleInput` and `TestInput`
-  exported from `@policyascode/cli`. `build`, `test`, `diff`, `validate` and `watch` read it
-  when there is no hand-written POLICY.md, merge it to the same policy and digest as the
-  Markdown it stands for, and `build` writes that POLICY.md so the hook and `mcp` keep
-  working. A hand-written POLICY.md next to a config is an error. The hook asks before an
+  exported from `@policyascode/cli`. It merges to the same policy and digest as the Markdown
+  it stands for, and `build` writes that POLICY.md so the hook and `mcp` keep working. See
+  Changed for when it runs. A hand-written POLICY.md next to a config is an error. The hook asks before an
   agent edits a config file.
 - `init` finds the AI coding tools installed on this machine (Claude Code, Codex, Cursor,
   GitHub Copilot, Gemini CLI, goose, Aider, OpenCode, Continue, Cline) from their config
@@ -77,9 +78,6 @@ All notable changes to this project are listed here. The format follows
   sent.
 - `policyascode preview` names the paid step: it says the 30-day replay needs a PromptReports
   account, links to sign-up and pricing, and exits 1. It makes no network call.
-- `policyascode mcp --connect` says the same for the live org policy. `policyascode mcp`
-  without the flag still serves the local POLICY.md with no account. No other command asks
-  for an account.
 - `policyascode hook codex`, a Codex `PreToolUse` hook, and `.codex/hooks.json` from the
   `codex` target. It checks `Bash` commands, `apply_patch` edits (each file the patch adds,
   changes, deletes or moves becomes `file.write`) and MCP calls with the same checks and

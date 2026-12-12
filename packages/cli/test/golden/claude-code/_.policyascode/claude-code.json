@@ -12,5 +12,5 @@
     "Bash(git reset --hard)",
     "Edit(/package-lock.json)"
   ],
-  "hook": "npx -y --prefer-offline policyascode@0.2.0 hook claude-code"
+  "hook": "npx -y --prefer-offline policyascode@0.3.0 hook claude-code"
 }

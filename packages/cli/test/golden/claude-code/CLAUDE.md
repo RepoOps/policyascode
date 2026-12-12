@@ -33,5 +33,5 @@ Secrets stay out of agent context.
 
 If no rule matches: require approval from group:eng.
 
-<!-- policyascode:settings {"deny":["Bash(git push --force origin main)","Bash(git push -f origin main)","Bash(git push --force-with-lease origin main)","Bash(git push origin +main)"],"ask":["Bash(rm -rf:*)","Bash(git clean -fdx)","Bash(git reset --hard)","Edit(/package-lock.json)"],"hook":"npx -y --prefer-offline policyascode@0.2.0 hook claude-code"} -->
+<!-- policyascode:settings {"deny":["Bash(git push --force origin main)","Bash(git push -f origin main)","Bash(git push --force-with-lease origin main)","Bash(git push origin +main)"],"ask":["Bash(rm -rf:*)","Bash(git clean -fdx)","Bash(git reset --hard)","Edit(/package-lock.json)"],"hook":"npx -y --prefer-offline policyascode@0.3.0 hook claude-code"} -->
 <!-- policyascode:end -->
