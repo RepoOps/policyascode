@@ -44,3 +44,12 @@ An API key publishes only changes that make the policy stricter. For any other c
 - On the push after the merge the step fails with exit code 3 and the same text. Open the link, paste the merged file, press Publish, then run the job again. A file that matches the live policy passes.
 
 This needs `cli-version` 0.10.0 or later. An older version prints the message and fails with code 1 in both cases.
+
+## Versions (proposed, for the maintainer to decide)
+
+Today the examples use `@main`, so every merge to this repository reaches every workflow that uses the action. A version tag would let a workflow move when its owner is ready. The proposal:
+
+- Tag each release of the action `promptcompute-push-v1.0.0`, with its own numbers. The plain `v*` tags belong to the policyascode packages, and pushing one publishes them to npm, so the action never uses them.
+- Keep a moving tag for the major version, `promptcompute-push-v1`, and use it in the examples: `RepoOps/policyascode/actions/promptcompute-push@promptcompute-push-v1`.
+- Raise the major version when a workflow would behave in another way without changing its file: a new required input, a check that starts to fail, or a CLI version with a breaking change.
+- Leave `@main` working. A workflow that uses it keeps getting each merge.
