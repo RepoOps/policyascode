@@ -1,0 +1,48 @@
+name: promptcompute policies push
+description: Validate an approval policy file and publish it as a new version, with the commit SHA as the version note.
+branding:
+  icon: shield
+  color: blue
+inputs:
+  file:
+    description: Policy YAML file for the environment of the API key (for example policies/production.yaml)
+    required: true
+  api-key:
+    description: promptcompute API key with policies:write. Store it as a repository secret.
+    required: true
+  api-url:
+    description: API base URL
+    required: false
+    default: https://api.promptcompute.ai
+  note:
+    description: Version note. Defaults to the commit SHA.
+    required: false
+    default: ""
+  validate-only:
+    description: "true to validate without publishing (use on pull requests)"
+    required: false
+    default: "false"
+  cli-version:
+    description: npm version of the promptcompute CLI. Pinned, so a new release reaches your workflow only when you raise it.
+    required: false
+    default: "0.9.0"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+    - shell: bash
+      env:
+        PROMPTCOMPUTE_API_KEY: ${{ inputs.api-key }}
+        PROMPTCOMPUTE_API_URL: ${{ inputs.api-url }}
+        FILE: ${{ inputs.file }}
+        NOTE: ${{ inputs.note || github.sha }}
+        VALIDATE_ONLY: ${{ inputs.validate-only }}
+        CLI: promptcompute@${{ inputs.cli-version }}
+      run: |
+        if [ "$VALIDATE_ONLY" = "true" ]; then
+          npx -y "$CLI" policies validate "$FILE" --remote
+        else
+          npx -y "$CLI" policies push "$FILE" --note "$NOTE"
+        fi
