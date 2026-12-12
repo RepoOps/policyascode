@@ -52,9 +52,10 @@ describe('the bundle', () => {
   });
 
   it('finds the network calls that are there, so the check is not empty', () => {
-    const say = files.find((f) => f.inputs.includes('src/say/index.ts'));
+    // say and init --from-org call fetch through the connect guards.
+    const guard = files.find((f) => f.inputs.includes('src/connect/safe.ts'));
     const mcp = files.find((f) => f.inputs.some((i) => i.endsWith('@modelcontextprotocol/sdk/dist/esm/client/streamableHttp.js')));
-    expect(say?.hits).toContain('fetch');
+    expect(guard?.hits).toContain('fetch');
     expect(mcp?.hits).toContain('fetch');
   });
 });

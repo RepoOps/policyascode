@@ -267,7 +267,7 @@ describe('learn and secrets', () => {
     }
   });
 
-  it('names the command prefix in a deny rule, never the whole command line', async () => {
+  it('names the command prefix in a rule, never the whole command line', async () => {
     const root = tempDir();
     const home = tempDir();
     try {
@@ -279,9 +279,10 @@ describe('learn and secrets', () => {
       const c = io();
       expect(await learnCommand({ cwd: root, home, io: c.io })).toBe(0);
       const text = c.out.join('\n');
-      expect(text).toContain('- learn-deny-mysql:');
+      // One blocked command is no reason to deny the whole program.
+      expect(text).toContain('- learn-ask-mysql:');
       expect(text).toContain(`when: "args.command == 'mysql' || args.command.startsWith('mysql ')"`);
-      expect(text).not.toContain('learn-deny-mysql-u-root');
+      expect(text).not.toContain('prod_db');
     } finally {
       cleanup(root);
       cleanup(home);

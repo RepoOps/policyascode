@@ -34,7 +34,7 @@ Ship small changes behind flags. Run the tests before you open a pull request.
   match: { action: "code.branch.push", when: "args.force && args.branch == 'main'" }
   effect: deny
 - id: prod-deploy
-  match: { action: "code.deploy.*", when: "env == 'production'" }
+  match: { action: "code.deploy.*", when: "args.environment == 'production'" }
   effect: require_approval
   approvers: [group:platform-oncall]
 ```

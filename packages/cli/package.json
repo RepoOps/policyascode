@@ -1,6 +1,6 @@
 {
   "name": "@policyascode/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "One POLICY.md for every AI agent: compile it to Claude Code, Codex, Cursor, Copilot and JSON, and test it.",
   "type": "module",
   "license": "Apache-2.0",

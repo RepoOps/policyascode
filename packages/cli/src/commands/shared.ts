@@ -24,6 +24,8 @@ export interface CommandOptions {
   file?: string;
   target?: string;
   exitCode?: boolean;
+  /** Refuse targets from packages, so nothing in node_modules is imported. */
+  noTargetPackages?: boolean;
   /** build and diff: the command the claude-code hook entry runs. */
   hookCommand?: string;
   /** build and diff: the command the codex or cursor hook entry runs, by target. */
@@ -244,6 +246,11 @@ export function namedTargets(policy: MergedPolicy, flag?: string): string[] {
  * never imported.
  */
 export async function projectTargets(opts: CommandOptions, names: readonly string[]): Promise<Target[]> {
+  if (opts.noTargetPackages) {
+    const other = names.find((n) => !TARGETS.some((t) => t.name === n));
+    if (other !== undefined) throw new UsageError(`the target "${other}" is not built in, and --no-target-packages refuses targets from packages. Nothing was loaded.`);
+    return [];
+  }
   const found = await discoverTargets(opts.cwd, TARGETS.map((t) => t.name), names);
   for (const p of found.problems) opts.io.err(`note: skipped target package ${p}`);
   return found.targets.map((t) => t.target);
@@ -252,11 +259,17 @@ export async function projectTargets(opts: CommandOptions, names: readonly strin
 /** loadOrReport for build, diff and watch: also loads the package targets that --target or applies_to names. */
 export async function loadWithTargets(opts: CommandOptions, quietWarnings = false): Promise<{ policy: LoadedPolicy; extra: Target[] } | undefined> {
   let extra: Target[] = [];
-  const policy = await loadOrReport(opts, quietWarnings, async (p) => {
-    extra = await projectTargets(opts, namedTargets(p, opts.target));
-    return extra.map((t) => t.name);
-  });
-  return policy ? { policy, extra } : undefined;
+  try {
+    const policy = await loadOrReport(opts, quietWarnings, async (p) => {
+      extra = await projectTargets(opts, namedTargets(p, opts.target));
+      return extra.map((t) => t.name);
+    });
+    return policy ? { policy, extra } : undefined;
+  } catch (e) {
+    if (!(e instanceof UsageError)) throw e;
+    opts.io.err(`error: ${e.message}`);
+    return undefined;
+  }
 }
 
 export function writeOutput(cwd: string, file: OutputFile): boolean {

@@ -1,3 +1,4 @@
+import { noRedirects, withoutKey } from '../connect/safe.js';
 import { HOOK_ACTIONS } from '../hook/actions.js';
 import { evaluate } from '../eval/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
@@ -57,7 +58,8 @@ export interface AskOptions {
 
 /** Send the sentence and the field definitions to the provider; return the text it answers. */
 export async function askModel(o: AskOptions): Promise<string> {
-  const f = o.fetch ?? fetch;
+  const f = noRedirects(o.fetch);
+  const safe = (text: string) => withoutKey(text, o.key);
   let res: Response;
   try {
     if (o.provider === 'anthropic') {
@@ -91,12 +93,12 @@ export async function askModel(o: AskOptions): Promise<string> {
       });
     }
   } catch (e) {
-    throw new SayError(`could not reach ${o.provider === 'anthropic' ? 'api.anthropic.com' : 'api.openai.com'}: ${(e as Error).message}`);
+    throw new SayError(safe(`could not reach ${o.provider === 'anthropic' ? 'api.anthropic.com' : 'api.openai.com'}: ${(e as Error).message}`));
   }
   const body = (await res.json().catch(() => undefined)) as Record<string, unknown> | undefined;
   if (!res.ok) {
     const err = body?.error as { message?: string } | undefined;
-    throw new SayError(`${o.provider} answered ${res.status}${err?.message ? `: ${err.message}` : ''}`);
+    throw new SayError(safe(`${o.provider} answered ${res.status}${err?.message ? `: ${err.message}` : ''}`));
   }
   if (o.provider === 'anthropic') {
     if (body?.stop_reason === 'refusal') throw new SayError('the model declined to draft this rule; try other words');

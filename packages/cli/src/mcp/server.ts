@@ -84,7 +84,7 @@ export function createPolicyServer(opts: ServerOptions): McpServer {
         let why: string;
         try {
           const remote = await org.ask({ action: canonicalAction(action), args: args ?? {}, ...(agent ? { agent } : {}), ...(workflow ? { workflow } : {}) });
-          return answer({ source: 'org', ...remote });
+          return answer({ ...remote, source: 'org' });
         } catch (e) {
           why = (e as Error).message;
         }

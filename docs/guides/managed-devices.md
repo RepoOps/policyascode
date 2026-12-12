@@ -40,7 +40,8 @@ the new files.
 Claude Code's `managed-settings.json` holds:
 
 - the policyascode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
-  blocks the call instead of letting it through;
+  blocks the call instead of letting it through. This needs Claude Code 2.1.295 or later; in
+  older versions a hook that cannot run lets the call through;
 - `allowManagedHooksOnly: true`, so only managed hooks run: no user, project or plugin hook;
 - `allowManagedPermissionRulesOnly: true`, so Claude Code ignores allow, ask and deny rules in
   user and project settings and on the command line. The deny and ask entries `build` makes
@@ -65,7 +66,23 @@ The setting names are the ones Anthropic's
 [managed configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration) pages
 document. We checked them on 2026-12-11.
 
+`allowManagedPermissionRulesOnly` also ignores the deny and ask rules people and projects wrote
+themselves. If some of those must hold, add them to the managed file.
+
+## Merge with what you have
+
+If a machine already has a `managed-settings.json` or a `requirements.toml`, do not replace it.
+For Claude Code, put ours in its own file in the `managed-settings.d/` folder next to
+`managed-settings.json`; Claude Code merges them, and lists such as `permissions.deny` combine.
+Claude Code uses only the highest ranked source by default (the admin console, then MDM, then
+files), so if you use more than one, either put the settings in the top one or set
+`managedSourcesBehavior` to `"merge"` there. For Codex, copy the keys and the
+`[[hooks.PreToolUse]]` block into your `requirements.toml`.
+
 ## Install policyascode on each machine
+
+Do this before the files arrive. A managed hook that cannot find Node or policyascode blocks
+every tool call. Try the whole setup on one machine first.
 
 The managed hook runs the copy of policyascode in an install folder, not npx and not the
 repository's `node_modules`, because a person can change those. Both vendors ask for hook code
@@ -117,6 +134,12 @@ on enrolled devices.
   repository with no POLICY.md it makes no decision, and the managed deny and ask entries from
   your organization's policy still apply. Protect each POLICY.md with branch protection and
   code owners, so a change is a pull request a person merges.
+- Cowork sessions in the Claude Desktop app run on Claude Code. With
+  `allowManagedPermissionRulesOnly`, Claude Code drops the allow rules Cowork adds for its
+  working folders, so Cowork asks before it writes there until you add allow rules for those
+  folders to the managed file. Cowork sessions in a full VM or on Anthropic's machines do not
+  read the device's managed settings at all. Anthropic's
+  [managed settings](https://code.claude.com/docs/en/managed-settings) page has the details.
 - The hook starts `node` from the person's `PATH`, with their environment. Someone who puts
   another `node` first on the path can stop it from checking anything.
 - A hook that runs past its timeout does not block in Codex.

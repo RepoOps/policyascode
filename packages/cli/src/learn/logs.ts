@@ -178,8 +178,9 @@ function toActions(tool: string, input: Record<string, unknown>, cwd: string, ro
       while (core.length && /^(do|then|else|elif|time|!)$/.test(core[0]!)) core = core.slice(1);
       if (core.length === 0) continue;
       const push = gitPush(core);
+      // A word that was quoted because it holds a space keeps its quotes, so it is not read as two.
       // A git push is read as code.branch.push, which says more than the command line.
-      if (!push) out.push({ action: 'shell.command.run', args: { command: core.join(' ') } });
+      if (!push) out.push({ action: 'shell.command.run', args: { command: core.map((w) => (/\s/.test(w) ? JSON.stringify(w) : w)).join(' ') } });
       for (const t of push?.targets ?? []) {
         out.push({ action: 'code.branch.push', args: { force: t.force, ...(t.branch !== undefined && !t.current && !t.uncertain ? { branch: t.branch } : {}) } });
       }

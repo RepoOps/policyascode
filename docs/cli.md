@@ -30,6 +30,7 @@ downloads a single package.
 |---|---|
 | `--cwd <dir>` | Run as if started in `<dir>`. The CLI reads `<dir>/POLICY.md` and follows its `extends` chain. |
 | `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts`, which runs it as code (see [The policy as code](#the-policy-as-code-policyconfigts)). |
+| `--no-target-packages` | Fail when a target is not built in, and load no `policyascode-target-<name>` package. For `build`, `diff` and `watch`; use it in CI. |
 | `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
 | `-h`, `--help` | Show the help. |
@@ -76,9 +77,14 @@ Personal settings (`.claude/settings.local.json` and `~/.claude/settings.json`) 
 person, and `POLICY.md` is shared, so `init` leaves them out and says how many entries it
 skipped. With `--include-personal` their `deny` and `ask` entries become rules too. Their
 `allow` entries stay out either way: they collect one approval at a time, and the starter
-already allows what no rule covers. An entry that looks like it holds a secret (an API key or
-token, a `Bearer` header, a password on the command line or in a URL, a `NAME_TOKEN=` or
-`*SECRET*=` value, a private key) is never copied, from any file, and is never printed.
+already allows what no rule covers.
+
+A personal command entry comes in only when it is a program, its subcommand and plain flags,
+such as `Bash(npm publish:*)` or `Bash(git push --force)`. One with anything after that could
+hold a private value, so `init` leaves it out and prints only the program name. From the shared
+settings, `init` leaves out an entry that matches a known secret shape, such as an API key, a
+`--token` value or a password in a URL. No list of shapes is complete, so read the file before
+you commit it.
 
 A Claude Code entry for a Windows path, such as `Read(//c/Users/x/.env)`, becomes a rule on
 `C:/Users/x/.env`, the form the hook sends, and on its lower-case form.
@@ -261,7 +267,9 @@ It suggests three kinds of rule:
 | Seen in the logs | Suggested rule |
 |---|---|
 | A person said no to a call | `require_approval` for that command, push or folder |
-| A Claude Code permission entry stopped a call | `deny`, so every agent gets the same rule |
+| A Claude Code permission entry stopped one kind of call, such as `npm publish` or a force push | `deny`, so every agent gets the same rule |
+| A permission entry stopped a command of a program with no subcommand, such as `mysql` | `require_approval`, because the rule covers every command of that program |
+| Either of these, for a program that runs whatever it is given (`node`, `python`, `bash`, `npx`, `npm run`, `docker exec` and the like) | Nothing. `learn` names the program and leaves the rule to you |
 | A risky command ran with no rule (`npm publish`, `rm -rf`, `git reset --hard`, `git clean`, `terraform apply`, `kubectl delete`, a force push, a write to `.env` or `.github/workflows/`) | `require_approval` |
 
 Calls the Claude Code auto mode classifier or a built-in safety check stopped do not become
@@ -270,18 +278,20 @@ blocks do not either, because a hook often blocks for a reason outside the call.
 person or a rule turns down a whole command line, `learn` names one action from it: the push
 when there is one, else the first command. Commands
 that only look around (`ls`, `cat`, `grep` and the like) are skipped. Each suggestion has
-tests made from the actions seen, and `learn` keeps it only when the current policy does
-not already decide those actions as strictly, and when the rule, added at the end of the
+a test made from what the rule names, and `learn` keeps it only when the current policy does
+not already decide the calls it saw as strictly, and when the rule, added at the end of the
 policy, passes its own tests. A `require_approval` suggestion names `role:maintainer`;
 change it to your own approvers.
 
 Everything happens on this machine. `learn` reads local files, sends nothing, and writes
-only with `--write`. The suggestions can quote commands from your sessions, so read them
-before you commit them. `learn` drops every action that looks like it holds a secret (an API
-key or token, a `Bearer` header, a password on the command line or in a URL, a `NAME_TOKEN=`
-or `*SECRET*=` value, an npm `_authToken`, a private key) before it makes anything from it,
-and says how many it dropped. A rule names the command prefix, such as `mysql` or
-`gh release create`, never a whole command line. Logs of any size are read line by line. With a `policy.config.ts`, copy the rules you want into it;
+only with `--write`. From a command, it prints and writes only the prefix: the program and, for
+programs such as `git` and `npm`, the subcommand, or one of the fixed names in the table, such
+as `rm -rf`. Every other flag, value and path in a command stays out of the rule, its test and
+its id. File rules name a folder or a file, and push
+and web rules name a branch or a host, so read those before you commit them. As a second
+layer, `learn` drops any action that matches a known secret shape or has a path, branch or host
+with a random looking part, and says how many it dropped. Logs of any size are read line by
+line. With a `policy.config.ts`, copy the rules you want into it;
 `--write` only edits a `POLICY.md`.
 
 ## The policy as code: policy.config.ts
