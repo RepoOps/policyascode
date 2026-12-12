@@ -7,11 +7,18 @@ section: Trust
 
 ## What each command reads and sends
 
-The CLI and the hook have no telemetry. Only `say` makes a network call: it sends your sentence and the rule field definitions to the model provider whose key you set, never to us. Every other command keeps everything on your machine.
+The CLI and the hook have no telemetry. Three steps make a network call, and only when you run them:
+
+- `say` sends your sentence and the rule field definitions to the model provider whose key you set, never to us.
+- `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
+- `mcp --connect` sends each `policy_explain` question (the action, its arguments, and the agent and workflow you name) to PromptReports' `policy_explain` with the token you give it.
+
+The key and the token come from an environment variable or a flag for that run. The CLI never writes them to disk and never prints them. Every other command, the hook, and `mcp` without `--connect` keep everything on your machine.
 
 | Command | Reads | Writes | Sends |
 |---|---|---|---|
 | `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, the VS Code extension folder names, and `~/.claude/settings.json`. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
+| `init --from-org` | `PROMPTCOMPUTE_API_KEY` or `--key`, and the answer from PromptCompute. Nothing in the repo or on this machine. | `POLICY.md`, only if none exists | One `GET https://api.promptcompute.ai/v1/policies/export`, with the key as a bearer token |
 | `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
 | `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
@@ -21,6 +28,7 @@ The CLI and the hook have no telemetry. Only `say` makes a network call: it send
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
 | `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
+| `mcp --connect` | The same, and `PROMPTREPORTS_TOKEN` or `--key` | Nothing | Each `policy_explain` question (action, arguments, agent, workflow) to `https://mcp.promptreports.ai/mcp`, with the token as a bearer token. The answers go back to the MCP client. |
 
 `npx policyascode` downloads the package from the npm registry the first time you run it.
 That is npm's network call, not ours. Install the package as a dev dependency if you want

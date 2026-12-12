@@ -133,7 +133,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 
 | Command | What it does |
 |---|---|
-| `policyascode` or `policyascode init` | Finds your AI tools in the repo and on your machine and writes a starter POLICY.md from what is already set. Never overwrites one. |
+| `policyascode` or `policyascode init` | Finds your AI tools in the repo and on your machine and writes a starter POLICY.md from what is already set. Never overwrites one. `--from-org` starts from your organization's PromptCompute policy instead. |
 | `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. |
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
@@ -142,11 +142,11 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `policyascode conformance` | Runs the checks every compiler target must pass, on the built-in targets and on `policyascode-target-<name>` packages. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
-| `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
+| `policyascode mcp` | Starts the local MCP server with `policy_explain`. `--connect` answers from your organization's live policy in PromptReports, and from POLICY.md when it cannot. |
 | `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `policyascode hook claude-code\|codex\|cursor` | The hook that `build` installs for that tool. Checks the tool calls it maps against POLICY.md before they run. |
 
-There is no telemetry. Every command runs on your machine, and only `say` sends anything: your sentence and the rule fields, to the model provider whose key you set. Only `preview` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
+There is no telemetry. Every command runs on your machine. Three steps send anything, and only when you run them: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, and `mcp --connect` asks PromptReports. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
 
 ## Where POLICY.md fits
 

@@ -139,11 +139,21 @@ describe('no network calls', () => {
     vi.stubGlobal('fetch', f);
     try {
       writeFileSync(join(dir, 'CLAUDE.md'), '# Notes\n');
-      for (const args of [['init', '--repo-only'], ['validate'], ['test'], ['build'], ['diff'], ['preview']]) {
+      vi.stubEnv('PROMPTCOMPUTE_API_KEY', '');
+      vi.stubEnv('PROMPTREPORTS_TOKEN', '');
+      // init --from-org and mcp --connect with no key or token stop before any call.
+      for (const args of [['init', '--repo-only'], ['validate'], ['test'], ['build'], ['diff'], ['preview'], ['mcp', '--connect']]) {
         await cli([...args, '--cwd', dir]);
+      }
+      const fresh = tempDir();
+      try {
+        await cli(['init', '--from-org', '--cwd', fresh]);
+      } finally {
+        cleanup(fresh);
       }
       expect(f).not.toHaveBeenCalled();
     } finally {
+      vi.unstubAllEnvs();
       cleanup(dir);
     }
   });

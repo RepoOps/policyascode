@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. The only command that makes a network call is `say`, and only to the model provider whose key you set. See [Trust](trust.md).
+No command sends telemetry. Three steps make a network call, and only when you run them: `say`, to the model provider whose key you set; `init --from-org`, to PromptCompute; and `mcp --connect`, to PromptReports. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -77,8 +77,41 @@ allows what no rule covers.
 | Flag | Meaning |
 |---|---|
 | `--repo-only` | Look only in the repo: no tools, settings or extensions on this machine. |
+| `--from-org` | Write `POLICY.md` from your organization's current PromptCompute policy instead. See below. |
+| `--key <key>` | With `--from-org`: the PromptCompute API key. Default: `PROMPTCOMPUTE_API_KEY`. |
 
 `init` never overwrites an existing `POLICY.md`. If one exists, it says so and stops.
+
+### init --from-org
+
+```sh
+PROMPTCOMPUTE_API_KEY=pc_live_... policyascode init --from-org
+```
+
+With `--from-org`, `init` starts from the policy your organization already runs in
+PromptCompute instead of from the repo. It calls `GET https://api.promptcompute.ai/v1/policies/export`
+with the key as a bearer token and writes the `policy_md` it answers as `POLICY.md`: the rules
+POLICY.md 0.1 can say with the same meaning, and a tests block with today's verdict for each
+action those rules name. It then prints:
+
+- the policy version it started from, and the environment (the key's own, production or test);
+- each rule it left out, with the reason (for example, a condition that reads the agent).
+  PromptCompute still applies those rules; they are only missing from the file;
+- each rule it changed to fit, with the change;
+- the settings sections that stay in PromptCompute, such as `agent_policy` and `spend`.
+
+Then it checks the file as `validate` does. Run `policyascode test` next.
+
+The key must be one of your organization's own API keys with the `approvals:read` scope, not a
+connected product's key, a partner token or an agent token. The export answers only while
+PromptCompute has the policy file switched on for your organization (`POLICY_FILE`); until
+then it answers 404 and `init --from-org` says so and writes nothing. `PROMPTCOMPUTE_API_URL`
+points it at another PromptCompute host, as it does for the `promptcompute` CLI.
+
+policyascode uses the key for that one call. It never writes the key to disk and never prints
+it. `--key` works too, but your shell may keep the command in its history, so the environment
+variable is the better place. `--from-org` does not read the repo or this machine, so it does
+not go with `--repo-only`.
 
 ## build
 
@@ -297,7 +330,7 @@ policyascode mcp
 
 `mcp` starts a local MCP server on standard input and output, for agents and frameworks
 that speak the Model Context Protocol. It reads the `POLICY.md` in the current folder and
-its `extends` chain. It makes no network calls.
+its `extends` chain. Without `--connect` it makes no network calls and needs no account.
 
 | Name | Kind | What it gives |
 |---|---|---|
@@ -309,7 +342,30 @@ Register it with your MCP client the way that client adds a local stdio server. 
 
 | Flag | Meaning |
 |---|---|
-| `--connect` | Serve your organization's live policy from PromptReports instead of the local file. This needs a PromptReports account: the command says so, links to sign-up, and exits with code 1. |
+| `--connect` | Answer `policy_explain` from your organization's live policy in PromptReports, and from the local file when PromptReports cannot answer. Needs a PromptReports access token. |
+| `--key <token>` | With `--connect`: the PromptReports access token. Default: `PROMPTREPORTS_TOKEN`. |
+
+### mcp --connect
+
+```sh
+PROMPTREPORTS_TOKEN=... policyascode mcp --connect
+```
+
+With `--connect`, `policy_explain` asks PromptReports' own `policy_explain` tool on
+`https://mcp.promptreports.ai/mcp` (`PROMPTREPORTS_MCP_URL` changes it), with the token as a
+bearer token. That tool answers from the live org policy, with the code PromptReports uses when
+the action is filed, so an agent learns the verdict it will meet. The answer carries
+`source: "org"` and PromptReports' fields: `verdict` (`allow`, `deny`, `require_approval` or
+`quarantine`), `rule`, `policy_version`, `approvers` and `critical_class`. The tool also
+takes `agent` (your `agt_` id, when the token names an agent; default `policyascode-mcp`) and
+`workflow`.
+
+When PromptReports cannot answer (no connection, a refused token, or no `policy_explain` tool
+because PromptReports has it switched off for your organization with `POLICY_EXPLAIN`), the
+answer comes from the local `POLICY.md`, as without `--connect`, with `source: "local"` and a
+`note` that says why. `policy://current` always serves the local file. Without a token,
+`mcp --connect` says it needs a PromptReports account, links to sign-up, and exits with code 1.
+The token is used for those calls only and never stored.
 
 ## hook
 
@@ -362,8 +418,8 @@ merges. Those decisions live in PromptReports, so `preview` needs a PromptReport
 Today the command says so, links to sign-up and pricing, and exits with code 1. It makes no
 network call.
 
-`preview` and `mcp --connect` are the only steps that need an account. Every other command
-runs on your machine with none.
+`preview`, `init --from-org` and `mcp --connect` are the only steps that need an account.
+Every other command runs on your machine with none.
 
 ## say
 

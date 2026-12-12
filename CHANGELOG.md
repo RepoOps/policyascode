@@ -8,12 +8,27 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `policyascode init --from-org` writes POLICY.md from your organization's current
+  PromptCompute policy. It calls `GET /v1/policies/export` with one of the organization's own
+  API keys (`approvals:read`) from `PROMPTCOMPUTE_API_KEY` or `--key`, writes the `policy_md`
+  it answers, prints the rules it left out and changed and the settings that stay in
+  PromptCompute, and checks the file. It never overwrites a POLICY.md, and never stores or
+  prints the key. While PromptCompute has the export switched off it says so and writes
+  nothing.
+- `policyascode mcp --connect` answers `policy_explain` from your organization's live policy
+  through PromptReports' `policy_explain` (`PROMPTREPORTS_TOKEN` or `--key`; the host is
+  `PROMPTREPORTS_MCP_URL`, default `https://mcp.promptreports.ai/mcp`). When PromptReports cannot
+  answer, the answer comes from the local POLICY.md with `source: "local"` and a note saying
+  why. Without a token it still says it needs PromptReports and exits 1. `mcp` without
+  `--connect` is unchanged and makes no network call.
+
 - `policyascode say "<sentence>"` drafts a rule and tests from one sentence with your own
   Anthropic or OpenAI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`; `--provider`, `--model`,
   `POLICYASCODE_MODEL`). It sends the sentence and the rule field definitions and nothing
   else, checks the draft (valid, tests pass against the rule) before printing it, and adds
-  it to POLICY.md only with `--write`. With no key it says what to set. It is the only
-  command that makes a network call; a test checks that the others make none.
+  it to POLICY.md only with `--write`. With no key it says what to set. Besides
+  `init --from-org` and `mcp --connect`, it is the only step that makes a network call; a
+  test checks that the others make none.
 - `policyascode learn` reads the local Claude Code and Codex session logs for this
   repository and suggests rules with tests: `require_approval` where a person said no,
   `deny` where a Claude Code permission entry stopped a call, and `require_approval` for risky

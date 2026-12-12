@@ -39,6 +39,6 @@ describe('the paid step', () => {
   it('help names the two steps that need an account', async () => {
     const r = await cli(['--help']);
     expect(r.out).toContain('preview');
-    expect(r.out).toContain('Only preview and\nmcp --connect need a PromptReports account.');
+    expect(r.out).toContain('Only preview, init --from-org and\nmcp --connect need a PromptReports account.');
   });
 });
