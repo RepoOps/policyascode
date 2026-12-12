@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp, hook and preview, and policy.config.ts.
+description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp and hook, and policy.config.ts.
 order: 2
 section: Reference
 ---
