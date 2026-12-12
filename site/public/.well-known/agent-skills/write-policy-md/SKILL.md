@@ -4,7 +4,7 @@ description: Write, test and build a POLICY.md with the policyascode CLI. Use wh
 license: CC-BY-4.0
 compatibility: Needs Node.js 20 or later and npx. The commands here run locally, make no network calls and need no account.
 metadata:
-  spec-version: "0.2"
+  spec-version: "0.1"
   homepage: https://policyascode.com
   spec: https://policyascode.com/spec.md
 ---
@@ -43,10 +43,10 @@ https://policyascode.com/docs/cli.md.
 ````md
 ---
 policy: my-repo
-spec: "0.2"
+spec: "0.1"
 default:
   effect: require_approval
-  approvers: [group:maintainers]
+  approvers: [role:maintainer]
 ---
 
 # How agents work in this repo
@@ -81,8 +81,7 @@ Never force push to main.
   With no default, an unmatched action gets `require_approval`.
 - `applies_to`: the targets to build, such as `[claude-code, codex]`.
 - `extends`: path to a parent `POLICY.md`, for a folder file.
-- `spec`: `"0.2"`, which needs policyascode 0.4.0 or later. A file with no `spec` is 0.1, where
-  `env` is a map and there is no `context`. Do not change an existing file's `spec` unasked.
+- `spec`: `"0.1"`.
 
 ## Rule fields
 
@@ -93,12 +92,9 @@ Never force push to main.
 - `match.when`: optional expression over `args`, `env` (a word such as `production`) and
   `context` (a map of facts).
 - `effect`: `auto_approve`, `require_approval` or `deny`.
-- `approvers`: `group:<name>`, `member:<id>`, `user:<email>` or `role:<name>` items, where the role
-  is owner, admin, policy_editor, approver, auditor or developer. Required for
-  `require_approval`.
+- `approvers`: `group:<name>` or `role:<name>` items. Required for `require_approval`.
 - Optional: `required_approvals`, `timeout` (`30m`, `4h`, `1d`), `escalate` (list of
-  `{ after, to }`), `on_expire` (`reject` or `deny`), `risk` (`low`, `medium`, `high` or
-  `critical`), `note` (why the rule is there, up to 200 characters).
+  `{ after, to }`), `on_expire` (`reject` or `deny`), `risk` (`high` or `critical`).
 
 Within one file, the first matching rule decides, so put narrow rules before broad ones.
 
@@ -130,11 +126,9 @@ ask people the org rule for the same action already names.
 
 ## Critical actions
 
-A rule that can auto-approve a key on the
-[critical key list](https://policyascode.com/critical-classes/v1.json) is a validation error.
-Other keys that start with `code.deploy.`, `database.migration.`, `access.`, `credentials.`,
-`bank.`, `payment.`, `payout.`, `members.` or `comms.public_statement.` give a warning. Use
-`require_approval` or `deny`.
+Keys starting with `code.deploy.`, `database.migration.`, `access.`, `credentials.`,
+`bank.`, `payment.`, `payout.`, `members.` or `comms.public_statement.` are critical.
+Giving one `auto_approve` is a validation warning. Use `require_approval` or `deny`.
 
 ## Targets
 
@@ -147,14 +141,14 @@ are enforced for those calls. Shell commands are read best effort: the hook cann
 only known at run time, scripts in files, or programs that build commands from input. File
 rules apply to the file tools and to commands whose words name the file (`>`, `>>`, `tee`,
 `cp`, `sed -i` and the like).
-Rules that read `env` or `context`, or name other actions, and every rule for Codex, Cursor and Copilot,
+Rules that read `env` or name other actions, and every rule for Codex, Cursor and Copilot,
 reach the tool as advice text. `json` writes `.policyascode/policy.json` for any agent or
 framework.
 
 ## Asking the policy at run time
 
 `npx -y policyascode mcp` starts a local MCP server over stdio. Its tool `policy_explain`
-takes `{ action, args?, env?, context? }` and returns the verdict, the rule that decided, the
+takes `{ action, args?, env? }` and returns the verdict, the rule that decided, the
 approvers, the section prose, the policy name and its digest. Its resource
 `policy://current` is the merged policy as Markdown. For Claude Code:
 `claude mcp add policyascode -- npx policyascode mcp`.

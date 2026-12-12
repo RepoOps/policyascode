@@ -1,6 +1,6 @@
 ---
 policy: support-agent
-spec: "0.2"
+spec: "0.1"
 applies_to: [json]
 default:
   effect: require_approval
@@ -21,8 +21,9 @@ server with `policy_explain`.
 
 Refunds over $1,000 are never issued by the agent; it hands the ticket to a person. Over
 $100, a support lead approves, and finance hears about it after two hours. Small refunds
-still need one click from the support lead on duty. The CLI warns when
-a rule lets a `payment.` action through on its own.
+still need one click from the support lead on duty. `payment.` is a critical class in
+v0.1: a rule that let the agent refund on its own would get a warning from the CLI, and
+PromptReports would still hold the refund for a person.
 
 ```rules
 - id: refund-over-limit
@@ -46,7 +47,7 @@ a rule lets a `payment.` action through on its own.
   match:
     action: payment.refund
   effect: require_approval
-  approvers: [group:support-lead-on-duty]
+  approvers: [role:support-lead-on-duty]
   timeout: 30m
   on_expire: reject
 ```

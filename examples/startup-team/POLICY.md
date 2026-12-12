@@ -1,6 +1,6 @@
 ---
 policy: startup-team
-spec: "0.2"
+spec: "0.1"
 default:
   effect: require_approval
   approvers: [group:eng]
@@ -72,7 +72,7 @@ backend group; if nobody answers in two hours, the CTO hears about it.
   timeout: 4h
   escalate:
     - after: 2h
-      to: group:cto
+      to: role:cto
   on_expire: reject
   risk: high
 ```
