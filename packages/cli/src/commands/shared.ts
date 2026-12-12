@@ -155,8 +155,16 @@ export async function loadSource(cwd: string, file?: string, noConfig = false): 
   return { ...policy, diagnostics, generated: { path: src.entry, content: text }, source: src.config, configFiles: loaded.files };
 }
 
-/** Load and print diagnostics. Returns undefined when there are errors. */
-export async function loadOrReport(opts: CommandOptions, quietWarnings = false, extraTargets: string[] = []): Promise<LoadedPolicy | undefined> {
+/**
+ * Load and print diagnostics. Returns undefined when there are errors. extraTargets, given the
+ * loaded policy, names the targets that packages provide, so their names in applies_to are not
+ * reported as unknown.
+ */
+export async function loadOrReport(
+  opts: CommandOptions,
+  quietWarnings = false,
+  extraTargets: (policy: LoadedPolicy) => Promise<string[]> = async () => [],
+): Promise<LoadedPolicy | undefined> {
   let policy: LoadedPolicy;
   try {
     policy = await loadSource(opts.cwd, opts.file, opts.noConfig);
@@ -170,10 +178,11 @@ export async function loadOrReport(opts: CommandOptions, quietWarnings = false, 
   if (policy.generatedFrom) {
     opts.io.err(`note: ${policy.source} says it was generated from ${policy.generatedFrom}. It was read as Markdown and ${policy.generatedFrom} was not run. After you change ${policy.generatedFrom}, run "policyascode build --file ${policy.generatedFrom}".`);
   }
+  const extra = await extraTargets(policy);
   for (const d of policy.diagnostics) {
     if (d.severity === 'warning' && quietWarnings) continue;
     // applies_to may name a target from a policyascode-target-<name> package.
-    if (d.code === 'front-matter/unknown-target' && extraTargets.some((n) => d.message.startsWith(`unknown target "${n}"`))) continue;
+    if (d.code === 'front-matter/unknown-target' && extra.some((n) => d.message.startsWith(`unknown target "${n}"`))) continue;
     opts.io.err(formatDiagnostic(d));
   }
   if (hasErrors(policy)) {
@@ -223,11 +232,31 @@ export function compileAll(policy: MergedPolicy, ctx: TargetContext, targets: Ta
   });
 }
 
-/** Targets from policyascode-target-<name> packages in the project, with any load problem printed as a note. */
-export async function projectTargets(opts: CommandOptions): Promise<Target[]> {
-  const found = await discoverTargets(opts.cwd, TARGETS.map((t) => t.name));
+/** The target names --target gives, or else applies_to. Only these may come from a package. */
+export function namedTargets(policy: MergedPolicy, flag?: string): string[] {
+  if (flag) return flag.split(',').map((s) => s.trim()).filter(Boolean);
+  return policy.appliesTo ?? [];
+}
+
+/**
+ * Targets from the policyascode-target-<name> packages that names asks for, with any load
+ * problem printed as a note. Importing a package runs its code, so a package not named here is
+ * never imported.
+ */
+export async function projectTargets(opts: CommandOptions, names: readonly string[]): Promise<Target[]> {
+  const found = await discoverTargets(opts.cwd, TARGETS.map((t) => t.name), names);
   for (const p of found.problems) opts.io.err(`note: skipped target package ${p}`);
   return found.targets.map((t) => t.target);
+}
+
+/** loadOrReport for build, diff and watch: also loads the package targets that --target or applies_to names. */
+export async function loadWithTargets(opts: CommandOptions, quietWarnings = false): Promise<{ policy: LoadedPolicy; extra: Target[] } | undefined> {
+  let extra: Target[] = [];
+  const policy = await loadOrReport(opts, quietWarnings, async (p) => {
+    extra = await projectTargets(opts, namedTargets(p, opts.target));
+    return extra.map((t) => t.name);
+  });
+  return policy ? { policy, extra } : undefined;
 }
 
 export function writeOutput(cwd: string, file: OutputFile): boolean {

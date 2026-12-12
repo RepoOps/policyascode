@@ -124,7 +124,7 @@ policyascode build --target json
 
 | Flag | Meaning |
 |---|---|
-| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. |
+| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=` or `cursor=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
 | `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
@@ -315,11 +315,13 @@ policyascode conformance --module ./src/index.mjs
 
 | Flag | Meaning |
 |---|---|
-| `--target <names>` | Check only these targets, comma separated. |
+| `--target <names>` | Check only these targets, comma separated. This is how to check a `policyascode-target-<name>` package. |
 | `--module <path>` | Also check the target this module exports (default export or `target`), for a target you are still writing. |
 
 `conformance` runs the checks every compiler target must pass, on the built-in targets and
-on each `policyascode-target-<name>` package in the project's `node_modules`. It prints
+on each `policyascode-target-<name>` package in the project's `node_modules` that `--target`
+names. Loading a package runs its code, so without `--target` it loads none: it lists the
+packages it found and checks only the built-in targets. It prints
 `pass` or `FAIL` per target, with the reason for each failed check, and exits with code 1
 when any target fails. The checks compile fixed policies in memory; nothing is read from or
 written to the repo. [Compilers](compilers.md#publishing-a-target) lists the checks and how

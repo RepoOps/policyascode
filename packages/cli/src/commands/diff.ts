@@ -1,10 +1,10 @@
 import { TargetError } from '../targets/index.js';
-import { UsageError, compileAll, fsContext, loadOrReport, projectTargets, selectTargets, type CommandOptions } from './shared.js';
+import { UsageError, compileAll, fsContext, loadWithTargets, selectTargets, type CommandOptions } from './shared.js';
 
 export async function diffCommand(opts: CommandOptions): Promise<number> {
-  const extra = await projectTargets(opts);
-  const policy = await loadOrReport(opts, true, extra.map((t) => t.name));
-  if (!policy) return 1;
+  const loaded = await loadWithTargets(opts, true);
+  if (!loaded) return 1;
+  const { policy, extra } = loaded;
   const ctx = fsContext(opts.cwd, opts);
   let compiled;
   try {

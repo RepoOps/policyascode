@@ -118,9 +118,11 @@ change text outside it. Every rule it does not turn into a tool setting belongs 
 
 A target can ship as its own npm package. Name it `policyascode-target-<name>` (a scope is
 fine: `@acme/policyascode-target-<name>`), export the target as the default export or as
-`target`, and give it the name `<name>`. The CLI finds every such package in the project's
-`node_modules`, and `build`, `diff` and `watch` use it when `--target` or `applies_to` names
-it. A package target is never picked by detection alone.
+`target`, and give it the name `<name>`. The CLI looks for such packages in the project's
+`node_modules`. Loading a package runs its code, so the CLI loads only the packages a person
+named: `build`, `diff` and `watch` load a package when `--target` or `applies_to` names it,
+and `conformance` when `--target` names it. A package nobody named is never loaded, and a
+package target is never picked by detection alone.
 
 ```js
 // policyascode-target-acme/index.mjs
@@ -136,7 +138,7 @@ export default {
 Every target, built in or from a package, must pass the shared conformance checks:
 
 ```sh
-policyascode conformance                     # built-in targets and every target package
+policyascode conformance                     # built-in targets; lists target packages
 policyascode conformance --target acme
 policyascode conformance --module ./src/index.mjs   # a target you are still writing
 ```

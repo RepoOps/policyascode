@@ -36,6 +36,10 @@ const result = await build({
   banner: { js: "import { createRequire as __pac_createRequire } from 'node:module'; const require = __pac_createRequire(import.meta.url);" },
 });
 
+// Which source files went into which output file, for the test that checks only the network
+// steps can reach the network. Kept out of dist so it is not published.
+writeFileSync(join(root, 'bundle.meta.json'), JSON.stringify(result.metafile));
+
 // Licenses of every package that ended up in the bundle.
 const packages = new Map();
 for (const input of Object.keys(result.metafile.inputs)) {
