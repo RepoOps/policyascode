@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { discoverTargets } from '../targets/discover.js';
-import { ConfigError, findConfig, generatedFrom, isConfigFile, loadConfigFile, renderConfig } from '../config/index.js';
+import { ConfigError, findConfig, generatedFrom, isConfigFile, loadConfig, renderConfig } from '../config/index.js';
 import { loadPolicy, hasErrors } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import { DEFAULT_TARGETS, TARGETS, TargetError, getTarget, normPath, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
@@ -32,6 +32,8 @@ export interface CommandOptions {
   hookFailOpen?: boolean;
   /** build, diff and watch: install the experimental Cursor hooks. */
   cursorHook?: boolean;
+  /** Never load policy.config.*: read POLICY.md or fail. */
+  noConfig?: boolean;
   io: Io;
 }
 
@@ -76,30 +78,54 @@ export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommand
 export interface PolicySource {
   /** The POLICY.md path, relative to cwd. For a config, the file build writes. */
   entry: string;
-  /** The config file, relative to cwd, when the policy is written as code. */
+  /** The config file, relative to cwd, when the policy is written as code and will be loaded. */
   config?: string;
+  /** The config a generated POLICY.md names, when that file is there. It is not loaded. */
+  generatedFrom?: string;
 }
 
 /**
- * --file wins. Without it, a policy.config.ts (or .mts, .js, .mjs) in cwd is the source when
- * POLICY.md is missing or was generated from it; a hand-written POLICY.md next to a config is an
- * error, because two sources would disagree.
+ * A policy.config.* file is code, so it is loaded in two cases only: --file names it, or there
+ * is no POLICY.md and no --file (and no --no-config). Every other run reads POLICY.md as
+ * Markdown, including a POLICY.md generated from a config. A hand-written POLICY.md next to a
+ * config is an error unless --file or --no-config picks POLICY.md, because two sources would
+ * disagree.
  */
-export function resolveSource(cwd: string, file?: string): PolicySource {
+export function resolveSource(cwd: string, file?: string, noConfig = false): PolicySource {
   if (file) {
-    if (!isConfigFile(file)) return { entry: file };
+    if (!isConfigFile(file)) return withMarker(cwd, { entry: file });
+    if (noConfig) throw new UsageError(`--no-config never loads a config, and --file names ${file}. Drop one of them.`);
     return { entry: normPath(join(dirname(file), POLICY_FILE)), config: normPath(file) };
   }
   const config = findConfig(cwd);
-  if (!config) return { entry: POLICY_FILE };
-  const md = join(cwd, POLICY_FILE);
-  if (existsSync(md)) {
-    const from = generatedFrom(readFileSync(md, 'utf8'));
-    if (from === undefined) {
+  if (existsSync(join(cwd, POLICY_FILE))) {
+    const src = withMarker(cwd, { entry: POLICY_FILE });
+    if (config && !noConfig && generatedFrom(readFileSync(join(cwd, POLICY_FILE), 'utf8')) === undefined) {
       throw new UsageError(`both ${POLICY_FILE} and ${config} are here, and ${POLICY_FILE} was not generated from ${config}. Keep one source: delete one, or pick with --file.`);
     }
+    return src;
   }
-  return { entry: POLICY_FILE, config };
+  if (noConfig) {
+    throw new UsageError(
+      `there is no ${POLICY_FILE} here, and --no-config means ${config ?? 'a policy.config file'} is not loaded. Write one with "policyascode init", or ${config ? `build it from ${config} with "policyascode build --file ${config}"` : 'drop --no-config'}.`,
+    );
+  }
+  return config ? { entry: POLICY_FILE, config } : { entry: POLICY_FILE };
+}
+
+/** Add generatedFrom when the POLICY.md says it came from a config that is there. */
+function withMarker(cwd: string, src: PolicySource): PolicySource {
+  const md = join(cwd, src.entry);
+  if (!existsSync(md)) return src;
+  let from: string | undefined;
+  try {
+    from = generatedFrom(readFileSync(md, 'utf8'));
+  } catch {
+    return src;
+  }
+  if (!from) return src;
+  const config = normPath(join(dirname(src.entry), from));
+  return existsSync(join(cwd, config)) ? { ...src, generatedFrom: config } : src;
 }
 
 export interface LoadedPolicy extends MergedPolicy {
@@ -107,14 +133,18 @@ export interface LoadedPolicy extends MergedPolicy {
   generated?: OutputFile;
   /** The file a person edits: POLICY.md or the config. */
   source: string;
+  /** For a config: the config and the local files it imports, absolute. */
+  configFiles?: string[];
+  /** The config a generated POLICY.md names, when that file is there. It was not loaded. */
+  generatedFrom?: string;
 }
 
 /** Load the merged policy from POLICY.md or a config file. Diagnostics are returned, not printed. */
-export async function loadSource(cwd: string, file?: string): Promise<LoadedPolicy> {
-  const src = resolveSource(cwd, file);
-  if (!src.config) return { ...loadPolicy(src.entry, { cwd }), source: src.entry };
-  const cfg = await loadConfigFile(resolve(cwd, src.config));
-  const text = renderConfig(cfg, basename(src.config));
+export async function loadSource(cwd: string, file?: string, noConfig = false): Promise<LoadedPolicy> {
+  const src = resolveSource(cwd, file, noConfig);
+  if (!src.config) return { ...loadPolicy(src.entry, { cwd }), source: src.entry, ...(src.generatedFrom ? { generatedFrom: src.generatedFrom } : {}) };
+  const loaded = await loadConfig(resolve(cwd, src.config));
+  const text = renderConfig(loaded.config, basename(src.config));
   const mdAbs = resolve(cwd, src.entry);
   const policy = loadPolicy(src.entry, {
     cwd,
@@ -122,20 +152,23 @@ export async function loadSource(cwd: string, file?: string): Promise<LoadedPoli
   });
   const shown = `${src.config} (as ${src.entry})`;
   const diagnostics = policy.diagnostics.map((d) => (d.file === src.entry ? { ...d, file: shown } : d));
-  return { ...policy, diagnostics, generated: { path: src.entry, content: text }, source: src.config };
+  return { ...policy, diagnostics, generated: { path: src.entry, content: text }, source: src.config, configFiles: loaded.files };
 }
 
 /** Load and print diagnostics. Returns undefined when there are errors. */
 export async function loadOrReport(opts: CommandOptions, quietWarnings = false, extraTargets: string[] = []): Promise<LoadedPolicy | undefined> {
   let policy: LoadedPolicy;
   try {
-    policy = await loadSource(opts.cwd, opts.file);
+    policy = await loadSource(opts.cwd, opts.file, opts.noConfig);
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
       opts.io.err(`error: ${e.message}`);
       return undefined;
     }
     throw e;
+  }
+  if (policy.generatedFrom) {
+    opts.io.err(`note: ${policy.source} says it was generated from ${policy.generatedFrom}. It was read as Markdown and ${policy.generatedFrom} was not run. After you change ${policy.generatedFrom}, run "policyascode build --file ${policy.generatedFrom}".`);
   }
   for (const d of policy.diagnostics) {
     if (d.severity === 'warning' && quietWarnings) continue;

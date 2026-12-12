@@ -9,7 +9,7 @@
   "scripts": {
     "test": "npm -w packages/cli test",
     "build": "npm -w packages/cli run build && npm -w site run build",
-    "policy:test": "node packages/cli/dist/cli.js test",
+    "policy:test": "node packages/cli/dist/cli.js test --file POLICY.md",
     "policy:build": "node scripts/policy.mjs build",
     "policy:diff": "node scripts/policy.mjs diff"
   }

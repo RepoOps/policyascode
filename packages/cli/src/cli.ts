@@ -58,12 +58,16 @@ Commands:
               Needs PromptReports; prints how to get it and exits 1.
 
 The policy can also be written as code in policy.config.ts (or .mts, .js, .mjs) with
-definePolicy from @policyascode/cli. build, test, diff, validate and watch read it when
-there is no hand-written POLICY.md, and build writes the POLICY.md it stands for.
+definePolicy from @policyascode/cli. That file is code: loading it runs it with your
+permissions. The CLI loads it only when --file names it, or when there is no POLICY.md
+and no --file. A POLICY.md that build generated from it is read as Markdown and the config
+is not run; to rebuild that POLICY.md, run build --file policy.config.ts. In CI, pass
+--file POLICY.md (or --no-config) so a config in a pull request never runs.
 
 Options:
   --cwd <dir>        Run in this folder instead of the current one
   --file <path>      Policy file to read (default: POLICY.md, else policy.config.ts)
+  --no-config        Never load policy.config.*: read POLICY.md, or fail when there is none
   --target <names>   build, diff, watch or conformance only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
@@ -112,6 +116,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       options: {
         cwd: { type: 'string' },
         file: { type: 'string' },
+        'no-config': { type: 'boolean' },
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
@@ -199,6 +204,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --module works with conformance');
     return 1;
   }
+  if (values['no-config'] && !['build', 'test', 'diff', 'validate', 'watch', 'learn', 'say'].includes(command)) {
+    io.err('error: --no-config works with build, test, diff, validate, watch, learn and say');
+    return 1;
+  }
   if (values.target && !['build', 'diff', 'watch', 'conformance'].includes(command)) {
     io.err('error: --target works with build, diff, watch and conformance');
     return 1;
@@ -214,6 +223,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   const opts = {
     cwd: resolve(values.cwd ?? process.cwd()),
     ...(values.file ? { file: values.file } : {}),
+    ...(values['no-config'] ? { noConfig: true } : {}),
     ...(values.target ? { target: values.target } : {}),
     ...(hookCommand !== undefined ? { hookCommand } : {}),
     ...(Object.keys(hookCommands).length ? { hookCommands } : {}),

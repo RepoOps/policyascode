@@ -57,13 +57,15 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `test` | Runs every `tests` block. |
 | `diff` | Shows what `build` would change. |
 | `learn` | Suggests rules, with tests, from your local Claude Code and Codex session logs. Sends nothing. |
-| `watch` | Rebuilds each time POLICY.md, a file it extends or `policy.config.ts` changes. |
+| `watch` | Rebuilds each time POLICY.md, a file it extends, or `policy.config.ts` and the files it imports change. |
 | `say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `conformance` | Runs the checks every compiler target must pass, built in or from a `policyascode-target-<name>` package. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. `--connect` answers from your organization's live policy in PromptReports (`PROMPTREPORTS_TOKEN`), and from POLICY.md when it cannot. |
 | `preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks the tool calls it maps against POLICY.md and blocks or asks before they run. Install the package in the repo (`npm install --save-dev policyascode`) so the hook does not start npx on each call. |
+
+A `policy.config.ts` runs as code with your permissions. The CLI loads it only when `--file` names it, or when there is no POLICY.md; `--no-config` never loads it. In CI, pass `--file POLICY.md`.
 
 Add it to any MCP client:
 

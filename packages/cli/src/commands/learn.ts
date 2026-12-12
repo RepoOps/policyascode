@@ -33,7 +33,7 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
 
   let src;
   try {
-    src = resolveSource(opts.cwd, opts.file);
+    src = resolveSource(opts.cwd, opts.file, opts.noConfig);
   } catch (e) {
     io.err(`error: ${(e as Error).message}`);
     return 1;
@@ -41,7 +41,7 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   const file = src.entry;
   const abs = resolve(opts.cwd, file);
   const exists = existsSync(abs) || Boolean(src.config);
-  const loaded = exists ? await loadSource(opts.cwd, opts.file).catch(() => undefined) : undefined;
+  const loaded = exists ? await loadSource(opts.cwd, opts.file, opts.noConfig).catch(() => undefined) : undefined;
   const usable = loaded && !loaded.diagnostics.some((d) => d.severity === 'error') ? loaded : undefined;
   if (exists && !usable) {
     io.err(`error: ${src.config ?? file} has errors; run "policyascode validate" and fix them first.`);
@@ -73,8 +73,8 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
     io.out(`Review them, then run "policyascode learn --write" to add them to ${file}, or copy the ones you want.`);
     return 0;
   }
-  if (src.config) {
-    io.err(`error: the policy is written in ${src.config}; copy the rules you want into it. learn --write only edits a POLICY.md.`);
+  if (src.config || src.generatedFrom) {
+    io.err(`error: the policy is written in ${src.config ?? src.generatedFrom}; copy the rules you want into it. learn --write only edits a POLICY.md.`);
     return 1;
   }
   if (text === undefined) {

@@ -15,6 +15,9 @@ if (command !== 'build' && command !== 'diff') {
 const args = [
   'packages/cli/dist/cli.js',
   command,
+  // Read POLICY.md as Markdown: never load a policy.config file as code.
+  '--file',
+  'POLICY.md',
   '--target',
   'claude-code,codex,cursor,copilot',
   '--hook-command',

@@ -676,8 +676,14 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
 
   let best: Match | undefined;
   let builtIn: { action: ToolAction; reason: string } | undefined;
-  const protectedReason = (a: ToolAction, rel: string) =>
-    `policyascode: ${a.action} (path="${rel}") ${a.remove ? 'deletes or moves' : a.replace ? 'replaces' : 'changes'} a POLICY.md file, the settings that run agent hooks (Claude Code, Codex, Cursor), or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
+  const protectedReason = (a: ToolAction, rel: string) => {
+    const verb = a.remove ? 'deletes or moves' : a.replace ? 'replaces' : 'changes';
+    const name = rel.replace(/^.*[\\/]/, '');
+    if (CONFIG_FILES.includes(name.toLowerCase())) {
+      return `policyascode: ${a.action} (path="${rel}") ${verb} ${name}, the policy written as code that build renders POLICY.md from. It decides what agents may do, so a person approves each change.`;
+    }
+    return `policyascode: ${a.action} (path="${rel}") ${verb} a POLICY.md file, the settings that run agent hooks (Claude Code, Codex, Cursor), or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
+  };
   const consider = (v: Match) => {
     if (!best || STRICTNESS[v.decision.effect] > STRICTNESS[best.decision.effect]) best = v;
   };
