@@ -483,6 +483,11 @@ export interface HookOptions {
   caseInsensitive?: boolean;
   /** Read a Bash command as both a POSIX shell and a PowerShell command line. */
   bothShells?: boolean;
+  /**
+   * Installed through device management (build --managed) for every session on the machine:
+   * a repository with no POLICY.md gets no decision, and the managed deny and ask entries apply.
+   */
+  managed?: boolean;
 }
 
 interface Loaded {
@@ -588,6 +593,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
   const start = opts.cwd ?? opts.projectDir ?? (inputCwd ? gitRoot(inputCwd) ?? inputCwd : undefined) ?? process.cwd();
   const entry = findPolicy(start, file);
   if (!entry) {
+    if (opts.managed) return undefined;
     return ask(`policyascode: no ${file} found from ${start}, but ${host.hookFile} runs the policyascode hook. Restore ${file}, or remove the hook entry, then try again.`);
   }
   const cache = new Map<string, Loaded | string>();

@@ -53,7 +53,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | Command | What it does |
 |---|---|
 | `policyascode` / `init` | Writes a starter POLICY.md from your existing AGENTS.md, CLAUDE.md and other files. Never overwrites one. `--from-org` starts from your organization's PromptCompute policy instead (`PROMPTCOMPUTE_API_KEY`). |
-| `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. |
+| `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. `--managed` writes the Claude Code and Codex managed settings for device management instead. |
 | `test` | Runs every `tests` block. |
 | `diff` | Shows what `build` would change. |
 | `learn` | Suggests rules, with tests, from your local Claude Code and Codex session logs. Sends nothing. |

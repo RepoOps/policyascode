@@ -210,7 +210,11 @@ again after a build changes the entry.
 ## Org-wide settings
 
 Codex also reads hooks from a system `hooks.json` and from `requirements.toml`, which an
-administrator manages, and those are trusted by policy. See OpenAI's Codex documentation.
-policyascode does not write them. `[features] hooks = false` in a config file turns hooks
-off, and `allow_managed_hooks_only = true` in `requirements.toml` ignores project hooks,
-including this one.
+administrator manages, and those are trusted by policy without a review.
+`policyascode build --managed` writes a `requirements.toml` with the hook, `[features] hooks =
+true` pinned and `allow_managed_hooks_only = true`, so a person cannot turn the hook off. See
+[Managed devices](managed-devices.md).
+
+Without it, `[features] hooks = false` in a config file turns hooks off, and
+`allow_managed_hooks_only = true` in a `requirements.toml` someone else wrote ignores project
+hooks, including this one.

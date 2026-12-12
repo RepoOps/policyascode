@@ -134,7 +134,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | Command | What it does |
 |---|---|
 | `policyascode` or `policyascode init` | Finds your AI tools in the repo and on your machine and writes a starter POLICY.md from what is already set. Never overwrites one. `--from-org` starts from your organization's PromptCompute policy instead. |
-| `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. |
+| `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. `--managed` writes the Claude Code and Codex managed settings for device management instead. |
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
 | `policyascode learn` | Suggests rules, with tests, from your local agent session logs. Sends nothing; writes only with `--write`. |

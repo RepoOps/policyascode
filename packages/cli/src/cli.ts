@@ -32,6 +32,7 @@ Commands:
               policy instead, with PROMPTCOMPUTE_API_KEY or --key.
   build       Validate, merge and write each target's files, then print which rules
               each target enforces and which it can only pass on as advice.
+              --managed writes the device-management form instead.
   test        Run every tests block against the merged policy. Exits 1 on a miss.
   diff        Show what build would change, without writing anything.
   watch       Build, then build again each time POLICY.md, policy.config.ts or a file
@@ -81,6 +82,17 @@ Options:
                      entries always fail open)
   --cursor-hook      build, diff, watch: also install the experimental Cursor hooks
                      in .cursor/hooks.json (not yet run in Cursor itself)
+  --managed          build: write the device-management form of the Claude Code and
+                     Codex files (managed-settings.json, requirements.toml and macOS
+                     profiles) to .policyascode/managed, instead of the repo files.
+                     hook: the copy device management installed; a repo with no
+                     POLICY.md gets no decision
+  --out <dir>        build --managed: write here instead of .policyascode/managed
+  --managed-dir <d>  build --managed: where policyascode is installed on macOS and
+                     Linux (default /opt/policyascode)
+  --managed-dir-windows <d>
+                     build --managed: the same on Windows (default
+                     C:\\Program Files\\policyascode)
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
   --include-personal init: also turn the deny and ask entries in your personal settings
@@ -132,6 +144,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         module: { type: 'string' },
         'repo-only': { type: 'boolean' },
         'include-personal': { type: 'boolean' },
+        managed: { type: 'boolean' },
+        out: { type: 'string' },
+        'managed-dir': { type: 'string' },
+        'managed-dir-windows': { type: 'string' },
         connect: { type: 'boolean' },
         'from-org': { type: 'boolean' },
         key: { type: 'string' },
@@ -179,6 +195,18 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if ((values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook']) && !['build', 'diff', 'watch'].includes(command)) {
     io.err('error: --hook-command, --hook-fail-open and --cursor-hook work with build, diff and watch');
+    return 1;
+  }
+  if (values.managed && command !== 'build' && command !== 'hook') {
+    io.err('error: --managed works with build and hook');
+    return 1;
+  }
+  if ((values.out !== undefined || values['managed-dir'] !== undefined || values['managed-dir-windows'] !== undefined) && !(command === 'build' && values.managed)) {
+    io.err('error: --out, --managed-dir and --managed-dir-windows work with build --managed');
+    return 1;
+  }
+  if (values.managed && command === 'build' && (values.target || values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook'])) {
+    io.err('error: build --managed writes the Claude Code and Codex managed files only; --target, --hook-command, --hook-fail-open and --cursor-hook do not apply');
     return 1;
   }
   if (values['repo-only'] && command !== 'init') {
@@ -250,6 +278,15 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         if (code === 0) opts.io.out(DOCS_LINE);
         return code;
       }
+      if (command === 'build' && values.managed) {
+        const { buildManagedCommand } = await import('./commands/managed.js');
+        return buildManagedCommand({
+          ...opts,
+          ...(values.out !== undefined ? { out: values.out } : {}),
+          ...(values['managed-dir'] !== undefined ? { managedDir: values['managed-dir'] } : {}),
+          ...(values['managed-dir-windows'] !== undefined ? { managedDirWindows: values['managed-dir-windows'] } : {}),
+        });
+      }
       const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']) }) : await buildCommand(opts);
       if (code === 0) opts.io.out(DOCS_LINE);
       return code;
@@ -301,6 +338,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         ...(values.cwd ? { cwd: opts.cwd } : {}),
         ...(opts.file ? { file: opts.file } : {}),
         ...(projectDir ? { projectDir } : {}),
+        ...(values.managed ? { managed: true } : {}),
       };
       let out: string;
       if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
