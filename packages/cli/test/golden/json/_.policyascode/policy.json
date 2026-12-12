@@ -18,7 +18,11 @@
     "copilot",
     "json"
   ],
-  "evaluation": "Within each file, rules are checked in order and the first match is that file's answer. Across files the strictest answer wins (deny, then require_approval, then auto_approve). If no file matches, default applies; with no default the result is require_approval.",
+  "evaluation": "Within each file, rules are checked in order and the first match is that file's answer. Across files the strictest answer wins (deny, then require_approval, then auto_approve). If no file matches, default applies; with no default the result is require_approval. An old action key in action_aliases counts as its new key, so the pattern git.* matches code.branch.push.",
+  "action_aliases": {
+    "git.push": "code.branch.push",
+    "shell.exec": "shell.command.run"
+  },
   "default": {
     "effect": "require_approval",
     "approvers": [

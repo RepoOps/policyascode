@@ -162,9 +162,21 @@ All notable changes to this project are listed here. The format follows
 ### Deprecated
 
 - `git.push`. A rule or test that names it, or the glob `git.*`, still matches a branch push,
-  and `validate` warns with `action/old-key` and names the new key.
+  and `validate` and `build` warn with `action/old-key` (a warning, not an error) and name the
+  new key. Before, `git.*` matched without a warning.
 - `shell.exec`, the same way: a rule or test that names it still matches a shell command, and
-  `validate` warns.
+  `validate` and `build` warn.
+- `docs/spec.md` names `code.branch.push` and `shell.command.run` as the preferred keys and
+  adds a table of old keys (old key, new key, since). What a rule means is unchanged.
+- `.policyascode/policy.json` (the `json` target) writes a rule or test that uses an old key
+  with the new key, and lists the old names in `action_aliases`, so a reader that compares
+  keys decides like the hook. `policy_org` sends the new key to PromptReports when it is
+  asked about an old one.
+- A test runs the 0.3.0 hook on a POLICY.md written for 0.2.0 and checks that it decides each
+  of 34 recorded tool calls as 0.2.0 did. The only differences are the new protections for
+  `policy.config.ts`, `.codex/hooks.json` and `.cursor/hooks.json`, which ask where 0.2.0
+  said nothing. The 0.2.0 examples' `tests` blocks pass unchanged, and `build` writes the same
+  Claude Code permission entries for them as for the same files with the new keys.
 
 ## [0.2.0] - 2026-12-11
 

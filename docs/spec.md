@@ -157,6 +157,23 @@ sends them for Claude Code's tool calls:
 `args.path` is relative to the folder of the org file, with forward slashes. A path outside
 that folder is absolute, also with forward slashes.
 
+#### Old action keys
+
+Two keys were renamed to match the PromptReports action catalog. The new names are the
+preferred ones. The old names still work everywhere a key is matched (rules, `tests`
+blocks, the hooks, `policy_explain` and the `json` target): an old key counts as its new
+key on both sides, so a rule with `git.push` matches a `code.branch.push` call, and a
+pattern such as `git.*` that reaches the new key only through the old name matches it
+too. `validate` and `build` print a warning for each old key and name the new one.
+
+| Old key | New key | Since |
+|---|---|---|
+| `git.push` | `code.branch.push` | 0.3.0 |
+| `shell.exec` | `shell.command.run` | 0.3.0 |
+
+A pattern written for the new names, such as `code.*` or `code.branch.*`, also covers a
+push named with the old key.
+
 Other keys are free for you and for tools to define. Keep them short and stable, and put
 the most general part first (`payment.refund`, not `refund.payment`), so `*` patterns work.
 

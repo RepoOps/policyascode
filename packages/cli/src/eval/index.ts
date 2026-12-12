@@ -40,6 +40,17 @@ export function canonicalAction(action: string): string {
 }
 
 /**
+ * The renamed keys a rule pattern reaches only through an old name: `git.push` itself, or a
+ * wildcard such as `git.*` that matches `git.push` but not `code.branch.push`. `validate` and
+ * `build` warn about each one. `shell.*` reaches `shell.command.run` directly, so it is not listed.
+ */
+export function oldKeysIn(pattern: string): Array<{ old: string; now: string }> {
+  return Object.entries(OLD_ACTION_KEYS)
+    .filter(([old, now]) => keyMatches(pattern, old) && !keyMatches(pattern, now))
+    .map(([old, now]) => ({ old, now }));
+}
+
+/**
  * `code.deploy.*` matches `code.deploy.prod` and `code.deploy.prod.eu` but not `code.deploy`.
  * A pattern without `*` matches only the same key. `*` alone matches every action.
  * Old keys count as their replacements on both sides, so `git.push` and `git.*` still match a

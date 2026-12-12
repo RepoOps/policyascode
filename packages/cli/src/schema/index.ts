@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { packageRoot } from '../version.js';
 import type { Diagnostic, Effect, Loc, ParsedPolicy, ParsedRule, RuleBody } from '../types.js';
 import { EFFECTS } from '../types.js';
-import { checkActionPattern, OLD_ACTION_KEYS } from '../eval/index.js';
+import { checkActionPattern, oldKeysIn, OLD_ACTION_KEYS } from '../eval/index.js';
 import { checkExpr, parseExpr, ExprError } from '../eval/expr.js';
 
 export const TARGET_NAMES = ['claude-code', 'codex', 'cursor', 'copilot', 'json'] as const;
@@ -163,6 +163,7 @@ function validateRule(rule: ParsedRule, file: string, seen: Map<string, Loc>, er
       const problem = checkActionPattern(action);
       if (problem) err(at('match.action'), 'rule/action', problem);
       else if (OLD_ACTION_KEYS[action]) warn(at('match.action'), 'action/old-key', oldKeyMessage(action));
+      else for (const k of oldKeysIn(action)) warn(at('match.action'), 'action/old-key', `${action} matches ${k.now} only through its old name ${k.old}; it still matches, but name ${k.now} (or a pattern such as ${k.now.split('.').slice(0, -1).join('.')}.*) instead`);
     }
     const when = b.match.when;
     if (when !== undefined && when !== null) {
