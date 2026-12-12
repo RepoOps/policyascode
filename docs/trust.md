@@ -20,6 +20,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, and the VS Code extension folder names. Personal settings (`.claude/settings.local.json`, `~/.claude/settings.json`) are read for a count only, unless you pass `--include-personal`. Entries that look like secrets are never copied or printed. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
 | `init --from-org` | `PROMPTCOMPUTE_API_KEY` or `--key`, and the answer from PromptCompute. Nothing in the repo or on this machine. | `POLICY.md`, only if none exists | One `GET https://api.promptcompute.ai/v1/policies/export`, with the key as a bearer token |
 | `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
+| `build --managed` | `POLICY.md` and its `extends` chain | `.policyascode/managed/`, or `--out` | Nothing |
 | `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
 | `validate` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
@@ -29,6 +30,10 @@ The key and the token come from an environment variable or a flag for that run. 
 | `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. Actions that look like they hold a secret are dropped before anything is printed or written. | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 | `mcp --connect` | The same, and `PROMPTREPORTS_TOKEN` or `--key` | Nothing | Each `policy_explain` question (action, arguments, agent, workflow) to `https://mcp.promptreports.ai/mcp`, with the token as a bearer token. The answers go back to the MCP client. |
+
+`npx policyascode` downloads the package from the npm registry the first time you run it.
+That is npm's network call, not ours. Install the package as a dev dependency if you want
+to pin the version.
 
 ## policy.config files run as code
 
@@ -41,10 +46,6 @@ is not run. `--no-config` never loads a config. The hook and `mcp` never load on
 pass `--file POLICY.md` to each command so a pull request that adds a config cannot run code
 there (see [GitHub Actions](guides/github-actions.md)). When the CLI does load a config, it
 writes the compiled copy to the system temp folder and removes it after the import.
-
-`npx policyascode` downloads the package from the npm registry the first time you run it.
-That is npm's network call, not ours. Install the package as a dev dependency if you want
-to pin the version.
 
 ## Enforced and advice
 
@@ -76,6 +77,11 @@ Today:
   reads; they have not been run in Cursor itself yet, and edits by Cursor's file edit tool are
   not checked.
 - Copilot gets every rule as text. They are advice there.
+- `build --managed` writes the Claude Code managed settings and the Codex `requirements.toml`
+  that an administrator installs or pushes through device management. With them, only managed
+  hooks run, local permission rules cannot loosen the managed deny and ask entries, and hooks
+  cannot be turned off from user settings. Cursor and Copilot have no such form, so their rules
+  stay advice. See [Managed devices](guides/managed-devices.md).
 - The `json` target and the MCP server give the full rules to any program that checks them.
 - Coming: PromptReports will enforce these rules for actions routed through it, and will hold
   critical actions for a person even when a rule says `auto_approve`.

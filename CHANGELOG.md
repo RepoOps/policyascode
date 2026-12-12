@@ -8,6 +8,17 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `policyascode build --managed` writes the device-management form of the Claude Code and
+  Codex files to `.policyascode/managed/`: Claude Code `managed-settings.json` for macOS and
+  Linux and for Windows (the hook with `"onFailure": "block"`, `allowManagedHooksOnly`,
+  `allowManagedPermissionRulesOnly`, the deny and ask entries and
+  `permissions.disableBypassPermissionsMode: "disable"`), Codex `requirements.toml` (the hook,
+  `allow_managed_hooks_only` and `[features] hooks = true`), and a macOS managed preferences
+  payload for each. `--out`, `--managed-dir` and `--managed-dir-windows` set where they go and
+  where policyascode is installed. Cursor and Copilot have no managed hook, so their rules stay
+  advice. New guide: Managed devices.
+- `policyascode hook <tool> --managed`: in a repository with no POLICY.md, the managed hook
+  gives no decision instead of asking.
 - `policyascode init --from-org` writes POLICY.md from your organization's current
   PromptCompute policy. It calls `GET /v1/policies/export` with one of the organization's own
   API keys (`approvals:read`) from `PROMPTCOMPUTE_API_KEY` or `--key`, writes the `policy_md`
@@ -21,7 +32,6 @@ All notable changes to this project are listed here. The format follows
   answer, the answer comes from the local POLICY.md with `source: "local"` and a note saying
   why. Without a token it still says it needs PromptReports and exits 1. `mcp` without
   `--connect` is unchanged and makes no network call.
-
 - `policyascode say "<sentence>"` drafts a rule and tests from one sentence with your own
   Anthropic or OpenAI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`; `--provider`, `--model`,
   `POLICYASCODE_MODEL`). It sends the sentence and the rule field definitions and nothing

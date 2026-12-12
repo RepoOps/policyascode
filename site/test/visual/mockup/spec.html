@@ -236,6 +236,36 @@ sends them for Claude Code's tool calls:</p>
 </table>
 <p><code>args.path</code> is relative to the folder of the org file, with forward slashes. A path outside
 that folder is absolute, also with forward slashes.</p>
+<h4 id="old-action-keys">Old action keys</h4>
+<p>Two keys were renamed to match the PromptReports action catalog. The new names are the
+preferred ones. The old names still work everywhere a key is matched (rules, <code>tests</code>
+blocks, the hooks, <code>policy_explain</code> and the <code>json</code> target): an old key counts as its new
+key on both sides, so a rule with <code>git.push</code> matches a <code>code.branch.push</code> call, and a
+pattern such as <code>git.*</code> that reaches the new key only through the old name matches it
+too. <code>validate</code> and <code>build</code> print a warning for each old key and name the new one.</p>
+<table>
+<thead>
+<tr>
+<th>Old key</th>
+<th>New key</th>
+<th>Since</th>
+</tr>
+</thead>
+<tbody>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L164" title="Opens line 164 of docs/spec.md on GitHub">
+<td><code>git.push</code></td>
+<td><code>code.branch.push</code></td>
+<td>0.3.0</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L165" title="Opens line 165 of docs/spec.md on GitHub">
+<td><code>shell.exec</code></td>
+<td><code>shell.command.run</code></td>
+<td>0.3.0</td>
+</tr>
+</tbody>
+</table>
+<p>A pattern written for the new names, such as <code>code.*</code> or <code>code.branch.*</code>, also covers a
+push named with the old key.</p>
 <p>Other keys are free for you and for tools to define. Keep them short and stable, and put
 the most general part first (<code>payment.refund</code>, not <code>refund.payment</code>), so <code>*</code> patterns work.</p>
 <h2 id="when-expressions">When expressions</h2>
@@ -250,27 +280,27 @@ facts about where the action runs.</p>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L164" title="Opens line 164 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L181" title="Opens line 181 of docs/spec.md on GitHub">
 <td>Comparison</td>
 <td><code>==</code> <code>!=</code> <code>&#x3C;</code> <code>&#x3C;=</code> <code>></code> <code>>=</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L165" title="Opens line 165 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L182" title="Opens line 182 of docs/spec.md on GitHub">
 <td>Logic</td>
 <td><code>&#x26;&#x26;</code> <code>||</code> <code>!</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L166" title="Opens line 166 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L183" title="Opens line 183 of docs/spec.md on GitHub">
 <td>Membership</td>
 <td><code>x in ['a', 'b']</code>, with a list literal or a path that holds a list</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L167" title="Opens line 167 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L184" title="Opens line 184 of docs/spec.md on GitHub">
 <td>Functions</td>
 <td><code>size(x)</code>, <code>x.startsWith(s)</code>, <code>x.endsWith(s)</code>, <code>x.contains(s)</code>, <code>glob(x, pattern)</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L168" title="Opens line 168 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L185" title="Opens line 185 of docs/spec.md on GitHub">
 <td>Literals</td>
 <td>strings in single or double quotes, numbers, <code>true</code>, <code>false</code>, lists in <code>[ ]</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L169" title="Opens line 169 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L186" title="Opens line 186 of docs/spec.md on GitHub">
 <td>Paths</td>
 <td>dotted names starting at <code>args</code> or <code>env</code>, such as <code>args.branch</code></td>
 </tr>
@@ -304,22 +334,22 @@ the test.</p>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L201" title="Opens line 201 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L218" title="Opens line 218 of docs/spec.md on GitHub">
 <td><code>action</code></td>
 <td>yes</td>
 <td>The action key to check.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L202" title="Opens line 202 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L219" title="Opens line 219 of docs/spec.md on GitHub">
 <td><code>args</code></td>
 <td>no</td>
 <td>A map passed as <code>args</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L203" title="Opens line 203 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L220" title="Opens line 220 of docs/spec.md on GitHub">
 <td><code>env</code></td>
 <td>no</td>
 <td>A map passed as <code>env</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L204" title="Opens line 204 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L221" title="Opens line 221 of docs/spec.md on GitHub">
 <td><code>expect</code></td>
 <td>yes</td>
 <td>The effect you expect: <code>auto_approve</code>, <code>require_approval</code> or <code>deny</code>.</td>

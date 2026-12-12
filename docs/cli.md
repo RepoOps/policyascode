@@ -137,6 +137,7 @@ policyascode build --target json
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=` or `cursor=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
 | `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
+| `--managed` | Write the device-management form of the Claude Code and Codex files instead of the repo files. See below. |
 
 `build` validates the policy, merges the `extends` chain, and writes the files for each
 target. Without `--target`, it builds the targets named in `applies_to`. When a file has no
@@ -156,6 +157,36 @@ could not confirm an earlier build added it. Read it after every change; a rule 
 a tool to block may only reach that tool as text.
 
 If validation fails, `build` writes nothing and exits with code 1.
+
+### build --managed
+
+```sh
+policyascode build --managed
+```
+
+`build --managed` writes the files an administrator installs, or pushes through device
+management, so a person cannot turn the hook off or loosen the rules with local settings. It
+writes them to `.policyascode/managed/` and changes no other file:
+
+- `claude-code/macos-linux/managed-settings.json` and `claude-code/windows/managed-settings.json`:
+  the hook with `"onFailure": "block"`, `allowManagedHooksOnly`, `allowManagedPermissionRulesOnly`,
+  the deny and ask entries, and `permissions.disableBypassPermissionsMode: "disable"`;
+- `claude-code/com.anthropic.claudecode.plist`: the same settings for a macOS profile;
+- `codex/requirements.toml`: the hook, `allow_managed_hooks_only = true` and `[features] hooks = true`;
+- `codex/com.openai.codex.plist`: the same, as `requirements_toml_base64` for a macOS profile.
+
+The hooks run `node <install folder>/node_modules/policyascode/dist/cli.js hook <tool> --managed`.
+
+| Flag | Meaning |
+|---|---|
+| `--out <dir>` | Write the files here instead of `.policyascode/managed`. |
+| `--managed-dir <dir>` | Where policyascode is installed on macOS and Linux. Default: `/opt/policyascode`. |
+| `--managed-dir-windows <dir>` | The same on Windows. Default: `C:\Program Files\policyascode`. |
+
+`--target`, `--hook-command`, `--hook-fail-open` and `--cursor-hook` do not apply. Cursor and
+Copilot have no hook that device management can require, so their rules stay advice; the
+command says so. [Managed devices](guides/managed-devices.md) has the install paths and the
+limits.
 
 The files each target writes are listed in [Compilers](compilers.md).
 
@@ -428,6 +459,10 @@ one can approve there. It always exits with code 0. It reads the policy files, `
 the way to a path, and, for a few commands, a folder's contents, a patch file or
 `git status`; it makes no network call. `--cwd` and `--file` work as
 for the other commands. The [Claude Code guide](guides/claude-code.md) has the full mapping.
+
+With `--managed`, the form `build --managed` installs for every session on a machine, a
+repository with no `POLICY.md` gets no decision instead of `ask`; the managed deny and ask
+entries still apply there.
 
 `hook codex` reads Codex's `PreToolUse` input, which has the same shape, and runs the same
 checks. Codex hooks cannot ask, so it prints `deny` where `hook claude-code` would print

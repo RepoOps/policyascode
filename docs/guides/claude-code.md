@@ -327,8 +327,12 @@ To check in CI that the committed files match `POLICY.md`, see
 
 ## Org-wide settings
 
-Claude Code also has settings that an administrator manages for a whole organization. For
-where those live and how they rank against project settings, see Anthropic's Claude Code
-documentation. policyascode does not write them. `disableAllHooks` in any settings file, or
-`allowManagedHooksOnly` in managed settings, turns off the project's hook; the permission
-entries still apply.
+Claude Code also has settings that an administrator manages for a whole organization.
+`policyascode build --managed` writes them: a `managed-settings.json` with the hook,
+`allowManagedHooksOnly`, `allowManagedPermissionRulesOnly` and the deny and ask entries, so a
+person cannot turn the hook off or loosen the rules with local settings. See
+[Managed devices](managed-devices.md) for what it sets and how to push it.
+
+Without managed settings, `disableAllHooks` in a user or project settings file turns off the
+project's hook, and `allowManagedHooksOnly` in managed settings someone else wrote ignores it;
+the permission entries still apply.

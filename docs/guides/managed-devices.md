@@ -1,0 +1,133 @@
+---
+title: Managed devices
+description: Push the policy hook and the deny and ask rules to every machine through device management, so a person cannot turn them off or loosen them with local settings. Claude Code and Codex.
+order: 8
+section: Guides
+---
+
+## Why
+
+`policyascode build` writes the hook into files in the repository: `.claude/settings.json` for
+Claude Code and `.codex/hooks.json` for Codex. Anyone who can edit those files, or their own
+user settings, can add a hook of their own, add an allow rule, or turn hooks off. That is fine
+for a team that trusts its own machines. When the rules must hold on every machine, install
+them as managed settings instead: both tools read a file only an administrator can write, or a
+policy pushed by your MDM, and neither lets user or project settings override it.
+
+## Build the managed files
+
+Run this in the repository that holds your organization's POLICY.md:
+
+```sh
+policyascode build --managed
+```
+
+It writes these files to `.policyascode/managed/` and changes nothing else:
+
+| File | For |
+|---|---|
+| `claude-code/macos-linux/managed-settings.json` | Claude Code on macOS, Linux and WSL |
+| `claude-code/windows/managed-settings.json` | Claude Code on Windows |
+| `claude-code/com.anthropic.claudecode.plist` | The same settings as a macOS managed preferences payload |
+| `codex/requirements.toml` | Codex on every platform |
+| `codex/com.openai.codex.plist` | The same requirements as a macOS managed preferences payload |
+
+`--out <dir>` writes them somewhere else. Run it again after each change to POLICY.md, and push
+the new files.
+
+## What the files set
+
+Claude Code's `managed-settings.json` holds:
+
+- the policyascode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
+  blocks the call instead of letting it through;
+- `allowManagedHooksOnly: true`, so only managed hooks run: no user, project or plugin hook;
+- `allowManagedPermissionRulesOnly: true`, so Claude Code ignores allow, ask and deny rules in
+  user and project settings and on the command line. The deny and ask entries `build` makes
+  from POLICY.md are in the managed file instead, so a local allow entry cannot loosen them.
+  Project allow entries stop working too, so people see more prompts until you add the allow
+  entries your teams need to the managed file. A repository path such as `docs/spec.md` is
+  matched under the folder the session runs in;
+- `permissions.disableBypassPermissionsMode: "disable"`, so no one can start a session that
+  skips permission checks.
+
+Codex's `requirements.toml` holds:
+
+- `allow_managed_hooks_only = true`, so Codex skips user, project, session and plugin hooks;
+- `[features] hooks = true`, pinned, so a person cannot turn hooks off in `config.toml`;
+- the policyascode `PreToolUse` hook under `[[hooks.PreToolUse]]`, with `command` for macOS
+  and Linux and `command_windows` for Windows. A hook that cannot run exits 2, which Codex
+  treats as a deny. Codex hooks can only deny, so a `require_approval` rule denies and names
+  the approvers, as in the [Codex guide](codex.md).
+
+The setting names are the ones Anthropic's
+[managed settings](https://code.claude.com/docs/en/managed-settings) and OpenAI's
+[managed configuration](https://learn.chatgpt.com/docs/enterprise/managed-configuration) pages
+document. We checked them on 2026-12-11.
+
+## Install policyascode on each machine
+
+The managed hook runs the copy of policyascode in an install folder, not npx and not the
+repository's `node_modules`, because a person can change those. Both vendors ask for hook code
+in a folder only an administrator can write, parent folders included. Each machine needs Node.
+
+```sh
+# macOS and Linux
+sudo npm install --prefix /opt/policyascode policyascode
+```
+
+```powershell
+# Windows, in an administrator shell
+npm install --prefix "C:\Program Files\policyascode" policyascode
+```
+
+To use other folders, build with `--managed-dir <dir>` and `--managed-dir-windows <dir>`. Pin
+the version and update it with the files.
+
+## Push the files
+
+Claude Code reads the managed settings from:
+
+| Platform | File | MDM |
+|---|---|---|
+| macOS | `/Library/Application Support/ClaudeCode/managed-settings.json` | The `com.anthropic.claudecode` managed preferences domain: deploy `com.anthropic.claudecode.plist` as a configuration profile payload from your MDM |
+| Linux and WSL | `/etc/claude-code/managed-settings.json` | None; use your configuration management tool |
+| Windows | `C:\Program Files\ClaudeCode\managed-settings.json` | The JSON as a `REG_SZ` value named `Settings` under `HKLM\SOFTWARE\Policies\ClaudeCode`, for example through Group Policy or Intune |
+
+Claude Code no longer reads `C:\ProgramData\ClaudeCode\managed-settings.json`. Use the Windows
+file from `claude-code/windows/`, whose hook runs in PowerShell. An MDM source wins over the
+file when both are present.
+
+Codex reads `requirements.toml` from:
+
+| Platform | File | MDM |
+|---|---|---|
+| macOS and Linux | `/etc/codex/requirements.toml` | macOS: the `requirements_toml_base64` key in the `com.openai.codex` domain, which `com.openai.codex.plist` holds |
+| Windows | `%ProgramData%\OpenAI\Codex\requirements.toml` | None documented; push the file |
+
+Server-managed settings from the Claude admin console can carry the same keys, but Anthropic
+documents them as a control on the client, not a security boundary, so prefer the file or MDM
+on enrolled devices.
+
+## What still gets through
+
+- An administrator of the machine can edit or remove the managed files. Give people standard
+  accounts on machines where the rules must hold.
+- The managed hook checks each repository's own POLICY.md, nearest the session's folder. In a
+  repository with no POLICY.md it makes no decision, and the managed deny and ask entries from
+  your organization's policy still apply. Protect each POLICY.md with branch protection and
+  code owners, so a change is a pull request a person merges.
+- The hook starts `node` from the person's `PATH`, with their environment. Someone who puts
+  another `node` first on the path can stop it from checking anything.
+- A hook that runs past its timeout does not block in Codex.
+- The hook reads shell commands best effort, as the [Trust](../trust.md) page says. It stops
+  mistakes and injected instructions, not an agent set on getting around it. Run agents in a
+  sandbox for that.
+
+## Tools with no managed hook
+
+Cursor and GitHub Copilot have no hook that device management can require, so their rules
+stay advice: the model reads them and nothing checks them. For a rule that must hold, route
+their tool calls through a gateway that checks the policy, or give them credentials that can
+only do low-risk things. `build --managed` prints this split, and `build` prints which rules
+each tool enforces.
