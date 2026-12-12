@@ -1,4 +1,5 @@
 import { CURSOR_ACTIONS, CURSOR_EVENTS, hookChecks } from '../../hook/actions.js';
+import { matchAction } from '../../eval/index.js';
 import type { MergedPolicy, MergedRule } from '../../types.js';
 import { VERSION } from '../../version.js';
 import { GENERATED_LINE, renderBody, upsertBlock, type OutputFile, type Target, type TargetContext } from '../common.js';
@@ -78,10 +79,29 @@ function existingLine(text: string | undefined, custom: Array<string | undefined
   return undefined;
 }
 
+/**
+ * The events worth a hook for this policy: shell commands always (the built-in protections
+ * work there), file reads only when a file.read rule is enforced, and MCP calls only when an
+ * MCP rule is.
+ */
+export function cursorEvents(policy: MergedPolicy): string[] {
+  const rules = policy.rules.filter((r) => hookChecks(r, CURSOR_ACTIONS));
+  if (!rules.length) return [];
+  const mcp = (a: string) => a === '*' || a === 'mcp.*' || a.startsWith('mcp.');
+  return CURSOR_EVENTS.filter(
+    (e) =>
+      e === 'beforeShellExecution' ||
+      (e === 'beforeReadFile' && rules.some((r) => matchAction(r.match.action, 'file.read'))) ||
+      (e === 'beforeMCPExecution' && rules.some((r) => mcp(r.match.action))),
+  );
+}
+
 function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
-  const hooked = new Set(cursorHookRules(policy));
   const hooksText = ctx.read(CURSOR_HOOKS);
   const existingRule = ctx.read(CURSOR_RULE);
+  if (!ctx.cursorHook) return ruleOnly(policy, ctx, existingRule, hooksText);
+  const hooked = new Set(cursorHookRules(policy));
+  const events = cursorEvents(policy);
   const enforcedBy = (r: MergedRule) => {
     if (!hooked.has(r.id)) return undefined;
     const readOnly = r.effect === 'require_approval' && r.match.action === 'file.read';
@@ -103,23 +123,23 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
     const prior = createdHooksBefore(recordText, stateText);
     if (hooksText === undefined || hooksText.trim() === '') {
       if (want) {
-        hooksOut = JSON.stringify({ version: 1, hooks: Object.fromEntries(CURSOR_EVENTS.map((e) => [e, [want.handler]])) }, null, 2) + '\n';
+        hooksOut = JSON.stringify({ version: 1, hooks: Object.fromEntries(events.map((e) => [e, [want.handler]])) }, null, 2) + '\n';
         createdHooks = true;
       }
     } else {
       parseObject(hooksText, CURSOR_HOOKS);
       const doc = new JsonDoc(hooksText, CURSOR_HOOKS);
-      createdHooks = updateFlatHooks(doc, {
+      const common = {
         file: CURSOR_HOOKS,
-        events: CURSOR_EVENTS,
-        handler: want?.handler,
         managed: ['command', 'failClosed', 'matcher'],
-        isOurs: (h) => {
+        isOurs: (h: HookHandler) => {
           const line = handlerLine(h);
           return line !== undefined && isOurCursorHook(line, custom);
         },
-        createdHooks: prior,
-      });
+      };
+      // Add or update the entries this policy needs, then take ours out of the other events.
+      const added = updateFlatHooks(doc, { ...common, events, handler: want?.handler, createdHooks: prior });
+      createdHooks = updateFlatHooks(doc, { ...common, events: CURSOR_EVENTS.filter((e) => !events.includes(e)), handler: undefined, createdHooks: added });
       hooksOut = doc.text;
     }
   }
@@ -135,13 +155,31 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   return files;
 }
 
+/**
+ * Without --cursor-hook: the rule file only, every rule as advice. An existing .cursor/hooks.json
+ * is left exactly as it is; build says so when it holds entries an earlier build wrote.
+ */
+function ruleOnly(policy: MergedPolicy, ctx: TargetContext, existingRule: string | undefined, hooksText: string | undefined): OutputFile[] {
+  const body = renderBody(policy, { skipImportedFrom: (f) => f.startsWith('.cursor/') || f === '.cursorrules' });
+  const content = existingRule === undefined ? frontMatter(policy.policy) + upsertBlock(undefined, body) : upsertBlock(existingRule, body);
+  const notes: string[] = [];
+  const recordText = existingRule ? RECORD_RE.exec(existingRule)?.[1] : undefined;
+  const custom = [ctx.hookCommands?.cursor?.trim(), ...recordedHooks(recordText, ctx.read(CURSOR_STATE))];
+  if (existingLine(hooksText, custom) !== undefined) {
+    notes.push(`${CURSOR_HOOKS} holds policyascode hook entries from an earlier build. Without --cursor-hook, build leaves that file as it is and lists every rule as advice for Cursor; build with --cursor-hook to update the entries, or delete them.`);
+  } else if (cursorHookRules(policy).length) {
+    notes.push(`Every rule reaches Cursor as text. Experimental: "build --cursor-hook" also installs hooks in ${CURSOR_HOOKS} that check shell commands, MCP calls and file reads. They have not been run in Cursor itself yet; see the Cursor guide.`);
+  }
+  return [{ path: CURSOR_RULE, content, ...(notes.length ? { notes } : {}) }];
+}
+
 export const cursor: Target = {
   name: 'cursor',
   detect: (ctx) => ctx.exists('.cursor') || ctx.exists('.cursorrules'),
   compile,
-  enforces: (policy) => cursorHookRules(policy),
-  advises: (policy) => {
-    const hooked = new Set(cursorHookRules(policy));
+  enforces: (policy, ctx) => (ctx?.cursorHook ? cursorHookRules(policy) : []),
+  advises: (policy, ctx) => {
+    const hooked = new Set(ctx?.cursorHook ? cursorHookRules(policy) : []);
     return policy.rules.filter((r) => !hooked.has(r.id)).map((r) => r.id);
   },
 };

@@ -94,6 +94,7 @@ it is not in a git repo. A folder `POLICY.md` nearer to the work counts only whe
 |---|---|---|
 | `Bash` (shell commands and unified exec) | `shell.exec`, `code.branch.push`, and `file.write` or `file.read` for files a command names, exactly as for Claude Code's `Bash` | see the [Claude Code guide](claude-code.md#which-tool-calls-it-maps) |
 | `apply_patch` | `file.write` for each file the patch adds (`*** Add File:`), changes (`*** Update File:`), deletes (`*** Delete File:`) or moves (`*** Move to:`, and the source as a delete) | `path` |
+| `Bash` running `apply_patch` (the patch after it, often as a here-document) | the same `file.write` checks as the `apply_patch` tool, as well as the shell checks | `path` |
 | `mcp__<server>__<tool>` | `mcp.<server>.<tool>` | `server`, `tool`, `input` |
 
 Other tools, such as `update_plan`, map to nothing. Codex's web search is a hosted tool that
@@ -115,8 +116,8 @@ The same calls as for Claude Code (see
 - A write, delete or move of the files that run agent hooks: `.codex/hooks.json` and
   `.codex/config.toml` in any folder of the repo (Codex reads `.codex` folders from the
   project root down to the working folder, and `config.toml` can turn hooks off), the same
-  files in `$CODEX_HOME` (or `~/.codex`), `.cursor/hooks.json`, and `.claude/settings.json`
-  and `.claude/settings.local.json`.
+  files in `$CODEX_HOME` (or `~/.codex`), and, in the project, `.cursor/hooks.json`,
+  `.claude/settings.json` and `.claude/settings.local.json`.
 - A write inside the code of the running hook, folders that hold any of these, copies and
   syncs onto them, shell globs that match them, git commands that would change them, and
   `policyascode build`.
@@ -124,7 +125,8 @@ The same calls as for Claude Code (see
 ### When POLICY.md is broken or the hook cannot run
 
 If `POLICY.md` has a validation error, or is missing while the hook entry is still in
-`.codex/hooks.json`, the hook denies every tool call and says why. Fix the file yourself,
+`.codex/hooks.json`, the hook denies every tool call it maps (shell commands, `apply_patch`
+and MCP calls) and says why. Fix the file yourself,
 outside the session.
 
 Codex has no setting that blocks a call when a hook fails. Its documentation says a

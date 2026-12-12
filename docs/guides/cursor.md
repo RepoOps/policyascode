@@ -1,6 +1,6 @@
 ---
 title: Cursor
-description: What the cursor target writes, which shell, MCP and file read calls its hooks check against POLICY.md, what stays advice, and what the hooks cannot see.
+description: What the cursor target writes, the experimental hooks that check shell, MCP and file read calls against POLICY.md when you build with --cursor-hook, what stays advice, and what the hooks cannot see.
 order: 3
 section: Guides
 ---
@@ -14,25 +14,38 @@ agent can always find a form the hook does not see. To contain that, run agents 
 sandbox, a container or a separate OS account that has no access to the resources you need
 to protect.
 
-## What gets written
+## The hooks are experimental
+
+**We have not run these hooks in Cursor itself** (see [Tested with](#tested-with)), so
+`build` installs them only when you ask:
 
 ```sh
-npx policyascode build --target cursor
+npx policyascode build --target cursor                 # rules only: every rule is advice
+npx policyascode build --target cursor --cursor-hook   # rules, and the experimental hooks
 ```
 
-The `cursor` target writes two files:
+Without `--cursor-hook`, every rule reaches Cursor as text and `build` lists each one as
+advice for Cursor, with a line that says how to opt in. An existing `.cursor/hooks.json` is
+left exactly as it is; if it holds entries an earlier build wrote, `build` says so. The rest
+of this page describes what the hooks do once you opt in. Until you have seen one block a
+call in your own Cursor, treat them as unverified.
 
-- **`.cursor/rules/policy.mdc`**: a project rule with `alwaysApply: true` in its front
-  matter, holding your policy's prose and a summary of its rules. policyascode owns this
-  whole file and rewrites it on every build; keep your own Cursor rules in other files in
-  `.cursor/rules/`. The block ends with an HTML comment that records the hook entries this
-  build wrote.
-- **`.cursor/hooks.json`**: an entry that runs `policyascode hook cursor` under each of
-  `beforeShellExecution`, `beforeMCPExecution` and `beforeReadFile`, with `"timeout": 60`
-  and no `failClosed` (see [Why the hook never prints allow](#why-the-hook-never-prints-allow)).
-  `build` adds `"version": 1` when the file has no version, edits
-  only its own entries, and keeps every other hook, key, blank line and indent as it was. It
-  writes the file only when a rule needs the hooks.
+## What gets written
+
+The `cursor` target writes:
+
+- **`.cursor/rules/policy.mdc`**, always: a project rule with `alwaysApply: true` in its
+  front matter, holding your policy's prose and a summary of its rules. policyascode owns
+  this whole file and rewrites it on every build; keep your own Cursor rules in other files
+  in `.cursor/rules/`. With `--cursor-hook`, the block ends with an HTML comment that records
+  the hook entries this build wrote.
+- **`.cursor/hooks.json`**, only with `--cursor-hook`: an entry that runs
+  `policyascode hook cursor`, with `"timeout": 60` and no `failClosed` (see
+  [Why the hook never prints allow](#why-the-hook-never-prints-allow)), under
+  `beforeShellExecution` always, `beforeReadFile` only when a `file.read` rule needs it, and
+  `beforeMCPExecution` only when an MCP rule needs it. `build` adds `"version": 1` when the
+  file has no version, edits only its own entries, and keeps every other hook, key, blank
+  line and indent as it was. It writes the file only when a rule needs the hooks.
 
 `build` changes only entries it recognizes: the three commands it writes itself (see
 [The hook command](#the-hook-command)) and a `--hook-command cursor=...` value, which it
@@ -57,8 +70,10 @@ code as the Claude Code hook, `policyascode test` and the MCP `policy_explain` t
 | The call changes a protected file (see [Built-in protections](#built-in-protections)) | `permission: "ask"` | (a read changes nothing) |
 | An `auto_approve` rule matches, or no rule matches | Nothing: Cursor's own settings decide | Nothing: Cursor's own settings decide |
 
-The hook puts the reason in both `user_message` (shown in Cursor) and `agent_message` (sent
-to the agent).
+The hook puts the reason in `user_message` (shown in Cursor) and, for shell and MCP calls,
+in `agent_message` (sent to the agent). A `beforeReadFile` reply has no `agent_message`,
+because Cursor's schema for that event has none and Cursor blocks a reply that does not fit
+its schema.
 
 Cursor asks the person at the keyboard. It cannot route the request to the approvers a rule
 names; the reason names them so that person knows who should decide.
@@ -116,7 +131,8 @@ may do: the same list as for Claude Code (see
 [Built-in protections](claude-code.md#built-in-protections)), covering any `POLICY.md` in the
 repo, `.cursor/hooks.json` and `~/.cursor/hooks.json`, `.claude/settings.json` and
 `.claude/settings.local.json` (Cursor runs Claude Code hooks too, see below), Codex's
-`.codex/hooks.json` and `.codex/config.toml`, the hook's own code, and `policyascode build`.
+`.codex/hooks.json` and `.codex/config.toml` in any folder, the hook's own code, and
+`policyascode build`.
 
 **Agent edits to `POLICY.md` and `.cursor/hooks.json` through Cursor's file edit tool are
 not checked.** An agent in Cursor can change the policy, or take the hooks out, with that tool
@@ -127,11 +143,20 @@ that matter, so a change an agent makes still needs a person before it lands.
 ### Cursor also runs Claude Code hooks
 
 Cursor loads hooks from `.claude/settings.json` too, when its setting to include third-party
-configs is on (the default), and runs them for `preToolUse`. In a repo built for both
-targets, Cursor therefore also runs `policyascode hook claude-code`. That hook sees Cursor's
-input (`cursor_version` is set) and answers in Cursor's format: it checks shell commands
-(`Shell`), answers "deny" where it would ask, since Cursor does not enforce "ask" for
-`preToolUse`, and prints nothing otherwise.
+configs is on (the default), and runs them for `preToolUse`. So in a repo built for Claude
+Code, Cursor also runs `policyascode hook claude-code`, with or without `--cursor-hook`.
+
+That hook recognizes Cursor's input (the `cursor_version` field, the `preToolUse` event name,
+or a Cursor tool name such as `Shell` or `MCP:<tool>`) and answers in Cursor's format. It
+checks the shell tool, and any other tool whose input has the fields a Claude Code tool would
+send, such as a `Write` or `Read` with `file_path`. It prints nothing for MCP calls, whose
+`MCP:<tool>` name does not say which server they use.
+
+**In Cursor, the Claude Code hook turns an ask into a deny.** Cursor does not ask a person
+for a `preToolUse` answer of "ask", so where Claude Code would ask, the hook denies and names
+the approvers. The exception is shell commands when `.cursor/hooks.json` runs
+`policyascode hook cursor` before shell commands: then the Claude Code hook prints nothing
+for them and leaves them to the Cursor hook, which can ask.
 
 ### When POLICY.md is broken or the hook cannot run
 
@@ -168,8 +193,10 @@ Everything listed under
 [What the hook cannot see](claude-code.md#what-the-hook-cannot-see) for Claude Code, and:
 
 - Any call while the hook cannot run or times out: Cursor runs it unchecked.
-- Edits by Cursor's file edit tool, including edits to `POLICY.md` and `.cursor/hooks.json`,
-  and its web tools (see
+- Edits by Cursor's file edit tool, including edits to `POLICY.md` and `.cursor/hooks.json`
+  (unless the Claude Code hook catches a `Write` with `file_path`, see
+  [Cursor also runs Claude Code hooks](#cursor-also-runs-claude-code-hooks)), and its web
+  tools (see
   [What stays advice](#what-stays-advice-in-cursor)).
 - Files read by Cursor's search tools: Cursor's documentation does not say whether they
   trigger `beforeReadFile`.
@@ -187,7 +214,7 @@ Cursor hooks as unverified in Cursor until you have seen one block a call.
 
 ## Getting it to every machine
 
-Commit the files:
+Commit the files (`.cursor/hooks.json` only if you built with `--cursor-hook`):
 
 ```sh
 git add POLICY.md .cursor/rules/policy.mdc .cursor/hooks.json

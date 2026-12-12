@@ -129,9 +129,8 @@ describe('commands', () => {
       const r = await cli(['build', '--cwd', dir]);
       const lines = r.out.split('\n');
       expect(lines.find((l) => l.startsWith('rule'))).toMatch(/^rule\s+claude-code\s+codex\s+cursor\s+copilot\s+json$/);
-      // file.read: the claude-code, codex and cursor hooks all check it.
-      expect(lines.find((l) => l.startsWith('no-env-read'))).toMatch(/^no-env-read\s+enforced\s+enforced\s+enforced\s+advice\s+advice$/);
-      // file.write: Cursor documents no hook input for its edit tool, so it stays advice there.
+      // file.read: the claude-code and codex hooks check it; the Cursor hooks are opt-in (--cursor-hook).
+      expect(lines.find((l) => l.startsWith('no-env-read'))).toMatch(/^no-env-read\s+enforced\s+enforced\s+advice\s+advice\s+advice$/);
       expect(lines.find((l) => l.startsWith('no-lockfile-edit'))).toMatch(/^no-lockfile-edit\s+enforced\s+enforced\s+advice\s+advice\s+advice$/);
       expect(lines.find((l) => l.startsWith('deploy-prod'))).toMatch(/^deploy-prod\s+advice/);
       expect(lines[lines.length - 1]).toBe('Docs and the format spec: https://policyascode.com');

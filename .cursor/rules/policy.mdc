@@ -32,7 +32,7 @@ maintainer reviews each one before it merges.
 
 Never force push to main. Work on a branch.
 
-- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode hooks in .cursor/hooks.json.
+- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`.
 
 ## Releases
 
@@ -40,7 +40,7 @@ Releases ship from CI when a maintainer pushes a version tag, so every package c
 provenance. Agents never publish to npm from a laptop. Changes to the CI and release
 workflows need a maintainer, because they decide what reaches npm.
 
-- `no-local-publish`: deny `shell.exec` when `args.command.startsWith('npm publish')`. Enforced by the policyascode hooks in .cursor/hooks.json.
+- `no-local-publish`: deny `shell.exec` when `args.command.startsWith('npm publish')`.
 - `workflows-need-a-maintainer`: `file.write` when `glob(args.path, '.github/workflows/**')` needs approval from role:maintainer.
 
 ## The format
@@ -57,6 +57,4 @@ Agents never create, read or rotate credentials. Ask a person.
 - `no-credentials`: deny `credentials.*`.
 
 If no rule matches: allow, no approval needed.
-
-<!-- policyascode:cursor-hooks {"hook":"node ./packages/cli/dist/cli.js hook cursor"} -->
 <!-- policyascode:end -->

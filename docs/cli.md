@@ -92,6 +92,7 @@ policyascode build --target json
 |---|---|
 | `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. |
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=` or `cursor=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
+| `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
 | `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
 
 `build` validates the policy, merges the `extends` chain, and writes the files for each
@@ -343,7 +344,7 @@ checks. Codex hooks cannot ask, so it prints `deny` where `hook claude-code` wou
 `ask`, with the approvers in the reason, and nothing otherwise. See the
 [Codex guide](guides/codex.md).
 
-`hook cursor` reads Cursor's `beforeShellExecution`, `beforeMCPExecution` and
+`hook cursor` (experimental; `build --cursor-hook` installs it) reads Cursor's `beforeShellExecution`, `beforeMCPExecution` and
 `beforeReadFile` input and prints `{"permission": "deny" | "ask", ...}`, or nothing when the
 policy does not stop the call, so Cursor's own settings decide. It never prints `allow`. It
 prints `deny` where a read would need approval, since Cursor cannot ask before a file read.

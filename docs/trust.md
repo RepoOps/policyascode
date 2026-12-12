@@ -51,8 +51,10 @@ Today:
 - Codex runs the `PreToolUse` hook that `build` adds to `.codex/hooks.json`, for shell
   commands, `apply_patch` edits and MCP tool calls, once someone trusts the project and
   reviews the hook in Codex. It can only deny, so a `require_approval` rule denies there.
-- Cursor runs the hooks that `build` adds to `.cursor/hooks.json`, for shell commands, MCP
-  tool calls and file reads. Edits by Cursor's file edit tool are not checked.
+- Cursor gets every rule as text by default. With `build --cursor-hook`, Cursor also runs
+  experimental hooks in `.cursor/hooks.json` for shell commands, MCP tool calls and file
+  reads; they have not been run in Cursor itself yet, and edits by Cursor's file edit tool are
+  not checked.
 - Copilot gets every rule as text. They are advice there.
 - The `json` target and the MCP server give the full rules to any program that checks them.
 - Coming: PromptReports will enforce these rules for actions routed through it, and will hold

@@ -13,7 +13,8 @@
  *   out of fixing it.
  *
  * Cursor also runs the hooks in .claude/settings.json. When the input comes from Cursor (it
- * carries `cursor_version`), the Cursor adapter answers in Cursor's format instead.
+ * carries `cursor_version`, the camelCase event name or a Cursor tool name), the Cursor adapter
+ * answers in Cursor's format instead.
  */
 import { check, failed, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
 import { runCursorHook } from './cursor.js';
@@ -54,11 +55,17 @@ export function forMode(out: HookOutput | undefined, mode: unknown): HookOutput 
   };
 }
 
+/** Input from Cursor, which runs the hooks in .claude/settings.json for its preToolUse event. */
+function fromCursor(input: HookInput): boolean {
+  const tool = String(input.tool_name ?? '');
+  return typeof input.cursor_version === 'string' || input.hook_event_name === 'preToolUse' || tool === 'Shell' || tool.startsWith('MCP:');
+}
+
 /** Read the hook input, decide, and return what to print (an empty string for no decision). */
 export function runHook(stdin: string, opts: HookOptions = {}): string {
   const input = parseInput(stdin);
   if (typeof input === 'string') return JSON.stringify(toOutput({ effect: 'ask', reason: input }));
-  if (typeof input.cursor_version === 'string') return runCursorHook(stdin, opts);
+  if (fromCursor(input)) return runCursorHook(stdin, opts);
   try {
     const out = forMode(decide(input, opts), input.permission_mode);
     return out ? JSON.stringify(out) : '';

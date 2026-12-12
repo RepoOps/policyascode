@@ -62,21 +62,28 @@ All notable changes to this project are listed here. The format follows
   reviews it with `/hooks`; `build` says so. Tested end to end with Codex CLI 0.174.0 on
   Windows: a force push to main, a `require_approval` command and an `apply_patch` edit of
   POLICY.md were blocked, and with the package missing a plain command was blocked too.
-- `policyascode hook cursor`, and `.cursor/hooks.json` from the `cursor` target, with
-  entries for `beforeShellExecution`, `beforeMCPExecution` and `beforeReadFile`. Shell and MCP
+- Experimental: `policyascode hook cursor`, and `.cursor/hooks.json` from the `cursor`
+  target, only with `build --cursor-hook`. Without the flag the target writes the rule file
+  as before, lists every rule as advice, says how to opt in, and leaves an existing
+  `.cursor/hooks.json` as it is. The entries go under `beforeShellExecution`, under
+  `beforeReadFile` only when a `file.read` rule needs it, and under `beforeMCPExecution` only
+  when an MCP rule does. Shell and MCP
   calls get `deny` or `ask`; file reads get `deny` (Cursor cannot ask there, so
   `require_approval` denies and names the approvers). A call the policy does not stop gets no
   answer, so Cursor's own settings decide; the hook never prints `allow`. Because of that the
   entries have no `failClosed`, and a hook that cannot run lets the call through; `build`
   says so. Agent edits through Cursor's file edit tool, including to POLICY.md and
   `.cursor/hooks.json`, are not checked. Not yet run in Cursor itself; tested with the inputs
-  Cursor's documentation gives.
+  Cursor's documentation gives. A `beforeReadFile` reply carries no `agent_message`, which
+  that event's schema does not have.
 - `build` marks rules enforced for `codex` on shell commands, git pushes, file reads and
-  writes, and MCP calls, and for `cursor` on shell commands, git pushes, file reads and MCP
-  calls. `file.write` stays advice for Cursor (its edit tool runs no hook the target can use)
+  writes, and MCP calls, and, with `--cursor-hook`, for `cursor` on shell commands, git
+  pushes, file reads and MCP calls. `file.write` stays advice for Cursor (its edit tool runs no hook the target can use)
   and `web.fetch` and `web.search` stay advice for both.
 - `--hook-command codex=<command>` and `--hook-command cursor=<command>` set those targets'
   hook commands; `--hook-fail-open` now applies to the claude-code and codex entries.
+- The Codex hook also checks a patch run as a shell command (`apply_patch <<'EOF' ...`), and
+  every hook ignores a UTF-8 byte order mark at the start of its input.
 - The Codex and Cursor guides, rewritten for the hooks, with the same statement of what a
   hook is for as the Claude Code guide.
 
@@ -88,15 +95,17 @@ All notable changes to this project are listed here. The format follows
   `init`, the docs and the examples use it.
 - The hook code is split: `hook/core.ts` holds the mapping, the policy lookup and the built-in
   protections, and each tool has a small adapter for its input and output. The Claude Code
-  hook's answers are unchanged.
+  hook's answers are unchanged apart from the new protections below.
 - Every hook, the Claude Code one included, now also protects the files that run the Codex
-  and Cursor hooks (`.codex/hooks.json`, `.codex/config.toml`, `.cursor/hooks.json`, in any
-  folder of the repo and in the home folder), and `.claude/settings.json` in any folder of the
-  repo, not only at the root.
+  and Cursor hooks: `.codex/hooks.json` and `.codex/config.toml` in any folder of the repo
+  (Codex reads nested `.codex` folders) and in `$CODEX_HOME` or `~/.codex`, and
+  `.cursor/hooks.json` in the project and in `~/.cursor`.
 - On Windows, the Codex and Cursor hooks read each shell command as both a POSIX shell line
   and a PowerShell line, because both tools run commands through PowerShell there.
 - When Cursor runs the Claude Code hook from `.claude/settings.json` (it does by default),
-  the hook answers in Cursor's format.
+  the hook answers in Cursor's format. There an ask becomes a deny, since Cursor does not ask
+  for a `preToolUse` answer, except for shell commands when `.cursor/hooks.json` runs the
+  Cursor hook: the Claude Code hook then prints nothing for them.
 
 ### Deprecated
 

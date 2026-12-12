@@ -93,11 +93,12 @@ These calls ask even when no rule names them, because they can change what agent
 A `deny` rule that matches still wins.
 
 - A write, delete or move of any file named `POLICY.md` inside the repo, of
-  `.claude/settings.json` or `.claude/settings.local.json` in any folder of the repo, or of
+  `.claude/settings.json` or `.claude/settings.local.json` in the project, or of
   `~/.claude/settings.json` or `~/.claude/settings.local.json` (where `disableAllHooks` would
   turn the hook off). The same goes for the files that run the Codex and Cursor hooks:
-  `.codex/hooks.json`, `.codex/config.toml` and `.cursor/hooks.json` in any folder of the
-  repo, and the same files in `$CODEX_HOME` (or `~/.codex`) and `~/.cursor`.
+  `.codex/hooks.json` and `.codex/config.toml` in any folder of the repo (Codex reads nested
+  `.codex` folders) and in `$CODEX_HOME` (or `~/.codex`), and `.cursor/hooks.json` in the
+  project and in `~/.cursor`.
 - A write inside the `dist` folder of the running hook, or of `node_modules/policyascode` or
   `node_modules/@policyascode/cli` in the project. Deleting that code, for example with
   `rm -rf node_modules`, does not ask: it only stops the hook, which then blocks calls when

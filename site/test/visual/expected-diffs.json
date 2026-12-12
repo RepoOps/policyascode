@@ -1,7 +1,4 @@
 {
   "about": "Checks whose built page differs from the mockup on purpose, with the reason. Everything else matches pixel for pixel at 1440 and 390, light and dark. Empty: every check matches.",
-  "checks": {
-    "page/compilers": "The targets table is generated from the targets code, and the codex and cursor targets now install hooks (wp-201 12.13): their rows list .codex/hooks.json and .cursor/hooks.json and mark the rules their hooks check as enforced. The approved mockup still shows them as advice; it needs the new rows.",
-    "page/docs": "The library cards show each guide description from docs/, and the Codex and Cursor guides now describe their hooks (wp-201 12.13) instead of saying every rule is advice. The approved mockup still has the old descriptions."
-  }
+  "checks": {}
 }

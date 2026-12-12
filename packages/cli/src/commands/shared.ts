@@ -30,6 +30,8 @@ export interface CommandOptions {
   hookCommands?: { codex?: string; cursor?: string };
   /** build and diff: leave "onFailure": "block" out of the claude-code hook entry. */
   hookFailOpen?: boolean;
+  /** build, diff and watch: install the experimental Cursor hooks. */
+  cursorHook?: boolean;
   io: Io;
 }
 
@@ -49,12 +51,13 @@ export function onPath(name: string): boolean {
   return false;
 }
 
-export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string }; hookFailOpen?: boolean } = {}): TargetContext {
+export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string }; hookFailOpen?: boolean; cursorHook?: boolean } = {}): TargetContext {
   return {
     cwd,
     ...(opts.hookCommand !== undefined ? { hookCommand: opts.hookCommand } : {}),
     ...(opts.hookCommands ? { hookCommands: opts.hookCommands } : {}),
     ...(opts.hookFailOpen ? { hookFailOpen: true } : {}),
+    ...(opts.cursorHook ? { cursorHook: true } : {}),
     onPath,
     read: (rel) => {
       const p = join(cwd, rel);

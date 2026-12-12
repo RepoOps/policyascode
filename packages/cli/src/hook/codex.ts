@@ -53,7 +53,16 @@ export function codexCall(input: HookInput): HookInput {
 /** Decide one Codex tool call. Undefined when Codex's own settings decide. */
 export function decideCodex(input: HookInput, opts: HookOptions = {}): CodexOutput | undefined {
   if (input.hook_event_name !== undefined && input.hook_event_name !== 'PreToolUse') return undefined;
-  const v = check(codexCall(input), { bothShells: process.platform === 'win32', ...opts }, CODEX_HOST);
+  const call = codexCall(input);
+  const o = { bothShells: process.platform === 'win32', ...opts };
+  let v = check(call, o, CODEX_HOST);
+  // Codex can also run apply_patch as a shell command, with the patch after it (often as a
+  // here-document). Check the patch's files as well, and keep the stricter answer.
+  const command = call.tool_name === 'Bash' ? (call.tool_input as { command?: unknown } | undefined)?.command : undefined;
+  if (typeof command === 'string' && /^\s*apply_patch\b/.test(command) && v?.effect !== 'deny') {
+    const p = check({ ...call, tool_name: 'apply_patch', tool_input: { command } }, o, CODEX_HOST);
+    if (p && (!v || p.effect === 'deny')) v = p;
+  }
   return v ? codexOutput(v) : undefined;
 }
 

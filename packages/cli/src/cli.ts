@@ -71,6 +71,8 @@ Options:
                      through unchecked when the hook cannot run (no "onFailure":
                      "block" for claude-code, no "|| exit 2" for codex; cursor
                      entries always fail open)
+  --cursor-hook      build, diff, watch: also install the experimental Cursor hooks
+                     in .cursor/hooks.json (not yet run in Cursor itself)
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
@@ -105,6 +107,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
         'hook-fail-open': { type: 'boolean' },
+        'cursor-hook': { type: 'boolean' },
         provider: { type: 'string' },
         model: { type: 'string' },
         write: { type: 'boolean' },
@@ -153,8 +156,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --write works with learn and say');
     return 1;
   }
-  if ((values['hook-command'] !== undefined || values['hook-fail-open']) && !['build', 'diff', 'watch'].includes(command)) {
-    io.err('error: --hook-command and --hook-fail-open work with build, diff and watch');
+  if ((values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook']) && !['build', 'diff', 'watch'].includes(command)) {
+    io.err('error: --hook-command, --hook-fail-open and --cursor-hook work with build, diff and watch');
     return 1;
   }
   if (values['repo-only'] && command !== 'init') {
@@ -192,6 +195,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     ...(hookCommand !== undefined ? { hookCommand } : {}),
     ...(Object.keys(hookCommands).length ? { hookCommands } : {}),
     ...(values['hook-fail-open'] ? { hookFailOpen: true } : {}),
+    ...(values['cursor-hook'] ? { cursorHook: true } : {}),
     exitCode: Boolean(values['exit-code']),
     io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
   };

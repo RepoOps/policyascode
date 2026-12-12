@@ -654,8 +654,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     // Any file with the policy's name inside the repo: a new one can join the chain.
     const base = pathApi(target).basename(target);
     if ((ci ? base.toLowerCase() === file.toLowerCase() : base === file) && relativeInside(target, session.root) !== undefined) return true;
-    // A hook settings file in any folder of the repo: Codex reads .codex folders from the
-    // project root down to the working folder, so a nested one can turn hooks off.
+    // A Codex settings file in any folder of the repo (see isHookSettings).
     if (isHookSettings(target, ci) && relativeInside(target, session.root) !== undefined) return true;
     if (remove && relativeInside(target, session.root) !== undefined && isDirectory(target) && policyFilesUnder(target).length) return true;
     for (const f of protectedFiles) {
@@ -872,7 +871,7 @@ function gitChangesProtected(dir: string, check: GitCheck, protectedFiles: strin
 }
 
 /** Every hook settings file in a repo, as git pathspecs. */
-const HOOK_SETTINGS_GLOBS = [':(glob)**/.claude/settings.json', ':(glob)**/.claude/settings.local.json', ':(glob)**/.codex/hooks.json', ':(glob)**/.codex/config.toml', ':(glob)**/.cursor/hooks.json'];
+const HOOK_SETTINGS_GLOBS = ['.claude/settings.json', '.claude/settings.local.json', '.cursor/hooks.json', ':(glob)**/.codex/hooks.json', ':(glob)**/.codex/config.toml'];
 
 function insideOf(child: string, parent: string, ci: boolean): boolean {
   const n = (p: string) => {
@@ -999,7 +998,8 @@ function summary(reason: string): string {
 /** Parse hook input: a JSON object, or an error message. */
 export function parseInput(stdin: string): HookInput | string {
   try {
-    const input = JSON.parse(stdin) as HookInput;
+    // A UTF-8 byte order mark, which some Windows shells add when they pipe text, is not JSON.
+    const input = JSON.parse(stdin.replace(/^\uFEFF/, '')) as HookInput;
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('not a JSON object');
     return input;
   } catch (e) {
@@ -1017,14 +1017,16 @@ export function askBecause(reason: string): HookVerdict {
   return ask(reason);
 }
 
-/** The settings files that turn agent hooks on or off, by their folder and name. */
+/**
+ * A Codex settings file in any folder: Codex reads `.codex` folders from the project root down
+ * to the working folder, so a nested hooks.json or config.toml can change or turn off hooks.
+ * Claude Code and Cursor read their settings only at the project root, which the protected
+ * file list covers.
+ */
 export function isHookSettings(p: string, ci = defaultCaseInsensitive()): boolean {
   const parts = p.replace(/\\/g, '/').split('/');
   const name = parts[parts.length - 1] ?? '';
   const dir = parts[parts.length - 2] ?? '';
   const n = (x: string) => (ci ? x.toLowerCase() : x);
-  if (n(dir) === '.claude') return n(name) === 'settings.json' || n(name) === 'settings.local.json';
-  if (n(dir) === '.codex') return n(name) === 'hooks.json' || n(name) === 'config.toml';
-  if (n(dir) === '.cursor') return n(name) === 'hooks.json';
-  return false;
+  return n(dir) === '.codex' && (n(name) === 'hooks.json' || n(name) === 'config.toml');
 }

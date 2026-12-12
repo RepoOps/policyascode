@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CODEX_ACTIONS, CURSOR_ACTIONS, hookChecks } from '../src/hook/actions.js';
@@ -7,7 +7,7 @@ import { decide, patchFiles, runHook, type HookInput } from '../src/hook/claude-
 import { codexCall, decideCodex, runCodexHook } from '../src/hook/codex.js';
 import { decideCursor, runCursorHook } from '../src/hook/cursor.js';
 import { VERSION } from '../src/version.js';
-import { cleanup, cli, copyFixture, read, tempDir } from './helpers.js';
+import { FIXTURES, cleanup, cli, copyFixture, read, tempDir } from './helpers.js';
 
 const BIN = join(import.meta.dirname, '..', 'dist', 'cli.js');
 
@@ -315,10 +315,14 @@ describe('protections shared by every hook', () => {
   it('the claude-code hook also asks before changes to Codex and Cursor hook settings', () => {
     const dir = repo();
     try {
-      for (const p of ['.codex/hooks.json', '.codex/config.toml', '.cursor/hooks.json', 'pkg/.codex/hooks.json', 'pkg/.claude/settings.json']) {
+      for (const p of ['.codex/hooks.json', '.codex/config.toml', '.cursor/hooks.json', 'pkg/.codex/hooks.json', 'pkg/.codex/config.toml']) {
         expect(decide({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: join(dir, p), content: '{}' }, cwd: dir })?.hookSpecificOutput.permissionDecision, p).toBe('ask');
       }
       expect(decide({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: join(dir, 'pkg', 'hooks.json'), content: '{}' }, cwd: dir })).toBeUndefined();
+      // Claude Code and Cursor read their settings only at the project root.
+      for (const p of ['pkg/.claude/settings.json', 'pkg/.cursor/hooks.json']) {
+        expect(decide({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: join(dir, p), content: '{}' }, cwd: dir }), p).toBeUndefined();
+      }
     } finally {
       cleanup(dir);
     }
@@ -539,20 +543,69 @@ describe('codex target: .codex/hooks.json', () => {
 
 const NPX_CURSOR = `npx -y --prefer-offline policyascode@${VERSION} hook cursor`;
 const cursorHooks = (dir: string) => JSON.parse(read(dir, '.cursor/hooks.json'));
-const EVENTS = ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile'];
+// The golden policy has shell, push and file.read rules and no MCP rule.
+const EVENTS = ['beforeShellExecution', 'beforeReadFile'];
+const MCP_POLICY = "---\npolicy: m\n---\n\n```rules\n- id: gh\n  match:\n    action: mcp.github.*\n  effect: deny\n```\n";
 
-describe('cursor target: .cursor/hooks.json', () => {
-  it('creates the file with version 1 and an entry for each event, with no failClosed, and says it fails open', async () => {
+describe('cursor target: rules by default, hooks only with --cursor-hook', () => {
+  it('writes no hooks file without --cursor-hook, lists every rule as advice, and says how to opt in', async () => {
     const dir = golden();
     try {
       const r = await cli(['build', '--cwd', dir, '--target', 'cursor']);
       expect(r.code).toBe(0);
+      expect(existsSync(join(dir, '.cursor', 'hooks.json'))).toBe(false);
+      expect(r.out).toMatch(/build with --cursor-hook/);
+      expect(r.out).toMatch(/^no-env-read\s+advice$/m);
+      expect(read(dir, '.cursor/rules/policy.mdc')).not.toContain('Enforced by');
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('leaves an existing hooks file alone without --cursor-hook, and says so', async () => {
+    const dir = golden();
+    try {
+      await cli(['build', '--cwd', dir, '--target', 'cursor', '--cursor-hook']);
+      const before = read(dir, '.cursor/hooks.json');
+      const r = await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      expect(read(dir, '.cursor/hooks.json')).toBe(before);
+      expect(r.out).toMatch(/holds policyascode hook entries from an earlier build/);
+    } finally {
+      cleanup(dir);
+    }
+  });
+});
+
+describe('cursor target with --cursor-hook: .cursor/hooks.json', () => {
+  const build = (dir: string, ...extra: string[]) => cli(['build', '--cwd', dir, '--target', 'cursor', '--cursor-hook', ...extra]);
+
+  it('creates the file with version 1 and an entry for each event the policy needs, with no failClosed, and says it is experimental and fails open', async () => {
+    const dir = golden();
+    try {
+      const r = await build(dir);
+      expect(r.code).toBe(0);
       const entry = { command: NPX_CURSOR, timeout: 60 };
       expect(cursorHooks(dir)).toEqual({ version: 1, hooks: Object.fromEntries(EVENTS.map((e) => [e, [entry]])) });
+      expect(r.out).toMatch(/cursor \(experimental, --cursor-hook\)/);
       expect(r.out).toMatch(/Edits by Cursor's file edit tool are not checked/);
       expect(r.out).toMatch(/no "failClosed": if the hook cannot run, Cursor runs the call unchecked/);
-      const again = await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      const again = await build(dir);
       expect(again.out).not.toMatch(/^wrote/m);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('registers beforeMCPExecution only for an MCP rule and beforeReadFile only for a file.read rule', async () => {
+    const dir = golden();
+    try {
+      writeFileSync(join(dir, 'POLICY.md'), MCP_POLICY);
+      await build(dir);
+      expect(Object.keys(cursorHooks(dir).hooks)).toEqual(['beforeShellExecution', 'beforeMCPExecution']);
+      // Back to the golden policy: the MCP entry goes, the read entry comes.
+      cpSync(join(FIXTURES, 'golden-repo', 'POLICY.md'), join(dir, 'POLICY.md'));
+      await build(dir);
+      expect(Object.keys(cursorHooks(dir).hooks)).toEqual(['beforeShellExecution', 'beforeReadFile']);
     } finally {
       cleanup(dir);
     }
@@ -563,7 +616,7 @@ describe('cursor target: .cursor/hooks.json', () => {
     try {
       mkdirSync(join(dir, '.cursor'), { recursive: true });
       writeFileSync(join(dir, '.cursor', 'hooks.json'), JSON.stringify({ version: 1, hooks: { beforeReadFile: [{ command: NPX_CURSOR, timeout: 60, failClosed: true }] } }, null, 2));
-      await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      await build(dir);
       expect(cursorHooks(dir).hooks.beforeReadFile).toEqual([{ command: NPX_CURSOR, timeout: 60 }]);
     } finally {
       cleanup(dir);
@@ -577,15 +630,17 @@ describe('cursor target: .cursor/hooks.json', () => {
       const audit = { command: './hooks/audit.sh' };
       writeFileSync(
         join(dir, '.cursor', 'hooks.json'),
-        JSON.stringify({ hooks: { afterFileEdit: [{ command: './format.sh' }], beforeShellExecution: [audit, { command: 'npx -y --prefer-offline policyascode@0.1.0 hook cursor', matcher: 'git', timeout: 5 }, { command: 'policyascode hook cursor' }] } }, null, 2),
+        JSON.stringify({ hooks: { afterFileEdit: [{ command: './format.sh' }], beforeShellExecution: [audit, { command: 'npx -y --prefer-offline policyascode@0.1.0 hook cursor', matcher: 'git', timeout: 5 }, { command: 'policyascode hook cursor' }], beforeMCPExecution: [{ command: 'policyascode hook cursor' }, audit] } }, null, 2),
       );
-      await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      await build(dir);
       const s = cursorHooks(dir);
       expect(s.version).toBe(1);
       expect(s.hooks.afterFileEdit).toEqual([{ command: './format.sh' }]);
       // The first of its entries stays, updated, keeping the timeout a person set; the duplicate goes.
       expect(s.hooks.beforeShellExecution).toEqual([audit, { command: NPX_CURSOR, timeout: 5 }]);
-      expect(s.hooks.beforeMCPExecution).toEqual([{ command: NPX_CURSOR, timeout: 60 }]);
+      // No MCP rule: its entry goes, a person's stays.
+      expect(s.hooks.beforeMCPExecution).toEqual([audit]);
+      expect(s.hooks.beforeReadFile).toEqual([{ command: NPX_CURSOR, timeout: 60 }]);
     } finally {
       cleanup(dir);
     }
@@ -595,7 +650,7 @@ describe('cursor target: .cursor/hooks.json', () => {
     const dir = golden();
     try {
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies: { '@policyascode/cli': '^0.2.0' } }));
-      await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      await build(dir);
       expect(cursorHooks(dir).hooks.beforeReadFile).toEqual([{ command: 'node ./node_modules/@policyascode/cli/dist/cli.js hook cursor', timeout: 60 }]);
     } finally {
       cleanup(dir);
@@ -605,9 +660,9 @@ describe('cursor target: .cursor/hooks.json', () => {
   it('--hook-command cursor=... sets its command', async () => {
     const dir = golden();
     try {
-      await cli(['build', '--cwd', dir, '--target', 'cursor', '--hook-command', 'cursor=node tools/pac.js hook cursor']);
+      await build(dir, '--hook-command', 'cursor=node tools/pac.js hook cursor');
       expect(cursorHooks(dir).hooks.beforeShellExecution).toEqual([{ command: 'node tools/pac.js hook cursor', timeout: 60 }]);
-      await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      await build(dir);
       expect(cursorHooks(dir).hooks.beforeShellExecution).toEqual([{ command: NPX_CURSOR, timeout: 60 }]);
     } finally {
       cleanup(dir);
@@ -617,12 +672,12 @@ describe('cursor target: .cursor/hooks.json', () => {
   it('removes its entries, and only those, when no rule needs the hook', async () => {
     const dir = golden();
     try {
-      await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      await build(dir);
       const s = cursorHooks(dir);
       s.hooks.beforeShellExecution.unshift({ command: './mine.sh' });
       writeFileSync(join(dir, '.cursor', 'hooks.json'), JSON.stringify(s, null, 2));
       writeFileSync(join(dir, 'POLICY.md'), '---\npolicy: golden\n---\n\n# Only prose\n');
-      await cli(['build', '--cwd', dir, '--target', 'cursor']);
+      await build(dir);
       expect(cursorHooks(dir)).toEqual({ version: 1, hooks: { beforeShellExecution: [{ command: './mine.sh' }] } });
     } finally {
       cleanup(dir);
@@ -632,11 +687,62 @@ describe('cursor target: .cursor/hooks.json', () => {
   it('enforces shell, git push, file read and MCP rules, and leaves file writes as advice', async () => {
     const dir = golden();
     try {
-      const r = await cli(['build', '--cwd', dir]);
+      const r = await cli(['build', '--cwd', dir, '--cursor-hook']);
       const row = (id: string) => r.out.split('\n').find((l) => l.startsWith(id + ' '));
       expect(row('no-force-push-main')).toMatch(/enforced\s+enforced\s+enforced\s+advice\s+advice$/);
       expect(row('no-lockfile-edit')).toMatch(/enforced\s+enforced\s+advice\s+advice\s+advice$/);
       expect(row('deploy-prod')).toMatch(/advice\s+advice\s+advice\s+advice\s+advice$/);
+    } finally {
+      cleanup(dir);
+    }
+  });
+});
+
+describe('review fixes', () => {
+  it('beforeReadFile replies carry only permission and user_message', () => {
+    const dir = repo();
+    try {
+      const out = decideCursor(readFile(join(dir, '.env'), dir));
+      expect(Object.keys(out!).sort()).toEqual(['permission', 'user_message']);
+      expect(Object.keys(decideCursor(shell('git push -f origin main', dir))!).sort()).toEqual(['agent_message', 'permission', 'user_message']);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('the claude-code hook run by Cursor leaves shell commands to the cursor hook when .cursor/hooks.json runs it', () => {
+    const dir = repo();
+    try {
+      const input = { hook_event_name: 'preToolUse', tool_name: 'Shell', tool_input: { command: 'npm publish', working_directory: dir }, cwd: dir, workspace_roots: [dir] };
+      // Without the cursor hook: an ask becomes a deny, since preToolUse cannot ask.
+      expect(JSON.parse(runHook(JSON.stringify(input))).permission).toBe('deny');
+      mkdirSync(join(dir, '.cursor'));
+      writeFileSync(join(dir, '.cursor', 'hooks.json'), JSON.stringify({ version: 1, hooks: { beforeShellExecution: [{ command: 'policyascode hook cursor' }] } }));
+      expect(runHook(JSON.stringify(input))).toBe('');
+      expect(runHook(JSON.stringify({ ...input, tool_input: { command: 'git push -f origin main', working_directory: dir } }))).toBe('');
+      // Recognized as Cursor input by the tool name alone, too.
+      expect(runHook(JSON.stringify({ tool_name: 'Shell', tool_input: { command: 'npm publish' }, cwd: dir, workspace_roots: [dir] }))).toBe('');
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('codex checks a patch run as a shell command with apply_patch', () => {
+    const dir = repo();
+    try {
+      const cmd = "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: generated/x.ts\n+x\n*** End Patch\nEOF";
+      expect(codexDecision(codexBash(cmd, dir))?.permissionDecision).toBe('deny');
+      expect(decideCodex(codexBash("apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: src/ok.ts\n+x\n*** End Patch\nEOF", dir))).toBeUndefined();
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('reads hook input that starts with a UTF-8 byte order mark', () => {
+    const dir = repo();
+    try {
+      const out = runCodexHook('\uFEFF' + JSON.stringify(codexBash('git push --force origin main', dir)));
+      expect(JSON.parse(out).hookSpecificOutput.permissionDecisionReason).toContain('no-force-push-main');
     } finally {
       cleanup(dir);
     }

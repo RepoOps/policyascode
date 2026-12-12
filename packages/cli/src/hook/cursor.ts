@@ -14,6 +14,8 @@
  * printing nothing would block every call): a hook that cannot run lets the call through.
  * `beforeReadFile` (and `preToolUse`) cannot ask a person, so there an "ask" becomes "deny".
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { askBecause, check, failed, parseInput, type HookHost, type HookInput, type HookOptions, type HookVerdict } from './core.js';
 
 export const CURSOR_HOST: HookHost = { hookFile: '.cursor/hooks.json' };
@@ -26,8 +28,12 @@ export interface CursorOutput {
   agent_message?: string;
 }
 
-/** The output for a verdict, or undefined (print nothing) for none. `canAsk` is false for events where Cursor does not ask a person. */
-export function cursorOutput(v: HookVerdict | undefined, canAsk: boolean): CursorOutput | undefined {
+/**
+ * The output for a verdict, or undefined (print nothing) for none. `canAsk` is false for events
+ * where Cursor does not ask a person. `agentMessage` is false for beforeReadFile, whose output
+ * has only `permission` and `user_message` (Cursor blocks a reply that does not fit the schema).
+ */
+export function cursorOutput(v: HookVerdict | undefined, canAsk: boolean, agentMessage = true): CursorOutput | undefined {
   if (!v) return undefined;
   let reason = v.reason;
   let permission: 'deny' | 'ask' = v.effect;
@@ -36,7 +42,23 @@ export function cursorOutput(v: HookVerdict | undefined, canAsk: boolean): Curso
     reason = `This needs a person's approval${who}, and Cursor cannot ask for it before this kind of call, so policyascode denies it. ${v.reason}`;
     permission = 'deny';
   }
-  return { permission, user_message: reason, agent_message: reason };
+  return agentMessage ? { permission, user_message: reason, agent_message: reason } : { permission, user_message: reason };
+}
+
+/**
+ * True when the project's .cursor/hooks.json runs `policyascode hook cursor` before shell
+ * commands. Then the claude-code hook, which Cursor also runs for preToolUse, leaves shell
+ * commands to it: that entry can ask, where an answer to preToolUse can only deny.
+ */
+export function cursorShellHookInstalled(root: string | undefined): boolean {
+  if (!root) return false;
+  try {
+    const hooks = (JSON.parse(readFileSync(join(root, '.cursor', 'hooks.json'), 'utf8').replace(/^\uFEFF/, '')) as { hooks?: Record<string, unknown> }).hooks;
+    const list = hooks?.beforeShellExecution;
+    return Array.isArray(list) && list.some((h) => h !== null && typeof h === 'object' && typeof (h as { command?: unknown }).command === 'string' && /\bhook\s+cursor$/.test(((h as { command: string }).command).trim()));
+  } catch {
+    return false;
+  }
 }
 
 const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -87,7 +109,7 @@ export function cursorCall(input: HookInput, projectDir: string | undefined): { 
       const cwd = str(ti.working_directory) ?? str(input.cwd);
       if (name === 'Shell' || name === 'Bash') {
         const command = str(ti.command);
-        if (!command) return undefined;
+        if (!command || cursorShellHookInstalled(root)) return undefined;
         return { call: { ...base, tool_name: 'Bash', tool_input: { command }, ...(cwd ? { cwd } : {}) }, canAsk: false };
       }
       return { call: { ...base, tool_name: name, tool_input: ti, ...(cwd ? { cwd } : {}) }, canAsk: false };
@@ -101,20 +123,21 @@ export function cursorCall(input: HookInput, projectDir: string | undefined): { 
 export function decideCursor(input: HookInput, opts: HookOptions = {}): CursorOutput | undefined {
   const mapped = cursorCall(input, opts.projectDir);
   if (!mapped) return undefined;
-  if ('error' in mapped) return cursorOutput(askBecause(mapped.error), input.hook_event_name === 'beforeMCPExecution');
+  const agentMessage = input.hook_event_name !== 'beforeReadFile';
+  if ('error' in mapped) return cursorOutput(askBecause(mapped.error), input.hook_event_name === 'beforeMCPExecution', agentMessage);
   const v = check(mapped.call, { bothShells: process.platform === 'win32', ...opts }, CURSOR_HOST);
-  return cursorOutput(v, mapped.canAsk);
+  return cursorOutput(v, mapped.canAsk, agentMessage);
 }
 
 /** Read the hook input, decide, and return what to print. */
 export function runCursorHook(stdin: string, opts: HookOptions = {}): string {
   const input = parseInput(stdin);
-  if (typeof input === 'string') return JSON.stringify(cursorOutput({ effect: 'deny', reason: input }, false));
+  if (typeof input === 'string') return JSON.stringify(cursorOutput({ effect: 'deny', reason: input }, false, false));
   const canAsk = input.hook_event_name === 'beforeShellExecution' || input.hook_event_name === 'beforeMCPExecution';
   try {
     const out = decideCursor(input, opts);
     return out ? JSON.stringify(out) : '';
   } catch (e) {
-    return JSON.stringify(cursorOutput(failed(e), canAsk));
+    return JSON.stringify(cursorOutput(failed(e), canAsk, input.hook_event_name !== 'beforeReadFile'));
   }
 }

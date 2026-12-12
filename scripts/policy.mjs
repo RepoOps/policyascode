@@ -1,5 +1,6 @@
-// Build or diff this repo's own POLICY.md files. The Claude Code, Codex and Cursor hook entries
-// run the CLI built in this checkout, so this repo checks its tool calls with the code in it.
+// Build or diff this repo's own POLICY.md files. The Claude Code and Codex hook entries run the
+// CLI built in this checkout, so this repo checks its tool calls with the code in it. The
+// Cursor hooks are experimental and not installed here.
 // dist/ is not committed, so a fresh clone cannot run the hooks until "npm run build": the
 // entries are fail-open (--hook-fail-open) so the agent can still run that build, and the exact
 // permission entries build writes for Claude Code (force push to main, npm publish, workflow and
@@ -20,8 +21,6 @@ const args = [
   'node "${CLAUDE_PROJECT_DIR}/packages/cli/dist/cli.js" hook claude-code',
   '--hook-command',
   'codex=node "$(git rev-parse --show-toplevel)/packages/cli/dist/cli.js" hook codex',
-  '--hook-command',
-  'cursor=node ./packages/cli/dist/cli.js hook cursor',
   '--hook-fail-open',
   ...(command === 'diff' ? ['--exit-code'] : []),
 ];

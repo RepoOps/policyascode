@@ -14,7 +14,7 @@ A compiler, also called a target, turns the merged policy into the files one too
 |---|---|---|
 | `claude-code` | `CLAUDE.md` (managed block), `.claude/settings.json` (a `PreToolUse` hook entry, and `permissions.deny` and `permissions.ask` entries) | Prose and a rules summary in `CLAUDE.md`; a hook that checks the tool calls it maps against POLICY.md; `Bash(...)`, `Read(...)` and `Edit(...)` patterns where a pattern means exactly what the rule means |
 | `codex` | `AGENTS.md` (managed block), `.codex/hooks.json` (a `PreToolUse` hook entry) | Prose and a rules summary in `AGENTS.md`; a hook that checks shell commands, `apply_patch` edits and MCP calls against POLICY.md and denies what the policy stops |
-| `cursor` | `.cursor/rules/policy.mdc`, `.cursor/hooks.json` (`beforeShellExecution`, `beforeMCPExecution` and `beforeReadFile` entries) | Prose and a rules summary, with `alwaysApply: true`; hooks that check shell commands, MCP calls and file reads against POLICY.md |
+| `cursor` | `.cursor/rules/policy.mdc`; with `--cursor-hook` (experimental), also `.cursor/hooks.json` (`beforeShellExecution`, and `beforeReadFile` and `beforeMCPExecution` when a rule needs them) | Prose and a rules summary, with `alwaysApply: true`; with `--cursor-hook`, hooks that check shell commands, MCP calls and file reads against POLICY.md |
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
 | `json` | `.policyascode/policy.json` | The policy as JSON with a `$schema` link, for agents and frameworks that check actions themselves |
 
@@ -42,8 +42,10 @@ rules in other files in `.cursor/rules/`.
 A rule is enforced for a target only when the tool itself checks it before the agent acts.
 Everything else reaches the tool as text in the rules summary.
 
-For `claude-code`, `codex` and `cursor`, `build` installs hooks that run `policyascode hook
-<tool>` before a tool call. Each hook maps the call to POLICY.md actions and checks them
+For `claude-code` and `codex`, and for `cursor` when you build with `--cursor-hook`, `build`
+installs hooks that run `policyascode hook <tool>` before a tool call. The Cursor hooks are
+experimental: we have not run them in Cursor itself, so `build` installs them only on
+request, and without the flag every rule is advice for Cursor. Each hook maps the call to POLICY.md actions and checks them
 against the merged policy with the same code. Shell commands are read best effort: a hook
 cannot see values only known at run time, scripts in files, or programs that build commands
 from their input, and file rules reach shell commands only where the command's words name
@@ -52,11 +54,13 @@ instructions told it to; it is not a sandbox against an agent that sets out to g
 it. The guides say exactly what each hook maps and cannot see:
 [Claude Code](guides/claude-code.md), [Codex](guides/codex.md), [Cursor](guides/cursor.md).
 
+The cursor column shows a build with `--cursor-hook`; without it, every cell is Advice.
+
 | Rule | claude-code | codex | cursor | copilot | json |
 |---|---|---|---|---|---|
 | `deny` or `require_approval` on `shell.exec` or `code.branch.push`, reading only the `args` the hook fills in | Enforced | Enforced | Enforced | Advice | Data |
 | The same on `file.read` | Enforced | Enforced (the files a shell command names) | Enforced | Advice | Data |
-| The same on `file.write` | Enforced | Enforced | Advice (Cursor's edit tool runs no hook the target can use, so agent edits to `POLICY.md` and `.cursor/hooks.json` through it are not checked: protect them with code review or branch protection) | Advice | Data |
+| The same on `file.write` | Enforced | Enforced | Advice: Cursor's edit tool runs no hook the target can use, so agent edits to `POLICY.md` and `.cursor/hooks.json` through it are not checked. Protect those files another way, for example with code review or branch protection | Advice | Data |
 | The same on `mcp.<server>.<tool>` | Enforced | Enforced | Enforced | Advice | Data |
 | The same on `web.fetch` or `web.search` | Enforced | Advice (hosted tool, no hook) | Advice | Advice | Data |
 | A rule that reads `env` | Advice | Advice | Advice | Advice | Data |
@@ -68,7 +72,7 @@ What a match becomes differs by tool, because the tools' hooks can say different
 | | claude-code | codex | cursor |
 |---|---|---|---|
 | `deny` rule | "deny" | "deny" | "deny" |
-| `require_approval` rule | "ask" | "deny", naming the approvers (a Codex hook cannot ask) | "ask" for shell and MCP calls; "deny", naming the approvers, for file reads |
+| `require_approval` rule | "ask" | "deny", naming the approvers (a Codex hook cannot ask) | "ask" for shell and MCP calls; "deny", naming the approvers, for file reads. The Claude Code hook, which Cursor also runs from `.claude/settings.json`, turns an ask into a deny in Cursor |
 | No rule, or `auto_approve` | no answer | no answer | no answer |
 | Hook cannot run | blocks (`"onFailure": "block"`) | blocks when the command fails (`\|\| exit 2`); runs the call on a timeout | runs the call unchecked (no `failClosed`, which would block every call the hook has no answer for) |
 

@@ -17,6 +17,8 @@ export interface TargetContext {
   hookCommands?: { codex?: string; cursor?: string };
   /** Write hook entries that let calls through when the hook cannot run. */
   hookFailOpen?: boolean;
+  /** cursor: install the experimental hooks in .cursor/hooks.json (--cursor-hook). */
+  cursorHook?: boolean;
   /** True when a program with this name is on PATH. */
   onPath?: (name: string) => boolean;
 }
@@ -37,10 +39,13 @@ export interface Target {
   detect: (ctx: TargetContext) => boolean;
   /** The full new contents of every file this target writes. */
   compile: (policy: MergedPolicy, ctx: TargetContext) => OutputFile[];
-  /** Ids of rules this target turns into settings the tool itself enforces. */
-  enforces: (policy: MergedPolicy) => string[];
+  /**
+   * Ids of rules this target turns into settings the tool itself enforces. `ctx` is the context
+   * compile got, for targets whose output depends on an option (cursor and --cursor-hook).
+   */
+  enforces: (policy: MergedPolicy, ctx?: TargetContext) => string[];
   /** Ids of rules this target can only pass on as text for the agent to follow. */
-  advises: (policy: MergedPolicy) => string[];
+  advises: (policy: MergedPolicy, ctx?: TargetContext) => string[];
 }
 
 export class TargetError extends Error {}

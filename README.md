@@ -100,7 +100,7 @@ npx policyascode diff     # see what would change, write nothing
 |---|---|---|---|
 | Claude Code | `CLAUDE.md`, `.claude/settings.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file tools, web fetches and MCP tool calls, checked by a hook before the call runs | Prose, and rules on other actions |
 | Codex | `AGENTS.md`, `.codex/hooks.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, `apply_patch` edits and MCP tool calls, checked by a hook before the call runs. Codex hooks cannot ask, so `require_approval` denies and names the approvers | Prose, web rules, and rules on other actions |
-| Cursor | `.cursor/rules/policy.mdc`, `.cursor/hooks.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file reads and MCP tool calls, checked by hooks before the call runs | Prose, file write and web rules, and rules on other actions |
+| Cursor | `.cursor/rules/policy.mdc`, and `.cursor/hooks.json` with `--cursor-hook` | None by default. Experimental, with `build --cursor-hook`: `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file reads and MCP tool calls, checked by hooks before the call runs | All rules and prose by default; with the hooks, prose, file write and web rules, and rules on other actions |
 | GitHub Copilot | `.github/copilot-instructions.md` | None yet | All rules and prose |
 | Any agent | `.policyascode/policy.json` | Whatever your code checks | |
 | Any MCP client | `policyascode mcp` | Whatever your agent checks | |
@@ -195,7 +195,7 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 
 ## Roadmap
 
-Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code hook, `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code and Codex hooks, the experimental Cursor hooks (`--cursor-hook`), `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
 - A Cedar target, parsers for Python and Go, and a Terraform provider.
