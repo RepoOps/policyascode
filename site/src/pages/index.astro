@@ -5,8 +5,8 @@ import { GITHUB, PRICING } from '../lib/site';
 
 const targets = [
   { name: 'Claude Code', files: 'CLAUDE.md, .claude/settings.json', status: 'live' },
-  { name: 'Codex', files: 'AGENTS.md', status: 'live' },
-  { name: 'Cursor', files: '.cursor/rules/policy.mdc', status: 'live' },
+  { name: 'Codex', files: 'AGENTS.md, .codex/hooks.json', status: 'live' },
+  { name: 'Cursor', files: '.cursor/rules/policy.mdc, opt-in hooks', status: 'live' },
   { name: 'GitHub Copilot', files: '.github/copilot-instructions.md', status: 'live' },
   { name: 'Any agent: JSON', files: '.policyascode/policy.json', status: 'live' },
   { name: 'Any MCP client', files: 'policyascode mcp, tool policy_explain', status: 'live' },
@@ -18,7 +18,7 @@ const targets = [
 
 const commands = [
   { cmd: 'npx policyascode', text: 'Finds the AI tools in the repo (CLAUDE.md, .claude/, AGENTS.md, .cursor/, Copilot instructions) and writes a starter POLICY.md that keeps their prose and adds two starter rules with tests.' },
-  { cmd: 'policyascode build', text: 'Writes the CLAUDE.md and AGENTS.md blocks, the Claude Code hook and permissions, Cursor rules and Copilot instructions, then prints which rules each tool enforces and which it reads as advice. Add --target json for policy.json.' },
+  { cmd: 'policyascode build', text: 'Writes the CLAUDE.md and AGENTS.md blocks, the Claude Code and Codex hooks, the Claude Code permissions, Cursor rules and Copilot instructions, then prints which rules each tool enforces and which it reads as advice. Add --cursor-hook for the experimental Cursor hooks and --target json for policy.json.' },
   { cmd: 'policyascode test', text: 'Runs every tests block against the merged policy and exits 1 on a miss, so CI fails.' },
   { cmd: 'policyascode diff', text: 'Shows what each tool file would change, without writing anything.' },
   { cmd: 'policyascode learn', text: 'Will read recent agent sessions and suggest rules from what your agents did.', coming: true },
@@ -76,7 +76,7 @@ you open a PR. Never edit a migration that shipped.</span>
   <section id="enforcement" class="wrap stack sec-48">
     <h2 class="h2-md">Who enforces it?</h2>
     <p><strong>The model</strong> reads the prose as guidance.</p>
-    <p><strong>The agent runtime</strong> enforces the rules. In Claude Code, a hook checks shell commands, file edits and reads, web fetches and MCP calls against POLICY.md before they run. It reads shell commands best effort and cannot see inside scripts or values set at run time, so it catches mistakes and injected instructions, not an agent set on getting around it; for that, use a sandbox. Codex, Cursor and Copilot get the rules as text for now; Codex and Cursor hooks are next.</p>
+    <p><strong>The agent runtime</strong> enforces the rules. In Claude Code, a hook checks shell commands, file edits and reads, web fetches and MCP calls against POLICY.md before they run. It reads shell commands best effort and cannot see inside scripts or values set at run time, so it catches mistakes and injected instructions, not an agent set on getting around it; for that, use a sandbox. In Codex, a hook checks shell commands, patch edits and MCP calls the same way, and denies where Claude Code would ask. Cursor and Copilot get the rules as text; build --cursor-hook adds experimental Cursor hooks.</p>
     <p><strong><code>policyascode build</code></strong> prints which rules each tool enforces and which it reads as advice.</p>
     <p><strong>PromptReports and MCP gateways</strong> will enforce the same rules for actions routed through them. <Badge kind="coming" /></p>
   </section>

@@ -16,20 +16,22 @@ Agents in this repo write TypeScript and run the tests before they push.
 Ask before anything that deletes files in bulk. Never pipe curl into a shell.
 
 - `tests-ok`: allow `shell.exec` when `args.command == 'npm test'`, no approval needed.
-- `no-curl-pipe`: deny `shell.exec` when `args.command.startsWith('curl') && args.command.contains('| sh')`.
-- `ask-rm`: `shell.exec` when `args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']` needs approval from role:maintainer.
+- `no-curl-pipe`: deny `shell.exec` when `args.command.startsWith('curl') && args.command.contains('| sh')`. Enforced by the policyascode PreToolUse hook in .codex/hooks.json.
+- `ask-rm`: `shell.exec` when `args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']` needs approval from role:maintainer. Enforced by the policyascode PreToolUse hook in .codex/hooks.json (Codex hooks cannot ask, so it denies the call and names the approvers).
 
 ## Files and git
 
 Secrets stay out of agent context.
 
-- `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`.
-- `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng.
-- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`.
+- `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`. Enforced by the policyascode PreToolUse hook in .codex/hooks.json.
+- `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng. Enforced by the policyascode PreToolUse hook in .codex/hooks.json (Codex hooks cannot ask, so it denies the call and names the approvers).
+- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .codex/hooks.json.
 
 ## Deploys
 
 - `deploy-prod`: `code.deploy.*` when `env.stage == 'production'` needs approval from group:release (2 approvals); expires after 4h (then reject); escalates to role:oncall after 1h. Risk: critical.
 
 If no rule matches: require approval from group:eng.
+
+<!-- policyascode:codex-hooks {"hook":"npx -y --prefer-offline policyascode@0.2.0 hook codex || exit 2","createdHooks":true} -->
 <!-- policyascode:end -->

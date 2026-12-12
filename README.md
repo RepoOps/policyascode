@@ -99,13 +99,13 @@ npx policyascode diff     # see what would change, write nothing
 | Tool | Files written | Enforced by the tool | Read as advice |
 |---|---|---|---|
 | Claude Code | `CLAUDE.md`, `.claude/settings.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file tools, web fetches and MCP tool calls, checked by a hook before the call runs | Prose, and rules on other actions |
-| Codex | `AGENTS.md` | None yet | All rules and prose |
-| Cursor | `.cursor/rules/policy.mdc` | None yet | All rules and prose |
+| Codex | `AGENTS.md`, `.codex/hooks.json` | `deny` and `require_approval` rules on shell commands (read best effort), git pushes, `apply_patch` edits and MCP tool calls, checked by a hook before the call runs. Codex hooks cannot ask, so `require_approval` denies and names the approvers | Prose, web rules, and rules on other actions |
+| Cursor | `.cursor/rules/policy.mdc`, and `.cursor/hooks.json` with `--cursor-hook` | None by default. Experimental, with `build --cursor-hook`: `deny` and `require_approval` rules on shell commands (read best effort), git pushes, file reads and MCP tool calls, checked by hooks before the call runs | All rules and prose by default; with the hooks, prose, file write and web rules, and rules on other actions |
 | GitHub Copilot | `.github/copilot-instructions.md` | None yet | All rules and prose |
 | Any agent | `.policyascode/policy.json` | Whatever your code checks | |
 | Any MCP client | `policyascode mcp` | Whatever your agent checks | |
 
-We print that table because a rule an agent can ignore is advice, and you should know which is which. The Claude Code hook stops an agent from breaking a rule by mistake or because injected instructions told it to; it is not a sandbox against an agent that sets out to get around it. For that, run agents in a sandbox, container or separate OS account with no access to what you need to protect. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
+We print that table because a rule an agent can ignore is advice, and you should know which is which. The hooks stop an agent from breaking a rule by mistake or because injected instructions told it to; it is not a sandbox against an agent that sets out to get around it. For that, run agents in a sandbox, container or separate OS account with no access to what you need to protect. To enforce the rest, see [When advice is not enough](#when-advice-is-not-enough).
 
 ## Any agent, any vendor
 
@@ -144,7 +144,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
 | `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
-| `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks the tool calls it maps against POLICY.md before they run. |
+| `policyascode hook claude-code\|codex\|cursor` | The hook that `build` installs for that tool. Checks the tool calls it maps against POLICY.md before they run. |
 
 There is no telemetry. Every command runs on your machine, and only `say` sends anything: your sentence and the rule fields, to the model provider whose key you set. Only `preview` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
 
@@ -195,7 +195,7 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 
 ## Roadmap
 
-Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code hook, `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code and Codex hooks, the experimental Cursor hooks (`--cursor-hook`), `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
 - A Cedar target, parsers for Python and Go, and a Terraform provider.

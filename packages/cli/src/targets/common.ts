@@ -13,8 +13,12 @@ export interface TargetContext {
   exists: (relPath: string) => boolean;
   /** claude-code: the command its PreToolUse hook entry runs, instead of the one it picks. */
   hookCommand?: string;
-  /** claude-code: leave "onFailure": "block" out of the hook entry. */
+  /** codex and cursor: the command their hook entries run, instead of the one each picks. */
+  hookCommands?: { codex?: string; cursor?: string };
+  /** Write hook entries that let calls through when the hook cannot run. */
   hookFailOpen?: boolean;
+  /** cursor: install the experimental hooks in .cursor/hooks.json (--cursor-hook). */
+  cursorHook?: boolean;
   /** True when a program with this name is on PATH. */
   onPath?: (name: string) => boolean;
 }
@@ -35,10 +39,13 @@ export interface Target {
   detect: (ctx: TargetContext) => boolean;
   /** The full new contents of every file this target writes. */
   compile: (policy: MergedPolicy, ctx: TargetContext) => OutputFile[];
-  /** Ids of rules this target turns into settings the tool itself enforces. */
-  enforces: (policy: MergedPolicy) => string[];
+  /**
+   * Ids of rules this target turns into settings the tool itself enforces. `ctx` is the context
+   * compile got, for targets whose output depends on an option (cursor and --cursor-hook).
+   */
+  enforces: (policy: MergedPolicy, ctx?: TargetContext) => string[];
   /** Ids of rules this target can only pass on as text for the agent to follow. */
-  advises: (policy: MergedPolicy) => string[];
+  advises: (policy: MergedPolicy, ctx?: TargetContext) => string[];
 }
 
 export class TargetError extends Error {}
@@ -158,11 +165,25 @@ export function normPath(p: string): string {
   return p.replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
+/** Text with each `<!-- ... -->` removed, in one pass (a regular expression can take quadratic time on many unclosed `<!--`). */
+function dropComments(text: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('<!--', at);
+    if (open === -1) return out + text.slice(at);
+    const close = text.indexOf('-->', open + 4);
+    if (close === -1) return out + text.slice(at);
+    out += text.slice(at, open);
+    at = close + 3;
+  }
+}
+
 /** Prose without HTML comments, outside fenced code. Comments in POLICY.md are notes for its editors, not for agents. */
 export function stripComments(text: string): string {
   const parts = text.split(/(^\`\`\`[\s\S]*?^\`\`\`[^\n]*$)/m);
   return parts
-    .map((p, i) => (i % 2 === 1 ? p : p.replace(/<!--[\s\S]*?-->/g, "")))
+    .map((p, i) => (i % 2 === 1 ? p : dropComments(p)))
     .join("")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

@@ -47,9 +47,10 @@ Commands:
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only. --connect (the live org policy)
               needs PromptReports.
-  hook claude-code
-              Claude Code PreToolUse hook: reads one tool call as JSON on stdin and
-              prints deny or ask when a POLICY.md rule says so. build installs it.
+  hook claude-code|codex|cursor
+              The hook for that tool: reads one tool call as JSON on stdin and prints
+              deny or ask (Codex: deny only) when a POLICY.md rule says so. build
+              installs it.
   preview     Replay 30 days of your organization's decisions against POLICY.md.
               Needs PromptReports; prints how to get it and exits 1.
 
@@ -63,9 +64,15 @@ Options:
   --target <names>   build, diff, watch or conformance only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
-  --hook-command <c> build, diff, watch: the command the claude-code hook entry runs
-  --hook-fail-open   build, diff, watch: no "onFailure": "block" in the hook entry, so a
-                     hook that cannot run lets tool calls through unchecked
+  --hook-command <c> build, diff, watch: the command the claude-code hook entry
+                     runs. Prefix codex= or cursor= to set that target's command
+                     instead; repeat the option for more than one.
+  --hook-fail-open   build, diff, watch: write hook entries that let tool calls
+                     through unchecked when the hook cannot run (no "onFailure":
+                     "block" for claude-code, no "|| exit 2" for codex; cursor
+                     entries always fail open)
+  --cursor-hook      build, diff, watch: also install the experimental Cursor hooks
+                     in .cursor/hooks.json (not yet run in Cursor itself)
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
@@ -84,7 +91,7 @@ key you set. Only preview and
 mcp --connect need a PromptReports account.`;
 
 const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'hook', 'preview', 'help'];
-const HOOKS = ['claude-code'];
+const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
   let parsed;
@@ -98,8 +105,9 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         file: { type: 'string' },
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
-        'hook-command': { type: 'string' },
+        'hook-command': { type: 'string', multiple: true },
         'hook-fail-open': { type: 'boolean' },
+        'cursor-hook': { type: 'boolean' },
         provider: { type: 'string' },
         model: { type: 'string' },
         write: { type: 'boolean' },
@@ -148,8 +156,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --write works with learn and say');
     return 1;
   }
-  if ((values['hook-command'] !== undefined || values['hook-fail-open']) && !['build', 'diff', 'watch'].includes(command)) {
-    io.err('error: --hook-command and --hook-fail-open work with build, diff and watch');
+  if ((values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook']) && !['build', 'diff', 'watch'].includes(command)) {
+    io.err('error: --hook-command, --hook-fail-open and --cursor-hook work with build, diff and watch');
     return 1;
   }
   if (values['repo-only'] && command !== 'init') {
@@ -172,12 +180,22 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --target works with build, diff, watch and conformance');
     return 1;
   }
+  // --hook-command <c> sets the claude-code command; codex=<c> and cursor=<c> set theirs.
+  let hookCommand: string | undefined;
+  const hookCommands: { codex?: string; cursor?: string } = {};
+  for (const v of values['hook-command'] ?? []) {
+    const m = /^(codex|cursor)=([\s\S]*)$/.exec(v);
+    if (m) hookCommands[m[1] as 'codex' | 'cursor'] = m[2]!;
+    else hookCommand = v.replace(/^claude-code=/, '');
+  }
   const opts = {
     cwd: resolve(values.cwd ?? process.cwd()),
     ...(values.file ? { file: values.file } : {}),
     ...(values.target ? { target: values.target } : {}),
-    ...(values['hook-command'] !== undefined ? { hookCommand: values['hook-command'] } : {}),
+    ...(hookCommand !== undefined ? { hookCommand } : {}),
+    ...(Object.keys(hookCommands).length ? { hookCommands } : {}),
     ...(values['hook-fail-open'] ? { hookFailOpen: true } : {}),
+    ...(values['cursor-hook'] ? { cursorHook: true } : {}),
     exitCode: Boolean(values['exit-code']),
     io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
   };
@@ -226,14 +244,20 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     case 'validate':
       return validateCommand(opts);
     case 'hook': {
-      const { runHook } = await import('./hook/claude-code.js');
       const stdin = await readStdin();
-      const projectDir = process.env.CLAUDE_PROJECT_DIR;
-      const out = runHook(stdin, {
+      const name = positionals[1];
+      // Claude Code and Cursor name the folder the session started in; Codex does not, and the
+      // hook starts from the git root of the call's working folder.
+      const projectDir = name === 'cursor' ? process.env.CURSOR_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR : name === 'claude-code' ? process.env.CLAUDE_PROJECT_DIR : undefined;
+      const hookOpts = {
         ...(values.cwd ? { cwd: opts.cwd } : {}),
         ...(opts.file ? { file: opts.file } : {}),
         ...(projectDir ? { projectDir } : {}),
-      });
+      };
+      let out: string;
+      if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
+      else if (name === 'cursor') out = (await import('./hook/cursor.js')).runCursorHook(stdin, hookOpts);
+      else out = (await import('./hook/claude-code.js')).runHook(stdin, hookOpts);
       if (out) io.out(out);
       return 0;
     }

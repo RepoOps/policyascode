@@ -15,13 +15,40 @@ export const HOOK_ACTIONS: Record<string, readonly string[]> = {
 };
 export const MCP_ARGS: readonly string[] = ['server', 'tool', 'input'];
 
+/** The Cursor hook events build registers, in the order it writes them. */
+export const CURSOR_EVENTS = ['beforeShellExecution', 'beforeMCPExecution', 'beforeReadFile'] as const;
+
+/**
+ * The actions the Codex hook checks. Codex runs PreToolUse for shell commands, apply_patch and
+ * MCP tools; its web search is a hosted tool that runs no hook, and it documents no fetch tool.
+ */
+export const CODEX_ACTIONS: Record<string, readonly string[]> = {
+  'shell.exec': HOOK_ACTIONS['shell.exec']!,
+  'code.branch.push': HOOK_ACTIONS['code.branch.push']!,
+  'file.read': HOOK_ACTIONS['file.read']!,
+  'file.write': HOOK_ACTIONS['file.write']!,
+};
+
+/**
+ * The actions the Cursor hook checks: shell commands (beforeShellExecution), file reads
+ * (beforeReadFile) and MCP tools (beforeMCPExecution). Cursor documents no hook input for its
+ * file edit tool, so file.write stays advice there even though shell commands that write a
+ * file are checked.
+ */
+export const CURSOR_ACTIONS: Record<string, readonly string[]> = {
+  'shell.exec': HOOK_ACTIONS['shell.exec']!,
+  'code.branch.push': HOOK_ACTIONS['code.branch.push']!,
+  'file.read': HOOK_ACTIONS['file.read']!,
+};
+
 /**
  * True when the hook can decide this rule: its action is one the hook sends, every `args` field
  * its `when` reads is one the hook fills in for that action, and it reads no `env` (the hook
- * sends none). `auto_approve` rules are left to Claude Code's own settings, so they are not
- * counted here.
+ * sends none). `auto_approve` rules are left to the tool's own settings, so they are not
+ * counted here. `actions` is the set one tool's hook checks (Claude Code's by default); every
+ * tool's hook checks MCP calls.
  */
-export function hookChecks(rule: Pick<Rule, 'effect' | 'match'>): boolean {
+export function hookChecks(rule: Pick<Rule, 'effect' | 'match'>, actions: Record<string, readonly string[]> = HOOK_ACTIONS): boolean {
   if (rule.effect === 'auto_approve') return false;
   let reads: { args: Set<string>; env: boolean } = { args: new Set(), env: false };
   if (rule.match.when) {
@@ -33,7 +60,7 @@ export function hookChecks(rule: Pick<Rule, 'effect' | 'match'>): boolean {
   }
   if (reads.env) return false;
   const covers = (fields: readonly string[]) => [...reads.args].every((f) => fields.includes(f));
-  for (const [key, fields] of Object.entries(HOOK_ACTIONS)) {
+  for (const [key, fields] of Object.entries(actions)) {
     if (matchAction(rule.match.action, key) && covers(fields)) return true;
   }
   const p = rule.match.action;

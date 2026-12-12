@@ -34,13 +34,23 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
     opts.io.out('No rules yet. Prose was written to each target.');
   } else {
     const header = ['rule', ...compiled.map((c) => c.target.name)];
-    const enforced = compiled.map((c) => new Set(c.target.enforces(policy)));
+    const enforced = compiled.map((c) => new Set(c.target.enforces(policy, ctx)));
     const rows = policy.rules.map((r) => [r.id, ...enforced.map((set) => (set.has(r.id) ? 'enforced' : 'advice'))]);
     for (const line of table([header, ...rows])) opts.io.out(line);
     opts.io.out('');
     opts.io.out('enforced: the tool blocks or asks on its own. advice: the agent gets the rule as text and is trusted to follow it.');
-    if (compiled.some((c) => c.target.name === 'claude-code')) {
+    const names = new Set(compiled.map((c) => c.target.name));
+    const hooked = (name: string) => names.has(name) && compiled.find((c) => c.target.name === name)!.target.enforces(policy, ctx).length > 0;
+    if (names.has('claude-code')) {
       opts.io.out('claude-code: a PreToolUse hook in .claude/settings.json checks each tool call against POLICY.md before it runs.');
+    }
+    if (hooked('codex')) {
+      opts.io.out('codex: a PreToolUse hook in .codex/hooks.json checks shell commands, apply_patch edits and MCP calls. It can only deny, so require_approval rules deny and name the approvers.');
+    }
+    if (hooked('cursor')) {
+      opts.io.out('cursor (experimental, --cursor-hook): hooks in .cursor/hooks.json check shell commands, MCP calls and file reads. They have not been run in Cursor itself yet. Edits by Cursor\'s file edit tool are not checked, and a hook that cannot run lets the call through.');
+    } else if (names.has('cursor')) {
+      opts.io.out('cursor: every rule reaches Cursor as text. To try the experimental Cursor hooks, build with --cursor-hook (see the Cursor guide).');
     }
   }
   opts.io.out(`Policy "${policy.policy}" ${policy.digest}`);
