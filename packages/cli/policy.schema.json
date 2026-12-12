@@ -77,7 +77,7 @@
           "required": ["action"],
           "additionalProperties": false,
           "properties": {
-            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as git.push. A final * matches one or more dot-separated segments: code.deploy.* matches code.deploy.web but not code.deploy." },
+            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as code.branch.push. A final * matches one or more dot-separated segments: code.deploy.* matches code.deploy.web but not code.deploy." },
             "when": { "type": "string", "title": "expression", "description": "Optional condition over args and env, in a subset of CEL: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
           }
         },
