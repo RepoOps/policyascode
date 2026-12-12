@@ -6,6 +6,28 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `promptcompute-push` action runs the `promptcompute` CLI 0.10.0. On a pull request it passes, with
+  a warning on the file, when the file is valid and only a person may publish it. The push after the
+  merge fails with exit code 3 and says where to publish.
+- What changes at PromptCompute, from the day it deploys it:
+
+  **An API key can only tighten a policy.** An API key with `policies:write` publishes only
+  changes that make your approval policy stricter: a new deny rule, a stricter effect, more
+  approvals, a shorter timeout, or a lower limit on a rule that approves on its own. A file that
+  matches the live policy still passes.
+
+  Any other change needs a person, and so does the first production policy when it approves
+  anything on its own. Open Policy, pick the environment, paste the file, press Publish, then
+  run your CI job again. The API answers 422 with the code `loosening_needs_person` and a link
+  to that page in `publish_url`.
+
+  **If you push from CI**, use the `promptcompute` CLI 0.10.0 or later. `policies push` and
+  `policies validate --remote` then say what a person has to do, link to the page, and exit with
+  code 3. Older versions print the message and exit 1. An API key also cannot turn an action
+  type's `never_auto` off any more.
+
 ## [0.4.0] - 2026-12-12
 
 0.3.0 was never published on npm. 0.4.0 includes everything listed under it.

@@ -25,7 +25,7 @@ inputs:
   cli-version:
     description: npm version of the promptcompute CLI. Pinned, so a new release reaches your workflow only when you raise it.
     required: false
-    default: "0.9.0"
+    default: "0.10.0"
 runs:
   using: composite
   steps:
@@ -42,7 +42,12 @@ runs:
         CLI: promptcompute@${{ inputs.cli-version }}
       run: |
         if [ "$VALIDATE_ONLY" = "true" ]; then
-          npx -y "$CLI" policies validate "$FILE" --remote
+          # Code 3: the file is valid and a person has to publish it. The check passes, and the CLI has put a
+          # warning on the file that says so. The push after the merge still fails on 3, so nobody takes the
+          # merged file for the live one.
+          code=0
+          npx -y "$CLI" policies validate "$FILE" --remote || code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then exit "$code"; fi
         else
           npx -y "$CLI" policies push "$FILE" --note "$NOTE"
         fi
