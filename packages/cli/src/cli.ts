@@ -28,6 +28,8 @@ Commands:
               each target enforces and which it can only pass on as advice.
   test        Run every tests block against the merged policy. Exits 1 on a miss.
   diff        Show what build would change, without writing anything.
+  watch       Build, then build again each time POLICY.md, policy.config.ts or a file
+              in the extends chain changes. Offline. Ctrl+C stops it.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only.
@@ -35,14 +37,18 @@ Commands:
               Claude Code PreToolUse hook: reads one tool call as JSON on stdin and
               prints deny or ask when a POLICY.md rule says so. build installs it.
 
+The policy can also be written as code in policy.config.ts (or .mts, .js, .mjs) with
+definePolicy from @policyascode/cli. build, test, diff, validate and watch read it when
+there is no hand-written POLICY.md, and build writes the POLICY.md it stands for.
+
 Options:
   --cwd <dir>        Run in this folder instead of the current one
-  --file <path>      Policy file to read (default: POLICY.md)
-  --target <names>   build or diff only these targets, comma separated:
+  --file <path>      Policy file to read (default: POLICY.md, else policy.config.ts)
+  --target <names>   build, diff or watch only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
-  --hook-command <c> build, diff: the command the claude-code hook entry runs
-  --hook-fail-open   build, diff: no "onFailure": "block" in the hook entry, so a
+  --hook-command <c> build, diff, watch: the command the claude-code hook entry runs
+  --hook-fail-open   build, diff, watch: no "onFailure": "block" in the hook entry, so a
                      hook that cannot run lets tool calls through unchecked
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
@@ -50,7 +56,7 @@ Options:
 
 policyascode makes no network calls and sends no telemetry.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'validate', 'mcp', 'hook', 'help'];
+const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'validate', 'mcp', 'hook', 'help'];
 const HOOKS = ['claude-code'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -100,12 +106,12 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
-  if ((values['hook-command'] !== undefined || values['hook-fail-open']) && command !== 'build' && command !== 'diff') {
-    io.err('error: --hook-command and --hook-fail-open work with build and diff');
+  if ((values['hook-command'] !== undefined || values['hook-fail-open']) && !['build', 'diff', 'watch'].includes(command)) {
+    io.err('error: --hook-command and --hook-fail-open work with build, diff and watch');
     return 1;
   }
-  if (values.target && command !== 'build' && command !== 'diff') {
-    io.err('error: --target works with build and diff');
+  if (values.target && !['build', 'diff', 'watch'].includes(command)) {
+    io.err('error: --target works with build, diff and watch');
     return 1;
   }
   const opts = {
@@ -120,7 +126,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   switch (command) {
     case 'init':
     case 'build': {
-      const code = command === 'init' ? initCommand(opts) : buildCommand(opts);
+      const code = command === 'init' ? initCommand(opts) : await buildCommand(opts);
       if (code === 0) opts.io.out(DOCS_LINE);
       return code;
     }
@@ -128,6 +134,19 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       return testCommand(opts);
     case 'diff':
       return diffCommand(opts);
+    case 'watch': {
+      const { watchCommand } = await import('./commands/watch.js');
+      const stop = new AbortController();
+      const onSignal = () => stop.abort();
+      process.once('SIGINT', onSignal);
+      process.once('SIGTERM', onSignal);
+      try {
+        return await watchCommand(opts, { signal: stop.signal });
+      } finally {
+        process.off('SIGINT', onSignal);
+        process.off('SIGTERM', onSignal);
+      }
+    }
     case 'validate':
       return validateCommand(opts);
     case 'hook': {

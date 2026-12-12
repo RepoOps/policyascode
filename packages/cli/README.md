@@ -56,6 +56,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. |
 | `test` | Runs every `tests` block. |
 | `diff` | Shows what `build` would change. |
+| `watch` | Rebuilds each time POLICY.md, a file it extends or `policy.config.ts` changes. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
 | `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks the tool calls it maps against POLICY.md and blocks or asks before they run. Install the package in the repo (`npm install --save-dev policyascode`) so the hook does not start npx on each call. |

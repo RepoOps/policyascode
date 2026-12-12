@@ -22,6 +22,7 @@ import { posix, win32 } from 'node:path';
 import { explain } from '../explain.js';
 import { evaluate, globToRegExp, matchAction, parseExpr, type Expr } from '../eval/index.js';
 import { packageRoot } from '../version.js';
+import { CONFIG_FILES } from '../config/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import type { Decision, MergedPolicy } from '../types.js';
@@ -565,6 +566,8 @@ export function decide(input: HookInput, opts: HookOptions = {}): HookOutput | u
   for (const base of new Set([realFile(opts.projectDir ?? session.root), session.root])) {
     protectedFiles.add(api.join(base, '.claude', 'settings.json'));
     protectedFiles.add(api.join(base, '.claude', 'settings.local.json'));
+    // A policy written as code is the source build renders POLICY.md from.
+    for (const c of CONFIG_FILES) protectedFiles.add(api.join(base, c));
     protectedDirs.add(api.join(base, 'node_modules', 'policyascode', 'dist'));
     protectedDirs.add(api.join(base, 'node_modules', '@policyascode', 'cli', 'dist'));
   }

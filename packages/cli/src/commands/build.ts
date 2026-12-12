@@ -1,8 +1,8 @@
 import { TargetError } from '../targets/index.js';
 import { UsageError, compileAll, fsContext, loadOrReport, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
 
-export function buildCommand(opts: CommandOptions): number {
-  const policy = loadOrReport(opts);
+export async function buildCommand(opts: CommandOptions): Promise<number> {
+  const policy = await loadOrReport(opts);
   if (!policy) return 1;
   const ctx = fsContext(opts.cwd, opts);
   let compiled;
@@ -16,6 +16,10 @@ export function buildCommand(opts: CommandOptions): number {
     throw e;
   }
 
+  if (policy.generated) {
+    const changed = writeOutput(opts.cwd, policy.generated);
+    opts.io.out(`${changed ? 'wrote    ' : 'unchanged'} ${policy.generated.path} (from ${policy.source})`);
+  }
   for (const c of compiled) {
     for (const f of c.files) {
       const changed = writeOutput(opts.cwd, f);
