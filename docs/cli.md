@@ -63,21 +63,30 @@ in the repo or on the machine go into `applies_to`. For the others it points to
 [Other agents](guides/other-agents.md). Everything is read on your machine and nothing is
 sent.
 
-`init` starts from what is already set. The `deny` and `ask` entries in
-`.claude/settings.json`, `.claude/settings.local.json` and `~/.claude/settings.json`, and
-the `allow` entries in the shared `.claude/settings.json`, become rules in a section named
+`init` starts from what is already set. The `deny`, `ask` and `allow` entries in the shared
+`.claude/settings.json` become rules in a section named
 "From your Claude Code settings", each with a test. An entry becomes a rule only when the
 two mean exactly the same thing: the rule must compile back to the same entry (for example
 `Bash(npm publish:*)` and `args.command.startsWith('npm publish')`), and an
 `mcp__server__tool` entry becomes the `mcp.server.tool` action the hook sends. `init` lists
 the entries it left out and why. A `require_approval` rule needs approvers, so rules made
-from `ask` entries name `role:maintainer`; change it to your own. Allow entries from
-personal settings are left out: they collect one approval at a time, and the starter already
-allows what no rule covers.
+from `ask` entries name `role:maintainer`; change it to your own.
+
+Personal settings (`.claude/settings.local.json` and `~/.claude/settings.json`) belong to one
+person, and `POLICY.md` is shared, so `init` leaves them out and says how many entries it
+skipped. With `--include-personal` their `deny` and `ask` entries become rules too. Their
+`allow` entries stay out either way: they collect one approval at a time, and the starter
+already allows what no rule covers. An entry that looks like it holds a secret (an API key or
+token, a `Bearer` header, a password on the command line or in a URL, a `NAME_TOKEN=` or
+`*SECRET*=` value, a private key) is never copied, from any file, and is never printed.
+
+A Claude Code entry for a Windows path, such as `Read(//c/Users/x/.env)`, becomes a rule on
+`C:/Users/x/.env`, the form the hook sends, and on its lower-case form.
 
 | Flag | Meaning |
 |---|---|
 | `--repo-only` | Look only in the repo: no tools, settings or extensions on this machine. |
+| `--include-personal` | Also turn the `deny` and `ask` entries in `.claude/settings.local.json` and `~/.claude/settings.json` into rules. |
 | `--from-org` | Write `POLICY.md` from your organization's current PromptCompute policy instead. See below. |
 | `--key <key>` | With `--from-org`: the PromptCompute API key. Default: `PROMPTCOMPUTE_API_KEY`. |
 
@@ -237,7 +246,11 @@ change it to your own approvers.
 
 Everything happens on this machine. `learn` reads local files, sends nothing, and writes
 only with `--write`. The suggestions can quote commands from your sessions, so read them
-before you commit them. With a `policy.config.ts`, copy the rules you want into it;
+before you commit them. `learn` drops every action that looks like it holds a secret (an API
+key or token, a `Bearer` header, a password on the command line or in a URL, a `NAME_TOKEN=`
+or `*SECRET*=` value, an npm `_authToken`, a private key) before it makes anything from it,
+and says how many it dropped. A rule names the command prefix, such as `mysql` or
+`gh release create`, never a whole command line. Logs of any size are read line by line. With a `policy.config.ts`, copy the rules you want into it;
 `--write` only edits a `POLICY.md`.
 
 ## The policy as code: policy.config.ts

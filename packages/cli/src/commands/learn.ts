@@ -53,11 +53,13 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   io.out(read.length ? `read ${read.join(' and ')}: ${scan.calls} tool calls` : 'found none');
   io.out('Session logs are read on this machine. Nothing is sent.');
 
-  const { suggestions, dropped } = suggest(scan.actions, usable, text, file, opts.cwd);
+  const { suggestions, dropped, secrets } = suggest(scan.actions, usable, text, file, opts.cwd);
+  const secretNote = secrets ? `left out ${secrets} action${secrets === 1 ? '' : 's'} that looked like ${secrets === 1 ? 'it' : 'they'} held a secret (a key, a token or a password); nothing from ${secrets === 1 ? 'it' : 'them'} is shown or written` : undefined;
   if (suggestions.length === 0) {
     io.out('');
     io.out(usable ? `No suggestions: ${usable.source} already decides everything these sessions show.` : 'No suggestions from these sessions.');
     for (const d of dropped) io.out(`left out ${d.label}: ${d.why}`);
+    if (secretNote) io.out(secretNote);
     return 0;
   }
   io.out('');
@@ -67,6 +69,7 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   io.out('');
   io.out(renderSuggestions(suggestions));
   for (const d of dropped) io.out(`left out ${d.label}: ${d.why}`);
+  if (secretNote) io.out(secretNote);
   io.out('');
 
   if (!opts.write) {

@@ -137,6 +137,23 @@ All notable changes to this project are listed here. The format follows
   for a `preToolUse` answer, except for shell commands when `.cursor/hooks.json` runs the
   Cursor hook: the Claude Code hook then prints nothing for them.
 
+### Fixed
+
+- `policyascode learn` no longer copies secrets from session logs. An action whose arguments
+  look like they hold an API key or token, a `Bearer` header, a password on the command line
+  or in a URL, a `NAME_TOKEN=` or `*SECRET*=` value, an npm `_authToken` or a private key is
+  dropped before any rule, test or output is made from it, and `learn` says how many it
+  dropped. A deny rule now names the command prefix (such as `mysql`), never the whole
+  command line, and so does its id.
+- `policyascode learn` reads session logs line by line, so a log over 512 MB is no longer
+  skipped without a word.
+- `policyascode init` no longer copies entries from personal settings
+  (`.claude/settings.local.json`, `~/.claude/settings.json`) into the shared POLICY.md. It
+  counts what it left out; `--include-personal` adds their deny and ask entries. An entry that
+  looks like it holds a secret is never copied or printed, from any settings file.
+- `policyascode init` maps a Windows path entry such as `Read(//c/Users/x/.env)` to
+  `C:/Users/x/.env`, the form the hook sends, instead of `/c/Users/x/.env`, which never matched.
+
 ### Deprecated
 
 - `git.push`. A rule or test that names it, or the glob `git.*`, still matches a branch push,

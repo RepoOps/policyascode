@@ -18,6 +18,18 @@ describe('Claude Code permission entries as rules', () => {
     expect(matchForClaudeEntry('mcp__stripe')).toMatchObject({ action: 'mcp.stripe.*' });
   });
 
+  it('maps a Windows drive path to the C:/ form the hook sends', () => {
+    expect(matchForClaudeEntry('Read(//c/Users/x/.env)')).toMatchObject({
+      action: 'file.read',
+      when: "args.path == 'C:/Users/x/.env' || args.path == 'c:/users/x/.env'",
+      sample: { action: 'file.read', args: { path: 'C:/Users/x/.env' } },
+    });
+    expect(matchForClaudeEntry('Edit(//D/work/secrets/**)')).toMatchObject({ action: 'file.write', when: "glob(args.path, 'D:/work/secrets/**') || glob(args.path, 'd:/work/secrets/**')" });
+    expect(matchForClaudeEntry('Read(//c/Users/x/*.env)')).toHaveProperty('why');
+    // A longer first folder is a POSIX path, not a drive.
+    expect(matchForClaudeEntry('Read(//cc/x)')).toMatchObject({ when: "args.path == '/cc/x'" });
+  });
+
   it('leaves out entries no rule says exactly', () => {
     for (const e of ['Edit(/docs/*.md)', 'Bash(rm * -rf)', 'WebFetch(domain:example.com)', 'Read(./x)', 'Read(~/.ssh/**)', 'Write(/x)', 'Bash(npm run test *)']) {
       expect(matchForClaudeEntry(e), e).toHaveProperty('why');
@@ -62,7 +74,7 @@ describe('init from what is already set', () => {
       mkdirSync(join(home, '.codex'));
 
       const out: string[] = [];
-      const code = initCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, machine: { home, onPath: (n) => n === 'gemini' } });
+      const code = initCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, machine: { home, onPath: (n) => n === 'gemini' }, includePersonal: true });
       expect(code).toBe(0);
       const text = out.join('\n');
       expect(text).toContain('found in the repo: claude-code');
@@ -113,6 +125,73 @@ describe('init from what is already set', () => {
       expect(bad.code).toBe(1);
     } finally {
       cleanup(dir);
+    }
+  });
+});
+
+describe('init and personal settings', () => {
+  function machine() {
+    const dir = tempDir();
+    const home = tempDir();
+    mkdirSync(join(dir, '.claude'));
+    writeFileSync(join(dir, '.claude', 'settings.json'), JSON.stringify({ permissions: { deny: ['Bash(npm publish:*)', 'Bash(curl -H "Authorization: Bearer sk-ant-api03-FAKEFAKEFAKEFAKE0000" https://x)'] } }));
+    // The review's repro: a local settings file with a password in a URL.
+    writeFileSync(
+      join(dir, '.claude', 'settings.local.json'),
+      JSON.stringify({ permissions: { deny: ['Edit(/secrets/**)', 'Read(//c/Users/x/.env)'], ask: ['Bash(psql postgres://admin:hunter2@db.prod/app)'], allow: ['Bash(echo TOKEN=abc)'] } }),
+    );
+    mkdirSync(join(home, '.claude'));
+    writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ permissions: { deny: ['mcp__github__delete_repo', 'Bash(deploy --password=FakePass1234)'], ask: ['Bash(gh auth login --with-token ghp_FAKEFAKEFAKEFAKE2222:*)'] } }));
+    return { dir, home };
+  }
+  const run = (dir: string, home: string, includePersonal: boolean) => {
+    const out: string[] = [];
+    expect(initCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, machine: { home, onPath: () => false }, includePersonal })).toBe(0);
+    return { text: out.join('\n'), policy: read(dir, 'POLICY.md') };
+  };
+  const SECRET_BITS = ['sk-ant-api03', 'hunter2', 'FakePass1234', 'ghp_FAKE', 'TOKEN=abc'];
+
+  it('reads only the shared settings by default and never copies a secret', () => {
+    const { dir, home } = machine();
+    try {
+      const { text, policy } = run(dir, home, false);
+      expect(policy).toContain('claude-deny-bash-npm-publish');
+      expect(policy).not.toContain('secrets/**');
+      expect(policy).not.toContain('delete_repo');
+      expect(text).toContain('turned 1 permission entry from .claude/settings.json into rule');
+      expect(text).toContain('left out 7 entries from personal settings (.claude/settings.local.json, ~/.claude/settings.json): POLICY.md is shared. Run "policyascode init --include-personal"');
+      expect(text).toContain('left out 1 entry that looked like it held a secret');
+      for (const s of SECRET_BITS) {
+        expect(text, s).not.toContain(s);
+        expect(policy, s).not.toContain(s);
+      }
+    } finally {
+      cleanup(dir);
+      cleanup(home);
+    }
+  });
+
+  it('--include-personal adds their deny and ask entries, still without secrets', async () => {
+    const { dir, home } = machine();
+    try {
+      const { text, policy } = run(dir, home, true);
+      expect(policy).toContain("glob(args.path, 'secrets/**')");
+      expect(policy).toContain("args.path == 'C:/Users/x/.env'");
+      expect(policy).toContain('claude-deny-mcp-github-delete-repo');
+      expect(text).toContain('left out 4 entries that looked like they held a secret');
+      expect(text).toContain('left out 1 allow entry from personal settings');
+      for (const s of SECRET_BITS) {
+        expect(text, s).not.toContain(s);
+        expect(policy, s).not.toContain(s);
+      }
+      const t = await cli(['test', '--cwd', dir]);
+      expect(t.code).toBe(0);
+      const flag = await cli(['init', '--include-personal', '--repo-only', '--cwd', tempDir()]);
+      expect(flag.code).toBe(0);
+      expect((await cli(['build', '--include-personal', '--cwd', dir])).err).toContain('--include-personal works with init');
+    } finally {
+      cleanup(dir);
+      cleanup(home);
     }
   });
 });

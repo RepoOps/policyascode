@@ -5,6 +5,7 @@ import { parse as parseJsonc } from 'jsonc-parser';
 import { evaluate, parseExpr } from '../eval/index.js';
 import { claudePermissions } from '../targets/permissions.js';
 import type { Effect, MergedRule } from '../types.js';
+import { hasSecret, redact } from '../redact.js';
 import { onPath } from './shared.js';
 
 /** An AI coding tool init looks for on this machine. */
@@ -89,6 +90,10 @@ export interface SettingsImport {
   skipped: Array<{ from: string; entry: string; why: string }>;
   /** Allow entries left out because they sit in one person's settings. */
   personalAllows: number;
+  /** Entries left out because they sit in one person's settings and init was not asked to include them. */
+  personal: { files: string[]; entries: number };
+  /** Entries left out because they look like they hold a secret. Never printed as written. */
+  secrets: number;
 }
 
 const quote = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -112,6 +117,7 @@ export function matchForClaudeEntry(entry: string): { action: string; when?: str
   let action: string;
   let when: string | undefined;
   let args: Record<string, unknown> = {};
+  let windows = false;
   if (tool === 'Bash') {
     action = 'shell.command.run';
     if (arg === undefined || arg === '') args = { command: 'any command' };
@@ -127,10 +133,23 @@ export function matchForClaudeEntry(entry: string): { action: string; when?: str
     if (arg === undefined || arg === '') args = { path: 'any/file' };
     else {
       let p: string;
-      if (arg.startsWith('//')) p = arg.slice(1);
+      const drive = /^\/\/([A-Za-z])(\/|$)/.exec(arg);
+      // Claude Code on Windows writes C:\Users\x as //c/Users/x; the hook sends C:/Users/x.
+      if (drive) {
+        p = `${drive[1]!.toUpperCase()}:/${arg.slice(drive[0].length)}`;
+        windows = true;
+        if (/[?[\]!#\\]/.test(p)) return { why: 'a Windows path with these characters has no exact POLICY.md form' };
+        // As with other paths, Claude Code reads "*.env" as a gitignore pattern that also matches folders.
+        const last = p.split('/').filter(Boolean).pop() ?? '';
+        if (last.includes('*') && last !== '**') return { why: 'a single * in the last part of a path has no exact POLICY.md form' };
+      } else if (arg.startsWith('//')) p = arg.slice(1);
       else if (arg.startsWith('/')) p = arg.slice(1);
       else return { why: 'a path that is not anchored to the project or the disk root has no exact POLICY.md form' };
-      when = p.includes('*') ? `glob(args.path, ${quote(p)})` : `args.path == ${quote(p)}`;
+      const test = (x: string) => (x.includes('*') ? `glob(args.path, ${quote(x)})` : `args.path == ${quote(x)}`);
+      when = test(p);
+      // On Windows the hook also sends the path in lower case, so a rule that names the lower-case
+      // form too matches whatever case the drive letter and folders were written in.
+      if (windows && p.toLowerCase() !== p) when = `${when} || ${test(p.toLowerCase())}`;
       args = { path: p.replace(/\*\*/g, 'a/b').replace(/\*/g, 'x') };
     }
   }
@@ -141,8 +160,9 @@ export function matchForClaudeEntry(entry: string): { action: string; when?: str
       return { why: 'the entry could not be written as a match.when expression' };
     }
   }
-  const back = claudePermissions({ id: 'x', match: { action, ...(when ? { when } : {}) }, effect: 'deny' } as MergedRule);
-  if (!back || back.entries.length !== 1 || back.entries[0] !== entry) return { why: 'the rule it would make does not compile back to the same entry' };
+  // A Windows drive path has no entry of its own form to compile back to; the hook enforces it.
+  const back = windows ? undefined : claudePermissions({ id: 'x', match: { action, ...(when ? { when } : {}) }, effect: 'deny' } as MergedRule);
+  if (!windows && (!back || back.entries.length !== 1 || back.entries[0] !== entry)) return { why: 'the rule it would make does not compile back to the same entry' };
   return { action, ...(when ? { when } : {}), sample: { action, args } };
 }
 
@@ -170,38 +190,53 @@ function slug(s: string): string {
 /**
  * Starter rules from Claude Code permission settings: deny entries become deny rules, ask
  * entries require_approval rules, and allow entries in the shared project settings become
- * auto_approve rules. Allow entries in personal settings (settings.local.json, ~/.claude) are
- * left out: they pile up one approval at a time and the starter already allows what no rule
- * covers.
+ * auto_approve rules. Personal settings (.claude/settings.local.json and ~/.claude/settings.json)
+ * belong to one person, so their entries are read only with includePersonal; even then their
+ * allow entries are left out: they pile up one approval at a time and the starter already allows
+ * what no rule covers. An entry that looks like it holds a secret is never copied.
  */
-export function rulesFromSettings(cwd: string, home: string | undefined): SettingsImport {
+export function rulesFromSettings(cwd: string, home: string | undefined, opts: { includePersonal?: boolean } = {}): SettingsImport {
   const files: Array<{ path: string; shown: string; shared: boolean }> = [
     { path: join(cwd, '.claude', 'settings.json'), shown: '.claude/settings.json', shared: true },
     { path: join(cwd, '.claude', 'settings.local.json'), shown: '.claude/settings.local.json', shared: false },
   ];
   if (home) files.push({ path: join(home, '.claude', 'settings.json'), shown: '~/.claude/settings.json', shared: false });
-  const out: SettingsImport = { rules: [], read: [], skipped: [], personalAllows: 0 };
+  const out: SettingsImport = { rules: [], read: [], skipped: [], personalAllows: 0, personal: { files: [], entries: 0 }, secrets: 0 };
   const ids = new Set<string>();
   const seen = new Set<string>();
   const lists: Array<['deny' | 'ask' | 'allow', Effect]> = [['deny', 'deny'], ['ask', 'require_approval'], ['allow', 'auto_approve']];
   // Deny first, then ask, then allow, across every file: in Claude Code a deny entry wins over
   // ask and allow wherever it is written, and in POLICY.md the first matching rule wins.
   const parsed = files.map((f) => ({ ...f, json: readJson(f.path) }));
-  for (const f of parsed) if (f.json) out.read.push(f.shown);
+  for (const f of parsed) {
+    if (!f.json) continue;
+    if (f.shared || opts.includePersonal) out.read.push(f.shown);
+    else out.personal.files.push(f.shown);
+  }
   for (const [list, effect] of lists) {
     for (const f of parsed) {
       const perms = f.json?.permissions as Record<string, unknown> | undefined;
       const entries = perms && Array.isArray(perms[list]) ? (perms[list] as unknown[]).filter((e): e is string => typeof e === 'string') : [];
+      // Personal settings belong to one person and may name their own paths and hosts; POLICY.md
+      // is shared. Their entries come in only when init is asked to include them.
+      if (!f.shared && !opts.includePersonal) {
+        out.personal.entries += entries.length;
+        continue;
+      }
       if (list === 'allow' && !f.shared) {
         out.personalAllows += entries.length;
         continue;
       }
       for (const entry of entries) {
+        if (hasSecret(entry)) {
+          out.secrets++;
+          continue;
+        }
         if (seen.has(`${list} ${entry}`)) continue;
         seen.add(`${list} ${entry}`);
         const m = matchForClaudeEntry(entry);
         if ('why' in m) {
-          out.skipped.push({ from: f.shown, entry, why: m.why });
+          out.skipped.push({ from: f.shown, entry: redact(entry), why: m.why });
           continue;
         }
         const base = `claude-${list}-${slug(entry)}`;

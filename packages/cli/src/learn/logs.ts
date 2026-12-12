@@ -1,4 +1,4 @@
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { actionsFor, relativeInside } from '../hook/claude-code.js';
@@ -43,6 +43,8 @@ export interface ScanOptions {
   home: string;
   /** Only sessions with activity after this time. */
   since: Date;
+  /** Bytes read at a time from each log. Default CHUNK_BYTES; tests set a small one. */
+  chunkBytes?: number;
 }
 
 /** Folders on the way down that hold .jsonl files, up to a few levels deep. */
@@ -69,23 +71,67 @@ function jsonlFiles(dir: string, depth: number, since: Date): string[] {
   return out;
 }
 
-function lines(file: string, keep: (line: string) => boolean = () => true): Array<Record<string, unknown>> {
-  const out: Array<Record<string, unknown>> = [];
-  let text: string;
+/** Bytes read at a time. Lines are read in pieces, so a log of any size is read. */
+export const CHUNK_BYTES = 1 << 20;
+
+/**
+ * Call `each` with every line of the file, read in chunks of `chunkBytes` so a log larger than
+ * one string can hold (about 512 MB) is still read. Lines are split on the newline byte before
+ * they are decoded, so a character cut across two chunks stays whole. A single line too long
+ * to decode is skipped.
+ */
+export function eachLine(file: string, each: (line: string) => void, chunkBytes = CHUNK_BYTES): void {
+  let fd: number;
   try {
-    text = readFileSync(file, 'utf8');
+    fd = openSync(file, 'r');
   } catch {
-    return out;
+    return;
   }
-  for (const line of text.split('\n')) {
-    if (!line.trim() || !keep(line)) continue;
+  const emit = (parts: Buffer[]) => {
     try {
-      const v = JSON.parse(line) as unknown;
-      if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v as Record<string, unknown>);
+      each(Buffer.concat(parts).toString('utf8'));
     } catch {
-      // a line cut off while the session was writing it
+      // a line longer than a string can hold
     }
+  };
+  try {
+    const buf = Buffer.alloc(Math.max(1, chunkBytes));
+    let pending: Buffer[] = [];
+    for (;;) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n === 0) break;
+      let start = 0;
+      for (let i = buf.indexOf(10, 0); i !== -1 && i < n; i = buf.indexOf(10, start)) {
+        pending.push(Buffer.from(buf.subarray(start, i)));
+        emit(pending);
+        pending = [];
+        start = i + 1;
+      }
+      if (start < n) pending.push(Buffer.from(buf.subarray(start, n)));
+    }
+    if (pending.length) emit(pending);
+  } catch {
+    // the file went away while it was read
+  } finally {
+    closeSync(fd);
   }
+}
+
+export function lines(file: string, keep: (line: string) => boolean = () => true, chunkBytes = CHUNK_BYTES): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = [];
+  eachLine(
+    file,
+    (line) => {
+      if (!line.trim() || !keep(line)) return;
+      try {
+        const v = JSON.parse(line) as unknown;
+        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v as Record<string, unknown>);
+      } catch {
+        // a line cut off while the session was writing it
+      }
+    },
+    chunkBytes,
+  );
   return out;
 }
 
@@ -178,7 +224,7 @@ export function scanClaudeCode(opts: ScanOptions, scan: LogScan): void {
   // person or a rule decided the call. Every other call ran with no one asked.
   const decided = /"decision":"reject"|"source":"user|User rejected tool use|doesn't want to proceed/;
   for (const file of folders.flatMap((f) => jsonlFiles(join(base, f), 2, opts.since))) {
-    const entries = lines(file, (l) => l.includes('"tool_use"') || (l.includes('"tool_result"') && decided.test(l)));
+    const entries = lines(file, (l) => l.includes('"tool_use"') || (l.includes('"tool_result"') && decided.test(l)), opts.chunkBytes);
     type Call = { tool: string; input: Record<string, unknown>; cwd: string; time?: string; session: string };
     const calls = new Map<string, Call>();
     let counted = false;
@@ -245,7 +291,7 @@ export function scanCodex(opts: ScanOptions, scan: LogScan): void {
   for (const file of jsonlFiles(base, 4, opts.since)) {
     if (!/rollout-.*\.jsonl$/.test(file)) continue;
     if (!firstLineInside(file, opts.root)) continue;
-    const entries = lines(file, (l) => l.includes('"session_meta"') || l.includes('"item_completed"'));
+    const entries = lines(file, (l) => l.includes('"session_meta"') || l.includes('"item_completed"'), opts.chunkBytes);
     const meta = entries.find((e) => e.type === 'session_meta')?.payload as { cwd?: string; id?: string } | undefined;
     let counted = false;
     const count = () => {
