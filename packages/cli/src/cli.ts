@@ -25,8 +25,9 @@ Usage:
 Commands:
   init        Write a starter POLICY.md that keeps the prose of CLAUDE.md, AGENTS.md
               and similar files, targets the AI tools found in the repo and on this
-              machine, and turns Claude Code deny and ask entries into rules where they
-              map exactly. Never overwrites an existing POLICY.md. (default)
+              machine, and turns Claude Code deny and ask entries in the shared
+              .claude/settings.json into rules where they map exactly. Never overwrites
+              an existing POLICY.md. (default)
               --from-org writes it from your organization's current PromptCompute
               policy instead, with PROMPTCOMPUTE_API_KEY or --key.
   build       Validate, merge and write each target's files, then print which rules
@@ -82,6 +83,9 @@ Options:
                      in .cursor/hooks.json (not yet run in Cursor itself)
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
+  --include-personal init: also turn the deny and ask entries in your personal settings
+                     (.claude/settings.local.json, ~/.claude/settings.json) into rules.
+                     Entries that look like they hold a secret are always left out.
   --from-org         init: write POLICY.md from your organization's PromptCompute policy
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
   --key <key>        init --from-org: a PromptCompute API key (default: PROMPTCOMPUTE_API_KEY);
@@ -127,6 +131,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         write: { type: 'boolean' },
         module: { type: 'string' },
         'repo-only': { type: 'boolean' },
+        'include-personal': { type: 'boolean' },
         connect: { type: 'boolean' },
         'from-org': { type: 'boolean' },
         key: { type: 'string' },
@@ -178,6 +183,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values['repo-only'] && command !== 'init') {
     io.err('error: --repo-only works with init');
+    return 1;
+  }
+  if (values['include-personal'] && (command !== 'init' || values['from-org'])) {
+    io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
   if (values.connect && command !== 'mcp') {
@@ -241,7 +250,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         if (code === 0) opts.io.out(DOCS_LINE);
         return code;
       }
-      const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']) }) : await buildCommand(opts);
+      const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']) }) : await buildCommand(opts);
       if (code === 0) opts.io.out(DOCS_LINE);
       return code;
     }

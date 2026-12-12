@@ -178,6 +178,8 @@ export interface InitOptions extends CommandOptions {
   repoOnly?: boolean;
   /** Where to look on this machine. Default: the home folder and PATH. */
   machine?: MachineEnv;
+  /** Also turn deny and ask entries in personal settings (.claude/settings.local.json, ~/.claude/settings.json) into rules. */
+  includePersonal?: boolean;
 }
 
 export function initCommand(opts: InitOptions): number {
@@ -201,7 +203,7 @@ export function initCommand(opts: InitOptions): number {
   // The targets to build: the tools the repo uses, and the ones installed here.
   const detected = TARGETS.map((t) => t.name).filter((n) => inRepo.includes(n) || tools.some((t) => t.target === n));
   const imported = findAgentFiles(opts.cwd);
-  const settings = rulesFromSettings(opts.cwd, machine?.home);
+  const settings = rulesFromSettings(opts.cwd, machine?.home, { includePersonal: opts.includePersonal === true });
   const name = basename(resolve(opts.cwd)) || 'repo';
   writeFileSync(target, starterPolicy(name, detected, imported, { settings }), { encoding: 'utf8', flag: 'wx' });
 
@@ -220,6 +222,13 @@ export function initCommand(opts: InitOptions): number {
     opts.io.out(`left out ${settings.skipped.length} entr${settings.skipped.length === 1 ? 'y' : 'ies'} no rule says exactly:`);
     for (const s of settings.skipped.slice(0, 10)) opts.io.out(`  ${s.entry} (${s.from}): ${s.why}`);
     if (settings.skipped.length > 10) opts.io.out(`  and ${settings.skipped.length - 10} more`);
+  }
+  if (settings.personal.entries) {
+    const k = settings.personal.entries;
+    opts.io.out(`left out ${k} entr${k === 1 ? 'y' : 'ies'} from personal settings (${settings.personal.files.join(', ')}): POLICY.md is shared. Run "policyascode init --include-personal" to add their deny and ask entries.`);
+  }
+  if (settings.secrets) {
+    opts.io.out(`left out ${settings.secrets} entr${settings.secrets === 1 ? 'y' : 'ies'} that looked like ${settings.secrets === 1 ? 'it' : 'they'} held a secret (a key, a token or a password)`);
   }
   if (settings.personalAllows) {
     opts.io.out(`left out ${settings.personalAllows} allow entr${settings.personalAllows === 1 ? 'y' : 'ies'} from personal settings: the starter already allows what no rule covers`);

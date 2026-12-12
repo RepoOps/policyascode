@@ -17,7 +17,7 @@ The key and the token come from an environment variable or a flag for that run. 
 
 | Command | Reads | Writes | Sends |
 |---|---|---|---|
-| `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, the VS Code extension folder names, and `~/.claude/settings.json`. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
+| `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, and the VS Code extension folder names. Personal settings (`.claude/settings.local.json`, `~/.claude/settings.json`) are read for a count only, unless you pass `--include-personal`. Entries that look like secrets are never copied or printed. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
 | `init --from-org` | `PROMPTCOMPUTE_API_KEY` or `--key`, and the answer from PromptCompute. Nothing in the repo or on this machine. | `POLICY.md`, only if none exists | One `GET https://api.promptcompute.ai/v1/policies/export`, with the key as a bearer token |
 | `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
 | `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
@@ -26,7 +26,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to the tool |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
-| `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository | `POLICY.md`, only with `--write` | Nothing |
+| `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. Actions that look like they hold a secret are dropped before anything is printed or written. | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 | `mcp --connect` | The same, and `PROMPTREPORTS_TOKEN` or `--key` | Nothing | Each `policy_explain` question (action, arguments, agent, workflow) to `https://mcp.promptreports.ai/mcp`, with the token as a bearer token. The answers go back to the MCP client. |
 

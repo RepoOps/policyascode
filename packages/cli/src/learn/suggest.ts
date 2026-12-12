@@ -4,6 +4,7 @@ import { evaluate } from '../eval/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import type { Effect, MergedPolicy } from '../types.js';
 import { STRICTNESS } from '../types.js';
+import { hasSecret, redact, valueHasSecret } from '../redact.js';
 import type { SeenAction } from './logs.js';
 
 export interface Suggestion {
@@ -67,16 +68,16 @@ function prefixWhen(prefix: string): string {
 }
 
 /** The rule match that covers this action and the ones like it. */
-export function patternFor(a: Pick<SeenAction, 'action' | 'args'>, narrow = false): Pattern | undefined {
+export function patternFor(a: Pick<SeenAction, 'action' | 'args'>): Pattern | undefined {
   const args = a.args;
   switch (a.action) {
     case 'shell.command.run': {
       const command = String(args.command ?? '');
       const risky = RISKY.find(([re]) => re.test(command));
       const prefix = risky ? risky[1] || words(command).slice(0, 2).join(' ') : commandPrefix(command);
-      if (!prefix) return undefined;
-      // A deny names the command itself unless the prefix already says what it does.
-      if (narrow && !risky && !prefix.includes(' ')) return { key: `shell = ${command}`, action: 'shell.command.run', when: `args.command == ${quote(command)}`, label: command, phrase: `\`${command}\`` };
+      // A rule names the command prefix (the program, and the subcommand for git, npm and the
+      // like), never the whole command line: a command line can carry a password or a token.
+      if (!prefix || hasSecret(prefix)) return undefined;
       return { key: `shell ${prefix}`, action: 'shell.command.run', when: prefixWhen(prefix), label: prefix, phrase: `\`${prefix}\`` };
     }
     case 'code.branch.push':
@@ -155,10 +156,17 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
  * does not already decide it as strictly, and when its rule, added at the end of the policy,
  * passes its own tests.
  */
-export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, policyText: string | undefined, policyFile: string, cwd: string): { suggestions: Suggestion[]; dropped: Array<{ label: string; why: string }> } {
+export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, policyText: string | undefined, policyFile: string, cwd: string): { suggestions: Suggestion[]; dropped: Array<{ label: string; why: string }>; secrets: number } {
   const groups = new Map<string, Group>();
   const byCall = new Map<string, SeenAction[]>();
+  // An action whose arguments hold something that looks like a secret is dropped before anything
+  // is made from it, so no part of it can reach a rule, a test, the output or POLICY.md.
+  let secrets = 0;
   for (const a of seen) {
+    if (valueHasSecret(a.args)) {
+      secrets++;
+      continue;
+    }
     const k = String(a.call);
     const list = byCall.get(k) ?? [];
     list.push(a);
@@ -179,7 +187,7 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
       else if (a.outcome === 'blocked' && RULE_BLOCKS.has(a.by ?? '')) kind = 'blocked';
       else if (isRisky(a)) kind = 'risky';
       else continue;
-      const pattern = patternFor(a, kind === 'blocked');
+      const pattern = patternFor(a);
       if (!pattern || keys.has(pattern.key)) continue;
       keys.add(pattern.key);
       const effect: Effect = kind === 'blocked' ? 'deny' : 'require_approval';
@@ -206,7 +214,7 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
     // A test should read at a glance: skip samples that hold a whole script.
     const short = g.samples.filter((s) => JSON.stringify(s.args).length <= 200 && !/\n/.test(String(s.args.command ?? '')));
     if (short.length === 0) {
-      dropped.push({ label: g.pattern.label, why: 'every example is too long to make a readable test' });
+      dropped.push({ label: redact(g.pattern.label), why: 'every example is too long to make a readable test' });
       continue;
     }
     for (const s of short) if (!distinct.some((d) => JSON.stringify(d.args) === JSON.stringify(s.args))) distinct.push(s);
@@ -226,15 +234,20 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
       reason: reasonFor(g),
       tests,
     };
+    // A last look at the text --write would add: if it still holds a secret, leave the rule out.
+    if (hasSecret(renderSection([s]))) {
+      dropped.push({ label: redact(g.pattern.label), why: 'its text looks like it holds a secret' });
+      continue;
+    }
     const problem = check(s, policyText, policyFile, cwd);
     if (problem) {
-      dropped.push({ label: g.pattern.label, why: problem });
+      dropped.push({ label: redact(g.pattern.label), why: redact(problem) });
       continue;
     }
     ids.add(id);
     suggestions.push(s);
   }
-  return { suggestions, dropped };
+  return { suggestions, dropped, secrets };
 }
 
 /** The args a test needs: only the fields a rule can read, so the test stays short. */

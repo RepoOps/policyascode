@@ -1,10 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { starterPolicy } from '../src/commands/init.js';
 import { learnCommand } from '../src/commands/learn.js';
-import { commandLine, projectFolder, scanLogs } from '../src/learn/logs.js';
+import { commandLine, eachLine, projectFolder, scanLogs } from '../src/learn/logs.js';
 import { commandPrefix, patternFor } from '../src/learn/suggest.js';
+import { hasSecret, redact } from '../src/redact.js';
 import { cleanup, cli, read, tempDir } from './helpers.js';
 
 const now = new Date().toISOString();
@@ -178,5 +179,149 @@ describe('learn', () => {
     expect(patternFor({ action: 'mcp.github.delete_repo', args: {} })).toMatchObject({ action: 'mcp.github.delete_repo' });
     expect(commandLine(['powershell.exe', '-Command', 'Get-Content a'])).toBe('Get-Content a');
     expect(commandLine(['git', 'status'])).toBe('git status');
+  });
+});
+
+// Fake values in the shape of real secrets. None of them is a working credential.
+const SECRETS = {
+  anthropic: 'sk-ant-api03-FAKEFAKEFAKEFAKE0000',
+  openai: 'sk-proj-FAKEFAKEFAKEFAKE1111',
+  ghp: 'ghp_FAKEFAKEFAKEFAKE2222',
+  gho: 'gho_FAKEFAKEFAKEFAKE3333',
+  pat: 'github_pat_FAKEFAKE_FAKEFAKE4444',
+  npm: 'npm_FAKEFAKEFAKEFAKE5555',
+  slack: 'xoxb-1111-2222-FAKEFAKEFAKE',
+  aws: 'AKIAFAKEFAKEFAKE6666',
+  bearer: 'FakeBearerValue7777',
+  mysql: 'Hunter2Password',
+  pw1: 'FakePassword8888',
+  pw2: 'FakePassword9999',
+  url: 'urlFakePass0000',
+  tok: 'envFakeToken1111',
+  key: 'envFakeKey2222',
+  sec: 'envFakeSecret3333',
+  auth: 'authFakeToken4444',
+  pem: 'BEGIN OPENSSH PRIVATE KEY',
+};
+
+function secretMachine(): { root: string; home: string } {
+  const root = tempDir();
+  const home = tempDir();
+  mkdirSync(join(root, '.git'));
+  writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  const dir = join(home, '.claude', 'projects', projectFolder(root));
+  mkdirSync(dir, { recursive: true });
+  const S = SECRETS;
+  const commands = [
+    `curl -H 'Authorization: Bearer ${S.anthropic}' https://api.example.com/x`,
+    `curl -H "x-api-key: ${S.openai}" https://api.example.com/y`,
+    `gh auth login --with-token ${S.ghp}`,
+    `git clone https://${S.gho}@github.com/o/r`,
+    `git remote set-url origin https://x:${S.pat}@github.com/o/r`,
+    `npm publish --//registry.npmjs.org/:_authToken=${S.npm}`,
+    `slackcat --token ${S.slack} msg`,
+    `aws configure set aws_access_key_id ${S.aws}`,
+    `wget --header "Authorization: Bearer ${S.bearer}" https://example.com/z`,
+    `mysql -u root -p${S.mysql} prod_db`,
+    `psql --password ${S.pw1} prod`,
+    `redis-cli --password=${S.pw2} ping`,
+    `psql postgres://admin:${S.url}@db.prod/app`,
+    `GH_TOKEN=${S.tok} gh release create v1`,
+    `API_KEY=${S.key} node deploy.js`,
+    `CLIENT_SECRET_VALUE=${S.sec} ./run.sh`,
+    `npm config set _authToken ${S.auth}`,
+    `printf '-----${S.pem}-----' > id && ssh-add id`,
+  ];
+  writeFileSync(
+    join(dir, 'sess-1.jsonl'),
+    claudeSession(root, [
+      ...commands.map((command, i) => ({ tool: 'Bash', input: { command }, result: i % 2 ? REJECTED : RULE_BLOCK })),
+      // A clean call next to them still makes a rule.
+      { tool: 'Bash', input: { command: 'npm publish' }, result: REJECTED },
+    ]),
+  );
+  return { root, home };
+}
+
+describe('learn and secrets', () => {
+  it('shows and writes no key, token or password from the session logs', async () => {
+    const { root, home } = secretMachine();
+    try {
+      writeFileSync(join(root, 'POLICY.md'), starterPolicy('repo', [], []));
+      const c = io();
+      expect(await learnCommand({ cwd: root, home, io: c.io, write: true })).toBe(0);
+      const out = c.out.join('\n') + c.err.join('\n');
+      const policy = read(root, 'POLICY.md');
+      for (const [name, value] of Object.entries(SECRETS)) {
+        expect(out, name).not.toContain(value);
+        expect(policy, name).not.toContain(value);
+      }
+      expect(out).not.toContain('prod_db');
+      expect(out).toMatch(/left out \d+ actions that looked like they held a secret/);
+      // The clean call still makes its rule.
+      expect(policy).toContain('learn-ask-npm-publish');
+      expect(policy).not.toContain('mysql');
+    } finally {
+      cleanup(root);
+      cleanup(home);
+    }
+  });
+
+  it('names the command prefix in a deny rule, never the whole command line', async () => {
+    const root = tempDir();
+    const home = tempDir();
+    try {
+      mkdirSync(join(root, '.git'));
+      writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+      const dir = join(home, '.claude', 'projects', projectFolder(root));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 's.jsonl'), claudeSession(root, [{ tool: 'Bash', input: { command: 'mysql -u root prod_db' }, result: RULE_BLOCK }]));
+      const c = io();
+      expect(await learnCommand({ cwd: root, home, io: c.io })).toBe(0);
+      const text = c.out.join('\n');
+      expect(text).toContain('- learn-deny-mysql:');
+      expect(text).toContain(`when: "args.command == 'mysql' || args.command.startsWith('mysql ')"`);
+      expect(text).not.toContain('learn-deny-mysql-u-root');
+    } finally {
+      cleanup(root);
+      cleanup(home);
+    }
+  });
+
+  it('reads a log in small chunks, with lines and characters cut across chunks', () => {
+    const { root, home } = fakeMachine();
+    try {
+      for (const chunkBytes of [1, 7, 64]) {
+        const scan = scanLogs({ root, home, since: new Date(Date.now() - 86400000), chunkBytes });
+        expect(scan.calls, String(chunkBytes)).toBe(12);
+        expect(scan.actions.find((x) => x.args.command === 'npm publish')?.outcome).toBe('rejected');
+      }
+      const f = join(root, 'x.jsonl');
+      writeFileSync(f, 'é€😀 one\n\ntwo é\nthree');
+      const got: string[] = [];
+      eachLine(f, (l) => got.push(l), 3);
+      expect(got).toEqual(['é€😀 one', '', 'two é', 'three']);
+      expect(readFileSync(f, 'utf8').split('\n')).toEqual(got);
+    } finally {
+      cleanup(root);
+      cleanup(home);
+    }
+  });
+});
+
+describe('redact', () => {
+  it('finds each kind of secret and leaves ordinary commands alone', () => {
+    const S = SECRETS;
+    const found = [S.anthropic, S.openai, S.ghp, S.gho, S.pat, S.npm, S.slack, S.aws, `Bearer ${S.bearer}`, `mysql -u root -p${S.mysql}`, `--password ${S.pw1}`, `--password=${S.pw2}`, `postgres://a:${S.url}@h`, `GH_TOKEN=${S.tok}`, `API_KEY=${S.key}`, `X_SECRET_Y=${S.sec}`, `_authToken ${S.auth}`, `-----${S.pem}-----`];
+    for (const v of found) expect(hasSecret(`x ${v} y`), v).toBe(true);
+    expect(hasSecret('Authorization: Bearer abcdefgh1234')).toBe(true);
+    expect(hasSecret('https://user:pw@host/x')).toBe(true);
+    expect(hasSecret('MY_TOKEN=abc')).toBe(true);
+    expect(hasSecret('aws_secret_access_key=abc')).toBe(true);
+    for (const ok of ['mkdir -p dist', 'docker login --password-stdin', 'npm run disk-usage', 'git push origin main', 'ssh -p22 host', 'echo $npm_lifecycle_event', 'node --max-old-space-size=4096 x.js', 'https://github.com/o/r']) {
+      expect(hasSecret(ok), ok).toBe(false);
+    }
+    expect(redact('mysql -u root -pHunter2Password db')).not.toContain('Hunter2');
+    expect(redact('GH_TOKEN=abc gh pr list')).toBe('[redacted] gh pr list');
   });
 });
