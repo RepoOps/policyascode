@@ -33,6 +33,11 @@ Commands:
   diff        Show what build would change, without writing anything.
   watch       Build, then build again each time POLICY.md, policy.config.ts or a file
               in the extends chain changes. Offline. Ctrl+C stops it.
+  say "<sentence>"
+              Draft a rule and tests from one sentence with your own model key
+              (ANTHROPIC_API_KEY or OPENAI_API_KEY). Sends the sentence and the rule
+              field definitions to that provider, nothing else. Checks the draft
+              before printing it; --write adds it to POLICY.md.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only. --connect (the live org policy)
@@ -59,14 +64,18 @@ Options:
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
+  --provider <name>  say: anthropic or openai (default: whichever key is set)
+  --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
+                     or gpt-5)
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
 
-policyascode makes no network calls and sends no telemetry. Only preview and
+policyascode sends no telemetry. The only network call is say, to the provider whose
+key you set. Only preview and
 mcp --connect need a PromptReports account.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'validate', 'mcp', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'say', 'validate', 'mcp', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -83,6 +92,9 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string' },
         'hook-fail-open': { type: 'boolean' },
+        provider: { type: 'string' },
+        model: { type: 'string' },
+        write: { type: 'boolean' },
         'repo-only': { type: 'boolean' },
         connect: { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
@@ -114,8 +126,16 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (positionals.length > 1) {
+  } else if (command !== 'say' && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
+    return 1;
+  }
+  if ((values.provider !== undefined || values.model !== undefined) && command !== 'say') {
+    io.err('error: --provider and --model work with say');
+    return 1;
+  }
+  if (values.write && command !== 'say') {
+    io.err('error: --write works with say');
     return 1;
   }
   if ((values['hook-command'] !== undefined || values['hook-fail-open']) && !['build', 'diff', 'watch'].includes(command)) {
@@ -166,6 +186,16 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         process.off('SIGINT', onSignal);
         process.off('SIGTERM', onSignal);
       }
+    }
+    case 'say': {
+      const { sayCommand } = await import('./commands/say.js');
+      return sayCommand({
+        ...opts,
+        sentence: positionals.slice(1).join(' '),
+        ...(values.provider !== undefined ? { provider: values.provider } : {}),
+        ...(values.model !== undefined ? { model: values.model } : {}),
+        write: Boolean(values.write),
+      });
     }
     case 'validate':
       return validateCommand(opts);

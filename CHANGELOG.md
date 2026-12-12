@@ -8,6 +8,15 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `policyascode say "<sentence>"` drafts a rule and tests from one sentence with your own
+  Anthropic or OpenAI key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`; `--provider`, `--model`,
+  `POLICYASCODE_MODEL`). It sends the sentence and the rule field definitions and nothing
+  else, checks the draft (valid, tests pass against the rule) before printing it, and adds
+  it to POLICY.md only with `--write`. With no key it says what to set. It is the only
+  command that makes a network call; a test checks that the others make none.
+
+### Added
+
 - `policyascode watch` builds, then builds again each time POLICY.md, a file in its
   `extends` chain or `policy.config.ts` changes. It takes the build flags, keeps watching
   after a save with errors, and never rebuilds for a file it wrote. Offline.

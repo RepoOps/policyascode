@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command makes a network call or sends telemetry. See [Trust](trust.md).
+No command sends telemetry. The only command that makes a network call is `say`, and only to the model provider whose key you set. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -283,12 +283,31 @@ network call.
 `preview` and `mcp --connect` are the only steps that need an account. Every other command
 runs on your machine with none.
 
+## say
+
+```sh
+policyascode say "never let agents touch the billing tables"
+policyascode say --provider openai "deploys to prod need two approvals from the platform group"
+policyascode say --write "agents may not read .env files"
+```
+
+| Flag | Meaning |
+|---|---|
+| `--provider <name>` | `anthropic` or `openai`. Default: Anthropic when `ANTHROPIC_API_KEY` is set, else OpenAI when `OPENAI_API_KEY` is set. |
+| `--model <id>` | The model to ask. Default: `POLICYASCODE_MODEL` when set, else `claude-opus-5-5` for Anthropic and `gpt-5` for OpenAI. |
+| `--write` | Add the rule and its tests to the end of `POLICY.md`, under a heading made from the sentence. Without it, `say` only prints. |
+
+`say` turns one sentence into a draft rule and tests, using your own model key. It sends
+the sentence and the definitions of the rule and test fields (the action keys, the `when`
+grammar, the effects) to that provider, and nothing else: not your `POLICY.md`, not your
+files. With no key set, it says which variables to set and exits with code 1.
+
+Before it prints anything, `say` checks the draft the way `validate` and `test` do: the rule
+must be valid, and every test must give its expected answer against the rule alone. A draft
+that fails is printed with its problems and the command exits with code 1. A draft is a
+starting point; read it before you use it. With `--write`, run `policyascode test`
+afterward: the rule goes at the end, so an earlier rule that matches the same action wins.
+
 ## Coming
-
-These commands are planned and not built yet. Each will get its own section here when it
-ships.
-
-- `learn`
-- `say`
 
 Also planned: Cedar output and the [Terraform provider](terraform.md).

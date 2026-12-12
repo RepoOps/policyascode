@@ -138,12 +138,13 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
 | `policyascode watch` | Rebuilds every file each time POLICY.md or a file it extends changes. |
+| `policyascode say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
 | `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks the tool calls it maps against POLICY.md before they run. |
 
-Every command runs on your machine. Nothing is sent anywhere, and there is no telemetry. Only `preview` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
+There is no telemetry. Every command runs on your machine, and only `say` sends anything: your sentence and the rule fields, to the model provider whose key you set. Only `preview` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
 
 ## Where POLICY.md fits
 
@@ -192,11 +193,10 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 
 ## Roadmap
 
-Live: the format, `init`, `build`, `test`, `diff`, `watch`, `validate`, `mcp`, the Claude Code hook, `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code hook, `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
 - `policyascode learn`: suggest rules from what your agents already do.
-- `policyascode say "never let agents touch billing tables"`: a sentence in, a draft rule and test out.
 - A Cedar target, parsers for Python and Go, and a Terraform provider.
 
 Ideas and votes go in [Discussions](https://github.com/RepoOps/policyascode/discussions).
