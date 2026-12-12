@@ -59,7 +59,7 @@ export function specOf(p: ParsedPolicy): Spec | undefined {
 export function durationSeconds(d: string): number {
   const unit: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400, w: 604_800 };
   let n = 0;
-  for (const m of d.matchAll(/([0-9]+)([smhdw])/g)) n += Number(m[1]) * unit[m[2]!]!;
+  for (const m of d.matchAll(/([0-9]+)([smhdw])/gy)) n += Number(m[1]) * unit[m[2]!]!;
   return n;
 }
 
