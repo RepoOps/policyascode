@@ -81,7 +81,9 @@ writes it to `permissions.deny` or `permissions.ask` as a second check, and neve
 broader than the rule.
 
 "Data" means the `json` target writes the rule in full. Whether it is enforced depends on
-the program that reads the file. See [For tool builders](for-tool-builders.md).
+the program that reads the file. See [For tool builders](for-tool-builders.md). A rule or
+test written with an old action key (`git.push`, `shell.exec`) is written with its new key,
+and `action_aliases` maps each old key to its new one for wildcard patterns such as `git.*`.
 
 `build` prints this split for your own policy, rule by rule. It asks each target's
 `enforces` and `advises` functions.

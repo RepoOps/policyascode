@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { explain } from '../explain.js';
+import { canonicalAction } from '../eval/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import { renderBody } from '../targets/common.js';
@@ -82,7 +83,7 @@ export function createPolicyServer(opts: ServerOptions): McpServer {
       async ({ action, args, env, agent, workflow }) => {
         let why: string;
         try {
-          const remote = await org.ask({ action, args: args ?? {}, ...(agent ? { agent } : {}), ...(workflow ? { workflow } : {}) });
+          const remote = await org.ask({ action: canonicalAction(action), args: args ?? {}, ...(agent ? { agent } : {}), ...(workflow ? { workflow } : {}) });
           return answer({ source: 'org', ...remote });
         } catch (e) {
           why = (e as Error).message;
