@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
+import { discoverTargets } from '../targets/discover.js';
 import { ConfigError, findConfig, generatedFrom, isConfigFile, loadConfigFile, renderConfig } from '../config/index.js';
 import { loadPolicy, hasErrors } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
@@ -119,7 +120,7 @@ export async function loadSource(cwd: string, file?: string): Promise<LoadedPoli
 }
 
 /** Load and print diagnostics. Returns undefined when there are errors. */
-export async function loadOrReport(opts: CommandOptions, quietWarnings = false): Promise<LoadedPolicy | undefined> {
+export async function loadOrReport(opts: CommandOptions, quietWarnings = false, extraTargets: string[] = []): Promise<LoadedPolicy | undefined> {
   let policy: LoadedPolicy;
   try {
     policy = await loadSource(opts.cwd, opts.file);
@@ -132,6 +133,8 @@ export async function loadOrReport(opts: CommandOptions, quietWarnings = false):
   }
   for (const d of policy.diagnostics) {
     if (d.severity === 'warning' && quietWarnings) continue;
+    // applies_to may name a target from a policyascode-target-<name> package.
+    if (d.code === 'front-matter/unknown-target' && extraTargets.some((n) => d.message.startsWith(`unknown target "${n}"`))) continue;
     opts.io.err(formatDiagnostic(d));
   }
   if (hasErrors(policy)) {
@@ -146,7 +149,7 @@ export async function loadOrReport(opts: CommandOptions, quietWarnings = false):
 export class UsageError extends Error {}
 
 /** --target wins, then applies_to, then the tools found in the repo, then the four tool targets. */
-export function selectTargets(policy: MergedPolicy, ctx: TargetContext, flag?: string): Target[] {
+export function selectTargets(policy: MergedPolicy, ctx: TargetContext, flag?: string, extra: Target[] = []): Target[] {
   const names = flag
     ? flag.split(',').map((s) => s.trim()).filter(Boolean)
     : policy.appliesTo && policy.appliesTo.length
@@ -155,9 +158,9 @@ export function selectTargets(policy: MergedPolicy, ctx: TargetContext, flag?: s
   const chosen = names.length ? names : DEFAULT_TARGETS;
   const out: Target[] = [];
   for (const n of chosen) {
-    const t = getTarget(n);
+    const t = getTarget(n) ?? extra.find((x) => x.name === n);
     if (!t) {
-      if (flag) throw new UsageError(`unknown target "${n}"; known targets: ${TARGETS.map((x) => x.name).join(', ')}`);
+      if (flag) throw new UsageError(`unknown target "${n}"; known targets: ${[...TARGETS, ...extra].map((x) => x.name).join(', ')}; a target from a package needs policyascode-target-${n} in node_modules`);
       continue;
     }
     if (!out.includes(t)) out.push(t);
@@ -179,6 +182,13 @@ export function compileAll(policy: MergedPolicy, ctx: TargetContext, targets: Ta
       throw e;
     }
   });
+}
+
+/** Targets from policyascode-target-<name> packages in the project, with any load problem printed as a note. */
+export async function projectTargets(opts: CommandOptions): Promise<Target[]> {
+  const found = await discoverTargets(opts.cwd, TARGETS.map((t) => t.name));
+  for (const p of found.problems) opts.io.err(`note: skipped target package ${p}`);
+  return found.targets.map((t) => t.target);
 }
 
 export function writeOutput(cwd: string, file: OutputFile): boolean {

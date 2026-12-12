@@ -41,6 +41,8 @@ Commands:
   learn       Read local Claude Code and Codex session logs for this repo and suggest
               rules, with tests, from what agents did and what was stopped or turned
               down. Nothing leaves the machine. Prints only; --write adds them.
+  conformance Run the shared checks every compiler target must pass, on the built-in
+              targets and on policyascode-target-<name> packages in node_modules.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only. --connect (the live org policy)
@@ -58,7 +60,7 @@ there is no hand-written POLICY.md, and build writes the POLICY.md it stands for
 Options:
   --cwd <dir>        Run in this folder instead of the current one
   --file <path>      Policy file to read (default: POLICY.md, else policy.config.ts)
-  --target <names>   build, diff or watch only these targets, comma separated:
+  --target <names>   build, diff, watch or conformance only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
   --hook-command <c> build, diff, watch: the command the claude-code hook entry runs
@@ -72,6 +74,7 @@ Options:
                      or gpt-5)
   --days <n>         learn: read sessions from the last n days (default 14)
   --write            learn and say: add the rules to POLICY.md
+  --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
@@ -80,7 +83,7 @@ policyascode sends no telemetry. The only network call is say, to the provider w
 key you set. Only preview and
 mcp --connect need a PromptReports account.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'validate', 'mcp', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -100,6 +103,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         provider: { type: 'string' },
         model: { type: 'string' },
         write: { type: 'boolean' },
+        module: { type: 'string' },
         'repo-only': { type: 'boolean' },
         connect: { type: 'boolean' },
         days: { type: 'string' },
@@ -160,8 +164,12 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --days works with learn');
     return 1;
   }
-  if (values.target && !['build', 'diff', 'watch'].includes(command)) {
-    io.err('error: --target works with build, diff and watch');
+  if (values.module !== undefined && command !== 'conformance') {
+    io.err('error: --module works with conformance');
+    return 1;
+  }
+  if (values.target && !['build', 'diff', 'watch', 'conformance'].includes(command)) {
+    io.err('error: --target works with build, diff, watch and conformance');
     return 1;
   }
   const opts = {
@@ -210,6 +218,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     case 'learn': {
       const { learnCommand } = await import('./commands/learn.js');
       return learnCommand({ ...opts, ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write) });
+    }
+    case 'conformance': {
+      const { conformanceCommand } = await import('./commands/conformance.js');
+      return conformanceCommand({ ...opts, ...(values.module !== undefined ? { module: resolve(opts.cwd, values.module) } : {}) });
     }
     case 'validate':
       return validateCommand(opts);

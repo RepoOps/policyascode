@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp, hook and preview, and policy.config.ts.
+description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, conformance, validate, mcp, hook and preview, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -90,7 +90,7 @@ policyascode build --target json
 
 | Flag | Meaning |
 |---|---|
-| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`. |
+| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. |
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--hook-fail-open` | Leave `"onFailure": "block"` out of the Claude Code hook entry, so a hook that cannot run lets tool calls through unchecked. |
 
@@ -250,6 +250,26 @@ To read a `.ts` file, the CLI uses the project's own `typescript` (version 5 or 
 or later). On older Node with neither package, write `policy.config.mjs` instead. The config
 runs as code on your machine, like any other config file, so review changes to it as you
 would review code. The Claude Code hook asks before an agent edits it.
+
+## conformance
+
+```sh
+policyascode conformance
+policyascode conformance --target acme
+policyascode conformance --module ./src/index.mjs
+```
+
+| Flag | Meaning |
+|---|---|
+| `--target <names>` | Check only these targets, comma separated. |
+| `--module <path>` | Also check the target this module exports (default export or `target`), for a target you are still writing. |
+
+`conformance` runs the checks every compiler target must pass, on the built-in targets and
+on each `policyascode-target-<name>` package in the project's `node_modules`. It prints
+`pass` or `FAIL` per target, with the reason for each failed check, and exits with code 1
+when any target fails. The checks compile fixed policies in memory; nothing is read from or
+written to the repo. [Compilers](compilers.md#publishing-a-target) lists the checks and how
+to publish a target.
 
 ## validate
 

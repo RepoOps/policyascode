@@ -109,15 +109,53 @@ A target should write a managed block when the file is shared with people, and m
 change text outside it. Every rule it does not turn into a tool setting belongs in
 `advises`, so `build` can tell the truth about it.
 
-## Publishing a target (coming)
+## Publishing a target
 
-The CLI loads only its built-in targets. Targets installed as their own npm
-packages are coming; until then, add a target with a pull request (see
-[Contributing](../CONTRIBUTING.md)).
+A target can ship as its own npm package. Name it `policyascode-target-<name>` (a scope is
+fine: `@acme/policyascode-target-<name>`), export the target as the default export or as
+`target`, and give it the name `<name>`. The CLI finds every such package in the project's
+`node_modules`, and `build`, `diff` and `watch` use it when `--target` or `applies_to` names
+it. A package target is never picked by detection alone.
 
-To write one:
+```js
+// policyascode-target-acme/index.mjs
+export default {
+  name: 'acme',
+  detect: () => false,
+  compile: (policy) => [{ path: '.acme/policy.txt', content: `${policy.policy} ${policy.digest}\n` }],
+  enforces: () => [],
+  advises: (policy) => policy.rules.map((r) => r.id),
+};
+```
 
-1. Copy the layout of a built-in target in `packages/cli/src/targets/`.
-2. Add tests that build each policy in `examples/` and check the output files.
-3. Return from `enforces` only the rules the tool really checks. If you are not sure a tool
-   enforces a setting, return the rule from `advises`.
+Every target, built in or from a package, must pass the shared conformance checks:
+
+```sh
+policyascode conformance                     # built-in targets and every target package
+policyascode conformance --target acme
+policyascode conformance --module ./src/index.mjs   # a target you are still writing
+```
+
+The checks compile fixed policies in memory (one with rules in several sections, one with
+prose only, one that extends another) and require that a target:
+
+- has a lowercase name and the four functions, and `detect` answers true or false;
+- writes files with relative paths, each once, and reads only paths inside the repo;
+- gives the same files for the same policy, and the same files again when it builds over
+  its own output;
+- names the policy digest in what it writes, and mentions every rule id;
+- changes its output when a rule changes;
+- splits the rule ids between `enforces` and `advises`, each id in exactly one.
+
+To run them in your own tests, import them from `@policyascode/cli`:
+
+```js
+import { runConformance } from '@policyascode/cli';
+import target from './index.mjs';
+
+const report = runConformance(target);
+if (!report.pass) throw new Error(JSON.stringify(report.checks.filter((c) => !c.pass)));
+```
+
+Return from `enforces` only the rules the tool really checks. If you are not sure a tool
+enforces a setting, return the rule from `advises`.

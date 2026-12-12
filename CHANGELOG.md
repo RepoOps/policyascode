@@ -20,6 +20,17 @@ All notable changes to this project are listed here. The format follows
   commands that ran with no rule. It skips what the policy already decides, checks each
   suggestion against its tests, prints them, and adds them to POLICY.md only with
   `--write`. Nothing leaves the machine.
+- `policyascode conformance` runs the shared checks every compiler target must pass: shape,
+  relative paths written once, reads inside the repo, the same output for the same policy
+  and over its own output, the policy digest and every rule id in the output, output that
+  follows a rule change, and `enforces` and `advises` splitting the rule ids. `runConformance`
+  is exported for a target's own tests.
+- Target packages: `build`, `diff`, `watch` and `conformance` find `policyascode-target-<name>`
+  packages (scoped or not) in the project's `node_modules` and use them when `--target` or
+  `applies_to` names them.
+
+### Added
+
 - `policyascode watch` builds, then builds again each time POLICY.md, a file in its
   `extends` chain or `policy.config.ts` changes. It takes the build flags, keeps watching
   after a save with errors, and never rebuilds for a file it wrote. Offline.

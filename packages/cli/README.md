@@ -59,6 +59,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `learn` | Suggests rules, with tests, from your local Claude Code and Codex session logs. Sends nothing. |
 | `watch` | Rebuilds each time POLICY.md, a file it extends or `policy.config.ts` changes. |
 | `say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
+| `conformance` | Runs the checks every compiler target must pass, built in or from a `policyascode-target-<name>` package. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
 | `preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
