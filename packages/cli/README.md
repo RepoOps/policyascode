@@ -57,6 +57,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `test` | Runs every `tests` block. |
 | `diff` | Shows what `build` would change. |
 | `watch` | Rebuilds each time POLICY.md, a file it extends or `policy.config.ts` changes. |
+| `say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
 | `preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
@@ -68,7 +69,7 @@ Add it to any MCP client:
 claude mcp add policyascode -- npx policyascode mcp
 ```
 
-Everything runs on your machine. Nothing is sent anywhere, and there is no telemetry. Only `preview` and `mcp --connect` need a PromptReports account.
+There is no telemetry. Everything runs on your machine; only `say` sends your sentence and the rule fields to the model provider whose key you set. Only `preview` and `mcp --connect` need a PromptReports account.
 
 ## When advice is not enough
 

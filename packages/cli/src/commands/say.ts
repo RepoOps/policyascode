@@ -1,0 +1,113 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DEFAULT_MODELS, KEY_VARS, SayError, askModel, checkDraft, parseDraft, renderDraft, type Provider } from '../say/index.js';
+import { loadSource, resolveSource, type CommandOptions } from './shared.js';
+
+export interface SayOptions extends CommandOptions {
+  sentence: string;
+  provider?: string;
+  model?: string;
+  write?: boolean;
+  /** Environment to read keys from. Default: process.env. */
+  env?: Record<string, string | undefined>;
+  fetch?: typeof fetch;
+}
+
+/**
+ * Turn one sentence into a draft rule and tests with the person's own model key. Sends the
+ * sentence and the rule field definitions to that provider, nothing else. The draft is checked
+ * like any POLICY.md before it is printed.
+ */
+export async function sayCommand(opts: SayOptions): Promise<number> {
+  const io = opts.io;
+  const env = opts.env ?? process.env;
+  const sentence = opts.sentence.trim();
+  if (!sentence) {
+    io.err('error: say needs a sentence, for example: policyascode say "never let agents touch the billing tables"');
+    return 1;
+  }
+  let provider: Provider;
+  if (opts.provider !== undefined) {
+    if (opts.provider !== 'anthropic' && opts.provider !== 'openai') {
+      io.err('error: --provider is anthropic or openai');
+      return 1;
+    }
+    provider = opts.provider;
+  } else if (env.ANTHROPIC_API_KEY) provider = 'anthropic';
+  else if (env.OPENAI_API_KEY) provider = 'openai';
+  else {
+    io.err('say drafts a rule with your own model key, and none is set.');
+    io.err('Set ANTHROPIC_API_KEY (Anthropic) or OPENAI_API_KEY (OpenAI) in this shell, then run say again.');
+    io.err('It sends your sentence and the rule field definitions to that provider, and nothing else.');
+    io.err('Without a key, write the rule by hand: https://policyascode.com/docs/spec');
+    return 1;
+  }
+  const key = env[KEY_VARS[provider]];
+  if (!key) {
+    io.err(`error: --provider ${provider} needs ${KEY_VARS[provider]} set in this shell.`);
+    return 1;
+  }
+  const model = opts.model ?? env.POLICYASCODE_MODEL ?? DEFAULT_MODELS[provider];
+
+  io.out(`asking ${provider} (${model}); sending your sentence and the rule field definitions, nothing else`);
+  let draft;
+  try {
+    const text = await askModel({ provider, model, key, sentence, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
+    draft = parseDraft(text);
+  } catch (e) {
+    if (e instanceof SayError) {
+      io.err(`error: ${e.message}`);
+      return 1;
+    }
+    throw e;
+  }
+  const problems = checkDraft(draft);
+  const block = renderDraft(draft);
+  if (problems.length) {
+    io.err('The draft did not pass the checks, so it is not ready to use:');
+    for (const p of problems) io.err(`  ${p}`);
+    io.err('');
+    io.err(block);
+    io.err('');
+    io.err('Run say again with clearer words, or fix the draft by hand.');
+    return 1;
+  }
+  io.out('');
+  io.out(block);
+  io.out('');
+  if (draft.note) io.out(`note from the model: ${draft.note}`);
+  io.out(`The draft is valid and its ${draft.tests.length} tests pass against the rule alone. Read it before you use it.`);
+
+  if (!opts.write) {
+    io.out('Paste it into POLICY.md, or run say again with --write to add it at the end.');
+    return 0;
+  }
+  let src;
+  try {
+    src = resolveSource(opts.cwd, opts.file);
+  } catch (e) {
+    io.err(`error: ${(e as Error).message}`);
+    return 1;
+  }
+  if (src.config) {
+    io.err(`error: the policy is written in ${src.config}; copy the rule into it. say --write only edits a POLICY.md.`);
+    return 1;
+  }
+  const abs = resolve(opts.cwd, src.entry);
+  if (!existsSync(abs)) {
+    io.err(`error: ${src.entry} does not exist; run "policyascode init" first, then say --write.`);
+    return 1;
+  }
+  const text = readFileSync(abs, 'utf8');
+  const next = `${text.replace(/\s*$/, '')}\n\n## ${sentence.replace(/\s+/g, ' ').replace(/^#+\s*/, '')}\n\nDrafted by policyascode say from the sentence above. Review it.\n\n${block}\n`;
+  writeFileSync(abs, next, 'utf8');
+  const after = await loadSource(opts.cwd, opts.file);
+  const errors = after.diagnostics.filter((d) => d.severity === 'error');
+  if (errors.length) {
+    writeFileSync(abs, text, 'utf8');
+    io.err(`error: adding the rule would break ${src.entry} (${errors[0]!.code}: ${errors[0]!.message}), so it was left as it was.`);
+    return 1;
+  }
+  io.out(`added the rule and its tests to ${src.entry}. Run "policyascode test": an earlier rule that matches first wins, and test shows it.`);
+  return 0;
+}
