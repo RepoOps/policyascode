@@ -2,7 +2,7 @@
 name: write-policy-md
 description: Write, test and build a POLICY.md with the policyascode CLI. Use when a repo needs one policy file that says what AI agents may do and who approves, compiled for Claude Code, Codex, Cursor, Copilot or JSON.
 license: CC-BY-4.0
-compatibility: Needs Node.js 20 or later and npx. The CLI runs locally, makes no network calls and needs no account.
+compatibility: Needs Node.js 20 or later and npx. The commands here run locally, make no network calls and need no account.
 metadata:
   spec-version: "0.1"
   homepage: https://policyascode.com

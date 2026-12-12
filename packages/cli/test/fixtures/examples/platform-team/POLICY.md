@@ -110,6 +110,6 @@ Access grants need two people from security. Migrations go to the DBA group.
 - action: access.grant
   args: { role: "admin" }
   expect: require_approval
-- action: database.migration.apply
+- action: database.migration.run
   expect: require_approval
 ```

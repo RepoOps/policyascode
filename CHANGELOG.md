@@ -129,7 +129,6 @@ All notable changes to this project are listed here. The format follows
   system temp folder, not next to the config. `watch` also rebuilds when a local file the
   config imports changes, and reads the new copy. The hook's ask for an edit to
   `policy.config.ts` now names that file.
-
 - The action key for a branch push is now `code.branch.push`, the key the PromptReports action
   catalog uses, so a rule means the same thing in the hook and in PromptCompute. The Claude
   Code hook sends `code.branch.push` with the same `force`, `branch` and `remote` args, and
@@ -151,6 +150,9 @@ All notable changes to this project are listed here. The format follows
   the hook answers in Cursor's format. There an ask becomes a deny, since Cursor does not ask
   for a `preToolUse` answer, except for shell commands when `.cursor/hooks.json` runs the
   Cursor hook: the Claude Code hook then prints nothing for them.
+- The examples use keys from the PromptCompute action catalog where one exists: `email.send`
+  (with `args.tags`), `database.migration.run`, `data.export.bulk` and
+  `comms.public_statement.publish`.
 
 ### Fixed
 

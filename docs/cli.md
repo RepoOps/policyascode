@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp and hook, and policy.config.ts.
+description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, learn, say, conformance, validate, mcp and hook, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -517,4 +517,4 @@ afterward: the rule goes at the end, so an earlier rule that matches the same ac
 
 ## Coming
 
-Also planned: Cedar output and the [Terraform provider](terraform.md).
+Planned: Cedar output and the [Terraform provider](terraform.md).

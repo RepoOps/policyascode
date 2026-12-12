@@ -73,7 +73,7 @@ decided, or `(default)` or `(no rule)`. `approvers` holds every approver list th
 you can log which version of the policy made the call.
 
 Any agent that speaks MCP can call `policy_explain` before it acts. The server runs on the
-user's machine and makes no network calls.
+user's machine and makes no network calls unless it is started with `--connect`.
 
 ## Tell us what you need
 

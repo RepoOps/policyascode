@@ -102,8 +102,9 @@ interface Target &#123;
       </section>
 
       <section id="publish">
-        <h2 class="h2-ref">Publish a target <Badge kind="coming" /></h2>
-        <p>Targets installed as their own npm packages, and a conformance test that checks every output carries its header and that no rule ends up looser than the source, are not built yet. Until then, add a target with a pull request to <a href={GITHUB}>the repo</a>.</p>
+        <h2 class="h2-ref">Publish a target</h2>
+        <p>A target can ship as its own npm package named <code>policyascode-target-&lt;name&gt;</code>. Install it in the project and name it with <code>--target</code> or in <code>applies_to</code>. The CLI loads only the packages you name, because loading one runs its code.</p>
+        <p>Before you publish, run <code>policyascode conformance --module ./your-target.mjs</code>. It checks that the output names the policy digest and every rule, stays inside the repo, comes out the same each time, and follows a rule change. <a href="/docs/compilers">Compilers</a> has the full list. Targets for the main repo are welcome as a pull request to <a href={GITHUB}>the repo</a>.</p>
       </section>
     </div>
   </div>

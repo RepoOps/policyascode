@@ -60,12 +60,12 @@ support lead. The agent never posts public statements.
 ```rules
 - id: routine-email
   match:
-    action: comms.email.send
-    when: "args.template == 'order_status' || args.template == 'shipping_update'"
+    action: email.send
+    when: "'order_status' in args.tags || 'shipping_update' in args.tags"
   effect: auto_approve
 - id: other-email
   match:
-    action: comms.email.send
+    action: email.send
   effect: require_approval
   approvers: [group:support-leads]
   timeout: 1h
@@ -113,13 +113,13 @@ account.
 - action: payment.refund
   args: { amount: 20 }
   expect: require_approval
-- action: comms.email.send
-  args: { template: "shipping_update" }
+- action: email.send
+  args: { tags: ["shipping_update"] }
   expect: auto_approve
-- action: comms.email.send
-  args: { template: "apology_with_credit" }
+- action: email.send
+  args: { tags: ["apology_with_credit"] }
   expect: require_approval
-- action: comms.public_statement.post
+- action: comms.public_statement.publish
   expect: deny
 - action: account.update
   args: { field: "email" }

@@ -7,7 +7,9 @@ nothing for an agent to register for.
 
 The policyascode CLI and its MCP server run on your own machine with no account:
 
-- `npx policyascode` and its commands read local files and make no network calls.
+- `npx policyascode` and its commands read local files. Three steps call a service with a key
+  you give them: `say` (Anthropic or OpenAI), `init --from-org` (PromptCompute) and
+  `mcp --connect` (PromptReports).
 - `npx -y policyascode mcp` serves the tool `policy_explain` and the resource
   `policy://current` over stdio to the MCP client that started it. It has no HTTP endpoint,
   so it needs no OAuth and no token.

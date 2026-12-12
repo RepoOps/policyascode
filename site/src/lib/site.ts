@@ -24,6 +24,13 @@ export const COMMAND_SOURCE: Record<string, string> = {
   watch: 'packages/cli/src/commands/watch.ts',
   hook: 'packages/cli/src/hook/claude-code.ts',
   mcp: 'packages/cli/src/mcp/server.ts',
+  learn: 'packages/cli/src/commands/learn.ts',
+  say: 'packages/cli/src/commands/say.ts',
+  conformance: 'packages/cli/src/commands/conformance.ts',
+  'init --from-org': 'packages/cli/src/commands/init-org.ts',
+  'mcp --connect': 'packages/cli/src/connect/promptreports.ts',
+  'build --managed': 'packages/cli/src/commands/managed.ts',
+  'policy.config.ts': 'packages/cli/src/config/index.ts',
 };
 /** A command's source, or the Coming section of the CLI docs for one not built yet. */
-export const commandSource = (cmd: string) => source(COMMAND_SOURCE[cmd.split(/[ ,]/)[0]] ?? 'docs/cli.md#coming');
+export const commandSource = (cmd: string) => source(COMMAND_SOURCE[cmd] ?? COMMAND_SOURCE[cmd.split(/[ ,]/)[0]] ?? 'docs/cli.md#coming');
