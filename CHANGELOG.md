@@ -6,6 +6,31 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Spec 0.2 ([RFC 0001](rfcs/0001-spec-0.2.md)). A file opts in with `spec: "0.2"`. `env` is a word
+  and the free map is `context`; approvers may be `member:` and `user:`; `*` may be any segment
+  of an action key; `risk` takes four levels; a rule may have a `note`; the org file's `default`
+  counts in every merge, so a folder rule cannot loosen it; front matter may hold the hub's
+  settings sections, checked for shape. docs/spec.md has a table of every difference.
+- One list of critical action keys, `critical-classes.v1.json`, written by PromptCompute, served
+  at https://policyascode.com/critical-classes/v1.json and shipped in both packages. In a 0.2 file
+  a rule that can auto-approve a listed key is an error.
+- `policyascode validate --for-push` also fails on what PromptCompute refuses at push: a
+  `default: auto_approve` that reaches a critical key, a role it does not know, a duration
+  outside 1 second to 90 days, and a few more. Without the flag those are warnings in a 0.2 file.
+- `--env <word>` for `test`, `mcp` and `hook`.
+- The JSON Schema for 0.2, at https://policyascode.com/schema/v0.2.json. The package ships the
+  0.1 schema as `policy.schema.v0.1.json`.
+
+### Changed
+
+- `policy.schema.json` in the packages is now the 0.2 schema, and `loadSchema()` returns it.
+  `loadSchema('0.1')` returns the old one.
+- A policy with no `spec`, or with `spec: "0.1"`, is read as in 0.3.0. A test compares the digest,
+  the diagnostics and every decision of seven 0.2.0-era files with what 0.3.0 gave.
+- The examples are spec 0.2 files.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

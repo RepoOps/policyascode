@@ -1,15 +1,21 @@
-import type { Decision, MergedPolicy, MergedRule } from '../types.js';
+import type { Decision, MergedPolicy, MergedRule, Spec } from '../types.js';
 import { STRICTNESS } from '../types.js';
-import { evaluateExpr, parseExpr, type Expr } from './expr.js';
+import { evaluateExpr, parseExpr, type Expr, type Scope } from './expr.js';
 
 export * from './expr.js';
 
 const SEGMENT = /^[A-Za-z0-9_-]+$/;
 
+/** Spec 0.2: the hub's key grammar, and MCP server and tool names as MCP clients write them. */
+const SEGMENT_V02 = /^[a-z][a-z0-9_]*$/;
+const MCP_SERVER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/;
+const MCP_TOOL = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
+
 /** Returns an error message when the pattern is not a valid action key pattern. */
-export function checkActionPattern(pattern: string): string | undefined {
+export function checkActionPattern(pattern: string, spec: Spec = '0.1'): string | undefined {
   if (typeof pattern !== 'string' || pattern.length === 0) return 'the action key is empty';
   const parts = pattern.split('.');
+  if (spec !== '0.1') return checkActionPatternV02(parts);
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i]!;
     if (p === '*') {
@@ -20,6 +26,22 @@ export function checkActionPattern(pattern: string): string | undefined {
       if (p.includes('*')) return '"*" must be a whole segment at the end, as in code.deploy.*';
       return `"${p}" is not a valid segment; use letters, digits, "_" and "-" between dots`;
     }
+  }
+  return undefined;
+}
+
+function checkActionPatternV02(parts: string[]): string | undefined {
+  // mcp.<server>.<tool>: the names keep the case and the characters the MCP server uses.
+  if (parts[0] === 'mcp' && parts.length >= 3) {
+    const tool = parts.slice(2).join('.');
+    if (parts[1] !== '*' && !MCP_SERVER.test(parts[1]!)) return `"${parts[1]}" is not an MCP server name; use letters, digits, "_" and "-", up to 63 characters`;
+    if (tool !== '*' && !MCP_TOOL.test(tool)) return `"${tool}" is not an MCP tool name or "*"; use letters, digits, "_", "-" and ".", up to 128 characters`;
+    return undefined;
+  }
+  for (const p of parts) {
+    if (p === '*' || SEGMENT_V02.test(p)) continue;
+    if (p.includes('*')) return '"*" must be a whole segment, as in code.*.production';
+    return `"${p}" is not a valid segment; in spec 0.2 use lower case letters, digits and "_", starting with a letter (mcp.<server>.<tool> keeps the names the MCP server uses)`;
   }
   return undefined;
 }
@@ -65,12 +87,38 @@ export function matchAction(pattern: string, action: string): boolean {
   return false;
 }
 
+/**
+ * Each `*` segment matches one or more segments. Spec 0.1 allows one only at the end; 0.2 allows
+ * any segment (`code.*.production`).
+ */
 function keyMatches(pattern: string, action: string): boolean {
-  if (!pattern.endsWith('*')) return pattern === action;
-  const prefix = pattern.slice(0, -1); // keeps the trailing dot, or "" for "*"
-  if (!action.startsWith(prefix)) return false;
-  const rest = action.slice(prefix.length);
-  return rest.length > 0 && rest.split('.').every((s) => s.length > 0);
+  if (!pattern.includes('*')) return pattern === action;
+  return segmentsMatch(pattern.split('.'), action.split('.'), false);
+}
+
+/** True when one key can match both patterns. Both may hold `*`. */
+export function patternsOverlap(a: string, b: string): boolean {
+  return segmentsMatch(a.split('.'), b.split('.'), true);
+}
+
+function segmentsMatch(p: string[], a: string[], both: boolean): boolean {
+  // ok[i][j]: the first i segments of p can match the first j segments of a.
+  const n = p.length;
+  const m = a.length;
+  const ok: boolean[][] = Array.from({ length: n + 1 }, () => new Array<boolean>(m + 1).fill(false));
+  ok[0]![0] = true;
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      const ps = p[i - 1]!;
+      const as = a[j - 1]!;
+      if (as === '' || ps === '') continue;
+      const starP = ps === '*';
+      const starA = both && as === '*';
+      if (!starP && !starA) ok[i]![j] = ps === as && ok[i - 1]![j - 1]!;
+      else ok[i]![j] = ok[i - 1]![j - 1]! || (starP && ok[i]![j - 1]!) || (starA && ok[i - 1]![j]!);
+    }
+  }
+  return ok[n]![m]!;
 }
 
 const exprCache = new Map<string, Expr>();
@@ -84,48 +132,70 @@ function compiled(when: string): Expr {
   return e;
 }
 
-export function ruleMatches(rule: Pick<MergedRule, 'match'>, action: string, args: Record<string, unknown>, env: Record<string, unknown>): boolean {
-  if (!matchAction(rule.match.action, action)) return false;
-  if (rule.match.when === undefined || rule.match.when === null || String(rule.match.when).trim() === '') return true;
-  return evaluateExpr(compiled(String(rule.match.when)), { args, env });
-}
-
 export interface EvalInput {
   action: string;
   args?: Record<string, unknown>;
-  env?: Record<string, unknown>;
+  /** A map for a 0.1 policy, a word for a 0.2 policy. The other kind is ignored. */
+  env?: Record<string, unknown> | string | undefined;
+  /** Read by 0.2 policies. */
+  context?: Record<string, unknown> | undefined;
+}
+
+/** What a rule's `when` reads, for the policy's spec version. */
+export function scopeFor(spec: Spec, input: EvalInput): Scope {
+  const args = input.args ?? {};
+  if (spec === '0.1') return { args, env: typeof input.env === 'object' && input.env !== null ? input.env : {} };
+  return { args, env: typeof input.env === 'string' ? input.env : null, context: input.context ?? {}, spec };
+}
+
+/** True when a spec 0.1 rule matches. `evaluate` reads the policy's own spec version. */
+export function ruleMatches(rule: Pick<MergedRule, 'match'>, action: string, args: Record<string, unknown>, env: Record<string, unknown>): boolean {
+  return matchesIn(rule, action, { args, env });
+}
+
+function matchesIn(rule: Pick<MergedRule, 'match'>, action: string, scope: Scope): boolean {
+  if (!matchAction(rule.match.action, action)) return false;
+  if (rule.match.when === undefined || rule.match.when === null || String(rule.match.when).trim() === '') return true;
+  return evaluateExpr(compiled(String(rule.match.when)), scope);
 }
 
 /**
  * Each file is checked on its own and its first matching rule is that file's answer. Across the
  * extends chain the strictest answer wins; on a tie the deepest file's rule is reported and the
- * approver lists are combined. With no match anywhere, the org file's `default` applies, then
- * require_approval with rule "(no rule)".
+ * approver lists are combined.
+ *
+ * The org file's `default` (or require_approval with rule "(no rule)" when it sets none) answers
+ * when no rule does. In spec 0.1 that is only when no file has a matching rule. In spec 0.2 the
+ * org file always answers, so its default also counts when only a child file has a matching rule,
+ * and a child rule can never loosen it.
  */
 export function evaluate(
-  policy: Pick<MergedPolicy, 'rules' | 'default'> & { layers?: MergedPolicy['layers'] },
+  policy: Pick<MergedPolicy, 'rules' | 'default'> & { layers?: MergedPolicy['layers']; spec?: Spec },
   input: EvalInput,
 ): Decision {
-  const args = input.args ?? {};
-  const env = input.env ?? {};
+  const spec = policy.spec ?? '0.1';
+  const scope = scopeFor(spec, input);
   const layers = policy.layers ?? [{ rules: policy.rules }];
   const matches: MergedRule[] = [];
-  for (const layer of layers) {
-    const hit = layer.rules.find((rule) => ruleMatches(rule, input.action, args, env));
+  let orgAnswered = false;
+  layers.forEach((layer, depth) => {
+    const hit = layer.rules.find((rule) => matchesIn(rule, input.action, scope));
     if (hit) matches.push(hit);
-  }
-  if (matches.length > 0) {
-    let best = matches[0]!;
-    for (const m of matches) if (STRICTNESS[m.effect] >= STRICTNESS[best.effect]) best = m;
-    const approvers: string[] = [];
-    for (const m of [...matches].reverse()) {
-      if (m.effect !== best.effect) continue;
-      for (const a of m.approvers ?? []) if (!approvers.includes(a)) approvers.push(a);
-    }
-    return { effect: best.effect, rule: best.id, approvers, matched: best, matches };
-  }
-  if (policy.default) {
-    return { effect: policy.default.effect, rule: '(default)', approvers: policy.default.approvers ?? [] };
-  }
-  return { effect: 'require_approval', rule: '(no rule)', approvers: [] };
+    if (hit && depth === 0) orgAnswered = true;
+  });
+  const fallback: Decision = policy.default
+    ? { effect: policy.default.effect, rule: '(default)', approvers: policy.default.approvers ?? [] }
+    : { effect: 'require_approval', rule: '(no rule)', approvers: [] };
+  if (matches.length === 0) return fallback;
+  let best = matches[0]!;
+  for (const m of matches) if (STRICTNESS[m.effect] >= STRICTNESS[best.effect]) best = m;
+  const orgDefault = spec !== '0.1' && !orgAnswered ? fallback : undefined;
+  if (orgDefault && STRICTNESS[orgDefault.effect] > STRICTNESS[best.effect]) return { ...orgDefault, matches };
+  const approvers: string[] = [];
+  const add = (list: readonly string[] | undefined) => {
+    for (const a of list ?? []) if (!approvers.includes(a)) approvers.push(a);
+  };
+  for (const m of [...matches].reverse()) if (m.effect === best.effect) add(m.approvers);
+  if (orgDefault && orgDefault.effect === best.effect) add(orgDefault.approvers);
+  return { effect: best.effect, rule: best.id, approvers, matched: best, matches };
 }

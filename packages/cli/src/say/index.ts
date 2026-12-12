@@ -3,6 +3,7 @@ import { HOOK_ACTIONS } from '../hook/actions.js';
 import { evaluate } from '../eval/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
+import type { Spec } from '../types.js';
 
 export type Provider = 'anthropic' | 'openai';
 
@@ -40,6 +41,24 @@ Answer with JSON only, no prose and no code fence, in this shape:
 {"rule": {...}, "tests": [{...}, ...], "note": "one sentence on anything the rule cannot express, or an empty string"}
 Write 2 to 4 tests: at least one the rule matches and one it does not.`;
 
+const SWAPS_V02: Array<[string, string]> = [
+  ['Segments of letters, digits, "_" and "-" joined by dots. A last segment "*" matches every key below it (code.deploy.* matches code.deploy.prod).', 'Segments of lower case letters, digits and "_" joined by dots. A segment "*" matches one or more segments (code.deploy.* matches code.deploy.prod, code.*.production matches code.deploy.production).'],
+  ['a boolean expression over args.<field> and env.<field>.', 'a boolean expression over args.<field>, context.<field> and env, a word such as production or test.'],
+  ['a list such as [role:maintainer] or [group:platform]. Each entry is group:<name> or role:<name>.', 'a list such as [group:maintainers] or [role:admin]. Each entry is group:<name>, member:<id>, user:<email>, or role: with owner, admin, policy_editor, approver, auditor or developer.'],
+  ['a number above 1.', 'a number from 2 to 10.'],
+  ['- risk (optional): high or critical.', '- risk (optional): low, medium, high or critical.\n- note (optional): one sentence on why the rule is there.'],
+  ['env (optional object),', 'env (optional word), context (optional object),'],
+];
+
+/** RULE_FIELDS for the spec version of the file the rule is for. */
+export function ruleFields(spec: Spec = '0.1'): string {
+  if (spec === '0.1') return RULE_FIELDS;
+  return SWAPS_V02.reduce((text, [from, to]) => {
+    if (!text.includes(from)) throw new Error(`say: the rule field text no longer holds "${from.slice(0, 40)}"`);
+    return text.replace(from, () => to);
+  }, RULE_FIELDS);
+}
+
 export interface Draft {
   rule: Record<string, unknown>;
   tests: Array<Record<string, unknown>>;
@@ -53,6 +72,8 @@ export interface AskOptions {
   model: string;
   key: string;
   sentence: string;
+  /** Spec version of the POLICY.md the rule is for. Default 0.1. */
+  spec?: Spec;
   fetch?: typeof fetch;
 }
 
@@ -74,7 +95,7 @@ export async function askModel(o: AskOptions): Promise<string> {
           model: o.model,
           max_tokens: 16000,
           output_config: { effort: 'low' },
-          system: RULE_FIELDS,
+          system: ruleFields(o.spec),
           messages: [{ role: 'user', content: o.sentence }],
         }),
       });
@@ -86,7 +107,7 @@ export async function askModel(o: AskOptions): Promise<string> {
           model: o.model,
           response_format: { type: 'json_object' },
           messages: [
-            { role: 'system', content: RULE_FIELDS },
+            { role: 'system', content: ruleFields(o.spec) },
             { role: 'user', content: o.sentence },
           ],
         }),
@@ -154,8 +175,8 @@ export function renderDraft(d: Draft): string {
  * test must give its expected answer against the rule alone. Returns the problems, empty when
  * the draft is good.
  */
-export function checkDraft(d: Draft): string[] {
-  const text = `---\npolicy: say\ndefault:\n  effect: auto_approve\n---\n\n## Draft\n\n${renderDraft(d)}\n`;
+export function checkDraft(d: Draft, spec: Spec = '0.1'): string[] {
+  const text = `---\npolicy: say\nspec: "${spec}"\ndefault:\n  effect: auto_approve\n---\n\n## Draft\n\n${renderDraft(d)}\n`;
   const policy = loadPolicy('DRAFT.md', { cwd: process.cwd(), readFile: (abs) => (abs.replace(/\\/g, '/').endsWith('/DRAFT.md') ? text : undefined) });
   const problems = policy.diagnostics.filter((x) => x.severity === 'error').map((x) => formatDiagnostic(x).replace(/^DRAFT\.md:\d+:\d+ /, ''));
   if (hasErrors(policy)) return problems;

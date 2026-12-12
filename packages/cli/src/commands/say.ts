@@ -2,7 +2,16 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanKey } from '../connect/safe.js';
 import { DEFAULT_MODELS, KEY_VARS, SayError, askModel, checkDraft, parseDraft, renderDraft, type Provider } from '../say/index.js';
-import { loadSource, resolveSource, type CommandOptions } from './shared.js';
+import { parsePolicy } from '../parse/index.js';
+import { specOf } from '../schema/index.js';
+import type { Spec } from '../types.js';
+import { POLICY_FILE, loadSource, resolveSource, type CommandOptions } from './shared.js';
+
+/** The spec version of a POLICY.md, or 0.1 when there is none to read. A config is not loaded. */
+function specOfFile(abs: string): Spec {
+  if (!/\.md$/i.test(abs) || !existsSync(abs)) return '0.1';
+  return specOf(parsePolicy(readFileSync(abs, 'utf8'))) ?? '0.1';
+}
 
 export interface SayOptions extends CommandOptions {
   sentence: string;
@@ -61,9 +70,10 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
   }
 
   io.out(`asking ${provider} (${model}); sending your sentence and the rule field definitions, nothing else`);
+  const spec = specOfFile(resolve(opts.cwd, opts.file ?? POLICY_FILE));
   let draft;
   try {
-    const text = await askModel({ provider, model, key, sentence, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
+    const text = await askModel({ provider, model, key, sentence, spec, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
     draft = parseDraft(text);
   } catch (e) {
     if (e instanceof SayError) {
@@ -72,7 +82,7 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
     }
     throw e;
   }
-  const problems = checkDraft(draft);
+  const problems = checkDraft(draft, spec);
   const block = renderDraft(draft);
   if (problems.length) {
     io.err('The draft did not pass the checks, so it is not ready to use:');

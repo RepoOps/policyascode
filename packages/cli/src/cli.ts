@@ -48,6 +48,7 @@ Commands:
   conformance Run the shared checks every compiler target must pass, on the built-in
               targets and on the policyascode-target-<name> packages --target names.
   validate    Check POLICY.md. Problems print as file:line:column code message.
+              --for-push checks it the way PromptCompute will when you push it.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only. --connect answers from the live
               org policy in PromptReports (PROMPTREPORTS_TOKEN or --key), and from
@@ -76,6 +77,10 @@ Options:
   --no-target-packages
                      build, diff, watch: fail when a target is not built in, so no
                      policyascode-target package in node_modules runs (use it in CI)
+  --for-push         validate: also fail on what PromptCompute refuses when you push the
+                     policy, such as default: auto_approve over critical actions
+  --env <word>       test, mcp and hook: the word a spec 0.2 policy reads as env, such as
+                     production. A test case's own env wins
   --hook-command <c> build, diff, watch: the command the claude-code hook entry
                      runs. Prefix codex= or cursor= to set that target's command
                      instead; repeat the option for more than one.
@@ -137,6 +142,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         file: { type: 'string' },
         'no-config': { type: 'boolean' },
         'no-target-packages': { type: 'boolean' },
+        'for-push': { type: 'boolean' },
+        env: { type: 'string' },
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
@@ -249,6 +256,14 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --no-target-packages works with build, diff and watch');
     return 1;
   }
+  if (values['for-push'] && command !== 'validate') {
+    io.err('error: --for-push works with validate');
+    return 1;
+  }
+  if (values.env !== undefined && !['test', 'mcp', 'hook'].includes(command)) {
+    io.err('error: --env works with test, mcp and hook');
+    return 1;
+  }
   if (values['no-config'] && !['build', 'test', 'diff', 'validate', 'watch', 'learn', 'say'].includes(command)) {
     io.err('error: --no-config works with build, test, diff, validate, watch, learn and say');
     return 1;
@@ -270,6 +285,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     ...(values.file ? { file: values.file } : {}),
     ...(values['no-config'] ? { noConfig: true } : {}),
     ...(values['no-target-packages'] ? { noTargetPackages: true } : {}),
+    ...(values['for-push'] ? { forPush: true } : {}),
+    ...(values.env ? { envWord: values.env } : {}),
     ...(values.target ? { target: values.target } : {}),
     ...(hookCommand !== undefined ? { hookCommand } : {}),
     ...(Object.keys(hookCommands).length ? { hookCommands } : {}),
@@ -348,6 +365,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         ...(opts.file ? { file: opts.file } : {}),
         ...(projectDir ? { projectDir } : {}),
         ...(values.managed ? { managed: true } : {}),
+        ...(values.env ? { env: values.env } : {}),
       };
       let out: string;
       if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
@@ -379,10 +397,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         }
         io.err(`policyascode mcp: policy_explain asks the live org policy at ${url}; when it cannot answer, it answers from ${opts.file ?? 'POLICY.md'} and says so.`);
         const connect = promptReportsPolicySource({ url, token: clean.key, version: VERSION });
-        await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION, connect });
+        await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION, connect, ...(opts.envWord ? { env: opts.envWord } : {}) });
         return -1;
       }
-      await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION });
+      await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION, ...(opts.envWord ? { env: opts.envWord } : {}) });
       return -1; // keep running until stdin closes
     }
   }

@@ -17,7 +17,7 @@ prose and a summary of its rules. Text outside the block is never touched.
 
 ## What Copilot enforces
 
-In v0.1, nothing. Every rule reaches Copilot as text. That is advice: the model reads it,
+Nothing. Every rule reaches Copilot as text. That is advice: the model reads it,
 and no setting stops an action if the model does not follow it.
 
 `build` prints the advice list for the `copilot` target. For a rule that must hold, use
@@ -37,4 +37,4 @@ git commit -m "Update agent policy"
 ## Org-wide settings
 
 For instructions and policies that apply across an organization, see GitHub's Copilot
-documentation. v0.1 does not write them.
+documentation. policyascode does not write them.

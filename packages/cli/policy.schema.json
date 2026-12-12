@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://policyascode.com/schema/v0.1.json",
-  "title": "POLICY.md 0.1",
+  "$id": "https://policyascode.com/schema/v0.2.json",
+  "title": "POLICY.md 0.2",
   "description": "The front matter of a POLICY.md file plus the contents of its rules and tests blocks, as JSON. Prose is not covered here.",
   "type": "object",
-  "required": ["policy"],
+  "required": ["policy", "spec"],
   "properties": {
     "$schema": { "type": "string" },
     "policy": { "type": "string", "minLength": 1, "description": "Name of the policy." },
-    "spec": { "type": "string", "enum": ["0.1"], "description": "Version of the POLICY.md format." },
+    "spec": { "type": "string", "enum": ["0.2"], "description": "Version of the POLICY.md format. A file with no spec is 0.1, which has its own schema." },
     "applies_to": {
       "type": "array",
       "items": { "type": "string", "enum": ["claude-code", "codex", "cursor", "copilot", "json"] },
@@ -18,28 +18,35 @@
     "extends": { "type": "string", "minLength": 1, "description": "Path to a parent POLICY.md, relative to this file." },
     "default": { "$ref": "#/$defs/defaultRule" },
     "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
-    "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
+    "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } },
+    "agent_policy": { "type": "object", "description": "Applied by the hub: the MCP servers agents may use, and what needs approval." },
+    "spend": { "type": "array", "items": { "type": "object" }, "description": "Applied by the hub: what an agent may spend." },
+    "request_conditions": { "type": "array", "items": { "type": "object" }, "description": "Applied by the hub: the device, network and hours a request may come from." },
+    "client_trust": { "type": "object", "description": "Applied by the hub: which apps may sign members in." },
+    "toolsets": { "type": "array", "items": { "type": "object" }, "description": "Applied by the hub: toolset/v1 documents." },
+    "egress_hosts": { "type": "array", "items": { "type": "object" }, "description": "Applied by the hub: the hosts each agent or workflow may reach." },
+    "critical_classes": { "type": "object", "description": "Read only: the critical action keys by class." }
   },
   "$defs": {
     "effect": { "type": "string", "enum": ["auto_approve", "require_approval", "deny"], "description": "What happens when the rule matches." },
     "actionPattern": {
       "type": "string",
-      "pattern": "^(\\*|[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(\\.\\*)?)$",
-      "title": "action key, a final * allowed",
-      "description": "Action key. A final \"*\" segment matches one or more segments, as in code.deploy.*"
+      "pattern": "^((\\*|[a-z][a-z0-9_]*)(\\.(\\*|[a-z][a-z0-9_]*))*|mcp\\.(\\*|[A-Za-z0-9][A-Za-z0-9_-]{0,62})\\.(\\*|[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}))$",
+      "title": "action key, with * as any segment",
+      "description": "Action key. A \"*\" segment matches one or more segments, as in code.deploy.* or code.*.production"
     },
     "actionKey": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+      "pattern": "^([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*|mcp\\.[A-Za-z0-9][A-Za-z0-9_-]{0,62}\\.[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$"
     },
     "duration": { "type": "string", "pattern": "^([0-9]+(s|m|h|d|w))+$", "title": "duration, such as 30m, 4h or 1d", "description": "For example 30m, 4h, 1d." },
-    "approver": { "type": "string", "pattern": "^(group|role):\\S+$", "title": "group:<name> or role:<name>" },
+    "approver": { "type": "string", "pattern": "^(group|role|member|user):\\S+$", "title": "group:<name>, role:<name>, member:<id> or user:<email>" },
     "ruleFields": {
       "type": "object",
       "properties": {
         "effect": { "$ref": "#/$defs/effect" },
         "approvers": { "type": "array", "items": { "$ref": "#/$defs/approver" }, "minItems": 1, "description": "Who may approve." },
-        "required_approvals": { "type": "integer", "minimum": 1, "description": "How many different approvers must say yes." },
+        "required_approvals": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How many different approvers must say yes." },
         "timeout": { "$ref": "#/$defs/duration", "description": "How long to wait for approvers." },
         "escalate": {
           "type": "array",
@@ -60,7 +67,7 @@
           }
         },
         "on_expire": { "type": "string", "enum": ["reject", "deny"], "description": "What happens when timeout runs out. An unanswered request never approves." },
-        "risk": { "type": "string", "enum": ["high", "critical"], "description": "Raises the risk floor of the action. It never lowers an action's own risk." }
+        "risk": { "type": "string", "enum": ["low", "medium", "high", "critical"], "description": "Raises the risk floor of the action. It never lowers an action's own risk." }
       },
       "if": { "properties": { "effect": { "const": "require_approval" } }, "required": ["effect"] },
       "then": { "required": ["approvers"] }
@@ -77,8 +84,8 @@
           "required": ["action"],
           "additionalProperties": false,
           "properties": {
-            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as code.branch.push. A final * matches one or more dot-separated segments: code.deploy.* matches code.deploy.web but not code.deploy." },
-            "when": { "type": "string", "title": "expression", "description": "Optional condition over args and env, in a subset of CEL: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
+            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.web but not code.deploy, and code.*.production matches code.deploy.production." },
+            "when": { "type": "string", "title": "expression", "description": "Optional condition over args, env and context, in a subset of CEL: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
           }
         },
         "effect": true,
@@ -88,6 +95,7 @@
         "escalate": true,
         "on_expire": true,
         "risk": true,
+        "note": { "type": "string", "minLength": 1, "maxLength": 200, "title": "text, up to 200 characters", "description": "Why the rule is there. Agents read it with the rule." },
         "section": { "type": ["string", "null"], "description": "Set in .policyascode/policy.json: heading of the section the rule sits in." },
         "source": { "type": "string", "description": "Set in .policyascode/policy.json: the file the rule came from." },
         "line": { "type": "integer", "description": "Set in .policyascode/policy.json: the line of the rule in that file." }
@@ -117,7 +125,8 @@
         "name": { "type": "string" },
         "action": { "$ref": "#/$defs/actionKey" },
         "args": { "type": "object" },
-        "env": { "type": "object" },
+        "env": { "type": "string", "minLength": 1 },
+        "context": { "type": "object" },
         "expect": { "$ref": "#/$defs/effect" }
       }
     }

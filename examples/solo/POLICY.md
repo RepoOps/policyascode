@@ -1,6 +1,6 @@
 ---
 policy: solo
-spec: "0.1"
+spec: "0.2"
 default:
   effect: require_approval
   approvers: [role:owner]

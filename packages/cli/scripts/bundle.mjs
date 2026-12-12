@@ -40,6 +40,9 @@ const result = await build({
 // steps can reach the network. Kept out of dist so it is not published.
 writeFileSync(join(root, 'bundle.meta.json'), JSON.stringify(result.metafile));
 
+// The critical key list, for a program that reads it as a file.
+cpSync(join(root, 'src/schema/critical-classes.v1.json'), join(dist, 'critical-classes.v1.json'));
+
 // Licenses of every package that ended up in the bundle.
 const packages = new Map();
 for (const input of Object.keys(result.metafile.inputs)) {
@@ -106,7 +109,7 @@ if (existsSync(join(thin, 'package.json'))) {
     mkdirSync(dirname(join(thin, 'dist', name)), { recursive: true });
     cpSync(join(dist, name), join(thin, 'dist', name));
   }
-  for (const f of ['THIRD_PARTY_NOTICES.md', 'policy.schema.json']) cpSync(join(root, f), join(thin, f));
+  for (const f of ['THIRD_PARTY_NOTICES.md', 'policy.schema.json', 'policy.schema.v0.1.json']) cpSync(join(root, f), join(thin, f));
 }
 
 const bytes = Object.values(result.metafile.outputs).reduce((n, o) => n + o.bytes, 0);

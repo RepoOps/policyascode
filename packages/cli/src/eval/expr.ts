@@ -11,6 +11,8 @@
  * escaped glob translation.
  */
 
+import type { Spec } from '../types.js';
+
 export type Expr =
   | { kind: 'lit'; value: unknown; pos: number }
   | { kind: 'list'; items: Expr[]; pos: number }
@@ -26,6 +28,14 @@ export type BinaryOp = '==' | '!=' | '<' | '<=' | '>' | '>=' | '&&' | '||' | 'in
 export const GLOBAL_FUNCTIONS = ['size', 'glob'] as const;
 export const METHODS = ['size', 'startsWith', 'endsWith', 'contains'] as const;
 export const ROOTS = ['args', 'env'] as const;
+
+/** Spec 0.2 adds `context`, the map 0.1 called `env`. */
+export const ROOTS_V02 = ['args', 'env', 'context'] as const;
+/**
+ * Names only the hub (PromptCompute) fills in. A 0.2 file may read them; here each one is null,
+ * so a comparison with it is false, and validate warns.
+ */
+export const HOSTED_NAMES = ['agent', 'requester', 'provenance', 'cost', 'now', 'on_behalf_of', 'action'] as const;
 
 export class ExprError extends Error {
   constructor(
@@ -265,9 +275,13 @@ export function parseExpr(src: string): Expr {
   return new Parser(tokenize(src)).parse();
 }
 
-/** Static checks: known functions and methods, arity, and roots limited to args and env. */
-export function checkExpr(e: Expr): ExprError[] {
+/**
+ * Static checks: known functions and methods, arity, and the names a path may start with. In
+ * spec 0.2 a hosted name is no error; hostedNames() lists them for a warning.
+ */
+export function checkExpr(e: Expr, spec: Spec = '0.1'): ExprError[] {
   const errors: ExprError[] = [];
+  const roots: readonly string[] = spec === '0.1' ? ROOTS : ROOTS_V02;
   const walk = (n: Expr): void => {
     switch (n.kind) {
       case 'lit':
@@ -276,8 +290,9 @@ export function checkExpr(e: Expr): ExprError[] {
         n.items.forEach(walk);
         return;
       case 'ident':
-        if (!(ROOTS as readonly string[]).includes(n.name)) {
-          errors.push(new ExprError(`unknown name "${n.name}"; paths start with args or env`, n.pos, 'when/unknown-name'));
+        if (!roots.includes(n.name) && !(spec !== '0.1' && (HOSTED_NAMES as readonly string[]).includes(n.name))) {
+          const names = spec === '0.1' ? 'args or env' : 'args, env or context';
+          errors.push(new ExprError(`unknown name "${n.name}"; paths start with ${names}`, n.pos, 'when/unknown-name'));
         }
         return;
       case 'member':
@@ -318,9 +333,39 @@ export function checkExpr(e: Expr): ExprError[] {
   return errors;
 }
 
+/** Every `ident` in an expression: the names its paths start with. */
+export function rootNames(e: Expr): Array<{ name: string; pos: number; object?: string }> {
+  const out: Array<{ name: string; pos: number; object?: string }> = [];
+  const walk = (n: Expr, member?: string): void => {
+    if (n.kind === 'ident') out.push({ name: n.name, pos: n.pos, ...(member !== undefined ? { object: member } : {}) });
+    if (n.kind === 'member') walk(n.object, n.name);
+    if (n.kind === 'index') {
+      walk(n.object, '[]');
+      walk(n.index);
+    }
+    if (n.kind === 'unary') walk(n.arg);
+    if (n.kind === 'list') n.items.forEach((x) => walk(x));
+    if (n.kind === 'binary') {
+      walk(n.left);
+      walk(n.right);
+    }
+    if (n.kind === 'call') {
+      if (n.target) walk(n.target);
+      n.args.forEach((x) => walk(x));
+    }
+  };
+  walk(e);
+  return out;
+}
+
 export interface Scope {
   args: Record<string, unknown>;
-  env: Record<string, unknown>;
+  /** A map in spec 0.1; a word, or null when none is given, in spec 0.2. */
+  env: Record<string, unknown> | string | null;
+  /** Spec 0.2 only. */
+  context?: Record<string, unknown>;
+  /** Default 0.1. */
+  spec?: Spec;
 }
 
 /**
@@ -346,7 +391,11 @@ function evalNode(n: Expr, scope: Scope): unknown {
       return n.items.map((x) => evalNode(x, scope));
     case 'ident':
       if (n.name === 'args') return scope.args ?? {};
-      if (n.name === 'env') return scope.env ?? {};
+      if (scope.spec === '0.2') {
+        if (n.name === 'env') return scope.env ?? null;
+        if (n.name === 'context') return scope.context ?? {};
+        if ((HOSTED_NAMES as readonly string[]).includes(n.name)) return null;
+      } else if (n.name === 'env') return scope.env ?? {};
       throw new EvalTypeError(`unknown name ${n.name}`);
     case 'member':
       return field(evalNode(n.object, scope), n.name);

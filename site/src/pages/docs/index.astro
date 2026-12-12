@@ -15,7 +15,7 @@ const cli = [
   ['build --managed', 'Writes the Claude Code and Codex settings that device management installs on every machine', 'live'],
   ['test', 'Runs the tests blocks against the merged policy, exits 1 on a miss', 'live'],
   ['diff', 'Shows what each tool file would change, without writing', 'live'],
-  ['validate', 'Prints errors as file:line:column code message', 'live'],
+  ['validate', 'Prints errors as file:line:column code message. --for-push checks what PromptCompute will refuse', 'live'],
   ['watch', 'Builds, then builds again each time POLICY.md or its extends chain changes', 'live'],
   ['learn', 'Suggests rules, with tests, from your local Claude Code and Codex session logs', 'live'],
   ['say', 'Turns a sentence into a draft rule and tests, with your own model key', 'live'],
@@ -30,7 +30,7 @@ const cli = [
 <Layout title="Documentation library" description="Write a POLICY.md, compile it for Claude Code, Codex, Cursor and Copilot, and serve it to any agent. The docs live in the same GitHub repo as the code.">
   <section class="band-white top">
     <div class="wrap stack hero">
-      <span class="eyebrow">DOCS &#183; v0.1</span>
+      <span class="eyebrow">DOCS &#183; spec v0.2</span>
       <h1 class="h1-page">Documentation library</h1>
       <p class="lead-sm">Everything you need to write a POLICY.md, compile it for your tools, and serve it to any agent. The docs live in the same GitHub repo as the code, so you can fix one with a pull request.</p>
       <form role="search" class="search" onsubmit="return false">
@@ -157,6 +157,7 @@ npx @policyascode/cli</pre>
       <section id="changelog">
         <h2 class="h2-md">Changelog</h2>
         <div class="card">
+          <div class="row"><code class="ver">v0.4.0</code><span>Spec 0.2: env is a word and context is the map, * works in any part of an action key, critical actions come from one shared list, and the org default counts in every merge. Files that say 0.1, or name no spec, are read as before. validate --for-push checks a file the way PromptCompute will.</span></div>
           <div class="row"><code class="ver">v0.3.0</code><span>A Codex hook, experimental Cursor hooks, and managed settings for device management. New commands: learn, say, watch and conformance. init reads the tools on your machine or your org's policy, and a policy can be written as code. The action keys git.push and shell.exec are now code.branch.push and shell.command.run; the old names still work, with a warning.</span></div>
           <div class="row"><code class="ver">v0.2.0</code><span>A Claude Code PreToolUse hook that enforces deny and require_approval rules for the tool calls it maps, with built-in protections for POLICY.md, the Claude Code settings and the hook's own code. Both packages are one bundle with no runtime dependencies.</span></div>
           <div class="row"><code class="ver">v0.1.1</code><span>Released from GitHub Actions with npm provenance and a software bill of materials. 0.1.2 put the full README on the npm page.</span></div>

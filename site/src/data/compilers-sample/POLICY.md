@@ -1,6 +1,6 @@
 ---
 policy: compilers-sample
-spec: "0.1"
+spec: "0.2"
 default:
   effect: auto_approve
 ---
@@ -40,14 +40,14 @@ check, and one of each that no tool call maps to.
 - id: no-prod-deploy-from-laptops
   match:
     action: code.deploy.*
-    when: "env.ci != 'true'"
+    when: "context.ci != 'true'"
   effect: deny
 - id: workflows-need-review
   match:
     action: file.write
     when: "glob(args.path, '.github/workflows/**')"
   effect: require_approval
-  approvers: [role:maintainer]
+  approvers: [group:maintainers]
 - id: stripe-needs-review
   match:
     action: mcp.stripe.*

@@ -1,6 +1,6 @@
 ---
-title: POLICY.md spec v0.1
-description: The POLICY.md file format, version 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes.
+title: POLICY.md spec v0.2
+description: The POLICY.md file format, version 0.2, and how it differs from 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes.
 order: 1
 section: Reference
 ---
@@ -8,6 +8,9 @@ section: Reference
 This page defines the `POLICY.md` file format. It is the reference for the policyascode CLI
 and for any tool that reads the file on its own. The words "must", "must not" and "should"
 mean what RFC 2119 says they mean.
+
+It describes version 0.2, which the CLI reads from 0.4.0. A file that says `spec: "0.1"`, or has
+no `spec`, is read as 0.1. [What changed in 0.2](#what-changed-in-02) lists every difference.
 
 ## Layout
 
@@ -21,6 +24,7 @@ content:
 ````md
 ---
 policy: example
+spec: "0.2"
 default:
   effect: require_approval
   approvers: [group:eng]
@@ -58,10 +62,27 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `applies_to` | list of target names | no | Targets to build, such as `[claude-code, codex]`. |
 | `extends` | string | no | Path to a parent `POLICY.md`, relative to this file. |
 | `default` | rule without `id` and `match` | no | The rule used when no rule matches. Org file only. |
-| `spec` | string | no | Format version. `"0.1"` for this version. |
+| `spec` | string | for 0.2 | Format version: `"0.2"` for this version. A file without it is 0.1. Every file in an `extends` chain must use the same version. |
+| `agent_policy`, `spend`, `request_conditions`, `client_trust`, `toolsets`, `egress_hosts`, `critical_classes` | settings | no | Settings the hub (PromptCompute) applies. See [Settings sections](#settings-sections). Since 0.2. |
 
 Because `policy` is required, a file needs front matter to pass validation. A folder file must
 not set `default`; it inherits the org file's.
+
+### Settings sections
+
+These hold settings for a whole organization, next to its rules. The hub applies them when the
+file is pushed. A tool that reads the file locally must check that each has the right shape, may
+ignore what it says, and must not let it change a decision.
+
+| Section | Holds |
+|---|---|
+| `agent_policy` | The MCP servers and tools agents may use, and what needs approval. |
+| `spend` | What an agent may spend, and for whom. |
+| `request_conditions` | The device, network and hours a request may come from, by action. |
+| `client_trust` | Which apps may sign members in. |
+| `toolsets` | `toolset/v1` documents. |
+| `egress_hosts` | The hosts each agent or workflow may reach. |
+| `critical_classes` | Read only: the [critical key list](#critical-classes). The hub refuses a changed one. |
 
 ## Prose
 
@@ -81,14 +102,12 @@ Evaluation within one file:
    the action key and its `match.when`, if present, is true.
 3. The first matching rule gives the file's answer. Later rules in the file are not
    checked.
-4. If no rule in the file matches, the file gives no answer.
+4. If no rule in the org file matches, its answer is its `default`, or `require_approval` with
+   the rule name `(no rule)` when it has no `default`. If no rule in a folder file matches, that
+   file gives no answer.
 
-For a single file, or for a chain of files joined by `extends`, the final result is:
-
-1. The strictest answer from any file in the chain (see
-   [Merging](#merging-and-tighten-only)).
-2. If no file gives an answer, the org file's `default`.
-3. If there is no `default`, `require_approval` with the rule name `(no rule)`.
+For a chain of files joined by `extends`, the final result is the strictest answer from any file
+in the chain (see [Merging](#merging-and-tighten-only)).
 
 ### Rule fields
 
@@ -97,15 +116,16 @@ The fields follow the PromptCompute approval YAML grammar.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | Must be unique in the merged policy. |
-| `match.action` | string | Action key, such as `code.branch.push`. A `*` at the end matches one or more dot-separated segments: `code.deploy.*` matches `code.deploy.web` and `code.deploy.web.eu`, but not `code.deploy`. |
-| `match.when` | string | Optional expression over `args` and `env`. See [When expressions](#when-expressions). |
+| `match.action` | string | Action key, such as `code.branch.push`. Each `*` segment matches one or more segments: `code.deploy.*` matches `code.deploy.web` and `code.deploy.web.eu`, but not `code.deploy`, and `code.*.production` matches `code.deploy.production`. |
+| `match.when` | string | Optional expression over `args`, `env` and `context`. See [When expressions](#when-expressions). |
 | `effect` | enum | `auto_approve`, `require_approval` or `deny`. |
-| `approvers` | list | Each item is `group:<name>` or `role:<name>`. Required when `effect` is `require_approval`. |
-| `required_approvals` | integer, 1 or more | How many approvers must say yes. |
+| `approvers` | list | Each item is `group:<name>`, `role:<name>`, `member:<id>` or `user:<email>`. Required when `effect` is `require_approval`. See [Approvers](#approvers). |
+| `required_approvals` | integer, 1 to 10 | How many approvers must say yes. |
 | `timeout` | duration | How long to wait for approvers, such as `30m`, `4h` or `1d`. |
 | `escalate` | list of `{ after, to }` | `after` is a duration; `to` is one approver or a list of them. |
 | `on_expire` | enum | `reject` or `deny`: what happens when `timeout` runs out. |
-| `risk` | enum | `high` or `critical`. |
+| `risk` | enum | `low`, `medium`, `high` or `critical`. |
+| `note` | string | Why the rule is there, in up to 200 characters. Agents read it with the rule. |
 
 A full rule:
 
@@ -119,10 +139,18 @@ A full rule:
   timeout: 1d
   escalate:
     - after: 4h
-      to: [role:cto, group:compliance]
+      to: [group:cto, group:compliance]
   on_expire: deny
   risk: critical
+  note: A bad migration cost us a day of orders in March.
 ```
+
+### Approvers
+
+`role:` names a role in the hub: `owner`, `admin`, `policy_editor`, `approver`, `auditor` or
+`developer`. A tool should warn on any other role, because the hub refuses it at push; use a
+`group:` for other people. `member:` and `user:` name one person. Without the hub, an approver is
+a name only: a hook asks the person at the keyboard, whoever is listed.
 
 ### The default rule
 
@@ -140,8 +168,13 @@ default:
 
 ### Action keys
 
-An action key is a dot-separated name, such as `shell.command.run` or `payment.refund`. v0.1 does
-not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
+An action key is a dot-separated name, such as `shell.command.run` or `payment.refund`. Each
+segment is lower case letters, digits and `_`, and starts with a letter. In
+`mcp.<server>.<tool>`, the server and the tool keep the names the MCP server uses, so
+`mcp.GitHub.create-issue` is valid: the server is letters, digits, `_` and `-`, and the tool may
+also hold `.`. Matching is case sensitive.
+
+The spec does not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
 sends them for Claude Code's tool calls:
 
 | Action key | Arguments it reads |
@@ -180,8 +213,12 @@ the most general part first (`payment.refund`, not `refund.payment`), so `*` pat
 ## When expressions
 
 `match.when` is a string holding an expression in a small subset of CEL (the Common
-Expression Language). It reads two inputs: `args`, the arguments of the action, and `env`,
-facts about where the action runs.
+Expression Language). It reads three inputs:
+
+- `args`, the arguments of the action.
+- `env`, a word that names the environment, such as `production` or `test`. The hub takes it
+  from the API key, and the CLI takes it from `--env`. Without one it is null.
+- `context`, a map of facts about where the action runs, such as `context.ci`.
 
 | Part | Form |
 |---|---|
@@ -190,7 +227,7 @@ facts about where the action runs.
 | Membership | `x in ['a', 'b']`, with a list literal or a path that holds a list |
 | Functions | `size(x)`, `x.startsWith(s)`, `x.endsWith(s)`, `x.contains(s)`, `glob(x, pattern)` |
 | Literals | strings in single or double quotes, numbers, `true`, `false`, lists in `[ ]` |
-| Paths | dotted names starting at `args` or `env`, such as `args.branch` |
+| Paths | `env`, or dotted names starting at `args` or `context`, such as `args.branch` |
 
 `glob(x, pattern)` matches a path against a pattern. `*` matches any characters within one
 path segment, and `**` matches across segments: `glob(args.path, 'data/**')` matches
@@ -206,10 +243,16 @@ args.template in ['order_status', 'shipping_update']
 args.command.startsWith('terraform apply')
 glob(args.path, 'secrets/**')
 size(args.files) > 50
-env.stage != 'production'
+env == 'production'
+context.ci == 'true'
 ```
 
-A function not in this list is a validation error.
+A function not in this list is a validation error, and so is `env.<name>`, because `env` is a
+word.
+
+`agent`, `requester`, `provenance`, `cost`, `now`, `on_behalf_of` and `action` are reserved: only
+the hub fills them in. Anywhere else each one is null, and a tool should warn that the rule
+decides fully only on the hub.
 
 A path the action did not send is `null`, and any comparison with `null` is false. So
 `args.amount > 100` is false when the action sends no `amount`, and so is
@@ -224,7 +267,8 @@ A `tests` block holds a YAML list of cases:
 |---|---|---|
 | `action` | yes | The action key to check. |
 | `args` | no | A map passed as `args`. |
-| `env` | no | A map passed as `env`. |
+| `env` | no | A word passed as `env`. |
+| `context` | no | A map passed as `context`. |
 | `expect` | yes | The effect you expect: `auto_approve`, `require_approval` or `deny`. |
 
 ```tests
@@ -244,19 +288,20 @@ A file with `extends` is a child of the file it names. A chain runs from the org
 one with no `extends`) down through each folder file to the one nearest the work.
 
 1. Evaluate each file in the chain on its own, as in [Rules blocks](#rules-blocks): the
-   first matching rule in a file gives that file's answer, and a file with no matching rule
-   gives none.
+   first matching rule in a file gives that file's answer. With no matching rule, the org
+   file answers with its `default` (or `require_approval`), and a folder file gives no answer.
 2. The strictest answer wins. Strictness order: `deny` is stricter than
    `require_approval`, which is stricter than `auto_approve`.
 3. When two or more files give the same effect, the result names the rule from the deepest
    file, and the approvers are all the files' approver lists together: the child's
    approvers must approve as well as the parent's.
-4. If no file gives an answer, the org file's `default` applies. With no `default`, the
-   result is `require_approval` with the rule name `(no rule)`.
+4. The org file's `default` counts like a rule of the org file: a folder rule can be stricter
+   than it and never looser.
 
 Rules for the files themselves:
 
 - Only the org file may set `default`.
+- Every file in the chain must use the same `spec` version.
 - Every `id` must be unique across the chain.
 - A child rule must have the effect `deny` or `require_approval`. A child rule with
   `auto_approve` is a validation error that names the parent file, because it could only
@@ -280,29 +325,54 @@ In that folder, `infra.plan` on `payments-prod` needs approval from `group:payme
 
 ## Critical classes
 
-In v0.1, an action key that starts with one of these prefixes is critical:
+Some actions always wait for a person on the hub, whatever a policy says. They are in six
+classes: `code`, `access`, `credentials`, `money`, `members` and `publishing`. Each class is a
+list of exact action keys, kept in one file:
+[policyascode.com/critical-classes/v1.json](https://policyascode.com/critical-classes/v1.json).
+Its `version` rises when the keys change. The CLI ships a copy and never fetches it.
 
-- `code.deploy.`
-- `database.migration.`
-- `access.`
-- `credentials.`
-- `bank.`
-- `payment.`
-- `payout.`
-- `members.`
-- `comms.public_statement.`
+- A rule that can auto-approve a listed key is a validation error. A rule can decide a key when
+  it matches the key and no earlier rule without a `when` does. Conditions and `*` count:
+  `code.*` reaches `code.deploy.production`.
+- A key under `class_from_arg` in the file names its class in an argument, and counts as listed.
+- A `default` of `auto_approve` that reaches a listed key is a warning, and the hub refuses it at
+  push. `policyascode validate --for-push` makes it an error. Most files for coding agents allow
+  what no rule covers, so a local check does not fail on it.
 
-A rule that gives a critical action `auto_approve` is a validation warning, not an error.
-The warning notes that PromptReports will still hold the action for a person. Use
-`require_approval` or `deny` for these actions.
+A key the list does not name still gets a warning when a rule auto-approves it and it starts
+with one of these prefixes: `code.deploy.`, `database.migration.`, `access.`, `credentials.`,
+`bank.`, `payment.`, `payout.`, `members.` or `comms.public_statement.`.
+
+## What changed in 0.2
+
+The CLI reads 0.2 from version 0.4.0 and reads a 0.1 file exactly as 0.3.0 did.
+[RFC 0001](../rfcs/0001-spec-0.2.md) gives the reasons.
+
+| Part | 0.1 | 0.2 |
+|---|---|---|
+| `env` in `when` and tests | A map: `env.stage` | A word: `env == 'production'`. The map is `context` |
+| Approvers | `group:` and `role:` with any name | Also `member:` and `user:`, with a warning for a role the hub does not know |
+| `*` in an action key | The last segment only | Any segment |
+| Action key letters | Letters of either case, digits, `_` and `-` | Lower case letters, digits and `_`, except in MCP server and tool names |
+| `risk` | `high`, `critical` | `low`, `medium`, `high`, `critical` |
+| Critical actions | Nine prefixes, a warning | A list of keys, an error for a rule. The prefixes stay a warning |
+| Org `default` in a chain | Used only when no file has a matching rule | Always an answer, so a folder rule cannot loosen it |
+| `note` on a rule | Not allowed | Up to 200 characters |
+| `required_approvals` | No upper limit | At most 10 |
+| Hub names in `when` (`agent`, `cost` and others) | An error | Null, with a warning |
+| Settings sections in front matter | Ignored, with a warning | Checked for shape |
+| `spec` in a chain | Not checked | The same in every file |
+
+To move a file to 0.2, set `spec: "0.2"` in every file of its chain, change `env.<name>` to
+`context.<name>` in rules and tests, and run `policyascode validate`.
 
 ## Versioning
 
-This is version 0.1. A file may say so with `spec: "0.1"` in front matter. A file without
-`spec` is read as 0.1.
+This is version 0.2. A file says so with `spec: "0.2"` in front matter. A file without `spec` is
+read as 0.1.
 
 Changes to the format go through an RFC in [`rfcs/`](../rfcs/). A tool that finds a `spec`
-value it does not know should stop with an error rather than guess. A later version will say
-how versions relate to each other.
+value it does not know must stop with an error rather than guess. A new version never changes how
+a file that names an older one is read.
 
 This spec is licensed under CC BY 4.0.

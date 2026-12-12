@@ -1,4 +1,4 @@
-import { matchAction, parseExpr, type Expr } from '../eval/index.js';
+import { matchAction, parseExpr, patternsOverlap, type Expr } from '../eval/index.js';
 import type { Rule } from '../types.js';
 
 /**
@@ -43,8 +43,8 @@ export const CURSOR_ACTIONS: Record<string, readonly string[]> = {
 
 /**
  * True when the hook can decide this rule: its action is one the hook sends, every `args` field
- * its `when` reads is one the hook fills in for that action, and it reads no `env` (the hook
- * sends none). `auto_approve` rules are left to the tool's own settings, so they are not
+ * its `when` reads is one the hook fills in for that action, and it reads nothing else: no `env`,
+ * no `context` and no name only the hub fills in (the hook sends none). `auto_approve` rules are left to the tool's own settings, so they are not
  * counted here. `actions` is the set one tool's hook checks (Claude Code's by default); every
  * tool's hook checks MCP calls.
  */
@@ -64,7 +64,7 @@ export function hookChecks(rule: Pick<Rule, 'effect' | 'match'>, actions: Record
     if (matchAction(rule.match.action, key) && covers(fields)) return true;
   }
   const p = rule.match.action;
-  const mcp = p === '*' || p === 'mcp.*' || (p.startsWith('mcp.') && (p.endsWith('.*') || p.split('.').length === 3));
+  const mcp = p === '*' || p === 'mcp.*' || (p.startsWith('mcp.') && (p.endsWith('.*') || p.split('.').length === 3)) || (p.includes('*') && patternsOverlap(p, 'mcp.*.*'));
   return mcp && covers(MCP_ARGS);
 }
 
@@ -81,14 +81,14 @@ function fieldsRead(e: Expr): { args: Set<string>; env: boolean } {
         }
         if (o.kind === 'ident') {
           if (o.name === 'args' && first) out.args.add(first);
-          if (o.name === 'env') out.env = true;
+          if (o.name !== 'args') out.env = true;
           return;
         }
         walk(o);
         return;
       }
       case 'ident':
-        if (n.name === 'env') out.env = true;
+        if (n.name !== 'args') out.env = true;
         if (n.name === 'args') out.args.add('*');
         return;
       case 'index':

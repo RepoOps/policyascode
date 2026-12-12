@@ -46,9 +46,9 @@ describe('validate', () => {
   });
 
   it('requires a policy name and a known spec version', () => {
-    expect(diag('---\nspec: "0.2"\n---\n')).toEqual([
+    expect(diag('---\nspec: "0.9"\n---\n')).toEqual([
       'POLICY.md:1:1 front-matter/policy front matter needs "policy: <name>"',
-      'POLICY.md:2:7 front-matter/spec this CLI reads spec "0.1", not "0.2"',
+      'POLICY.md:2:7 front-matter/spec this CLI reads spec "0.1" and "0.2", not "0.9"',
     ]);
   });
 
@@ -68,10 +68,10 @@ describe('validate', () => {
 
 describe('policy.schema.json', () => {
   const ajv = new Ajv2020.default({ allErrors: true, strict: false });
-  const validate = ajv.compile(loadSchema());
+  const validate = ajv.compile(loadSchema('0.1'));
 
   it('has the published $id', () => {
-    expect(loadSchema().$id).toBe('https://policyascode.com/schema/v0.1.json');
+    expect(loadSchema('0.1').$id).toBe('https://policyascode.com/schema/v0.1.json');
   });
 
   it('accepts every example as front matter plus rules and tests', () => {

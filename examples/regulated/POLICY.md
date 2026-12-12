@@ -1,6 +1,6 @@
 ---
 policy: regulated-bank-eng
-spec: "0.1"
+spec: "0.2"
 default:
   effect: deny
 ---
@@ -55,7 +55,7 @@ one of them from compliance, and expire as a denial.
   timeout: 1d
   escalate:
     - after: 4h
-      to: [role:cto, group:compliance]
+      to: [group:cto, group:compliance]
   on_expire: deny
   risk: critical
 - id: deploys

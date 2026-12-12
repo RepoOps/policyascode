@@ -5,7 +5,8 @@ import * as nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Effect, Escalation } from '../types.js';
+import { SETTINGS_SECTIONS, type SettingsSection } from '../schema/sections.js';
+import type { Effect, Escalation, Risk, Spec } from '../types.js';
 
 /** A rule as written in a rules block. */
 export interface RuleInput {
@@ -17,7 +18,10 @@ export interface RuleInput {
   timeout?: string;
   escalate?: Escalation[];
   on_expire?: 'reject' | 'deny';
-  risk?: 'high' | 'critical';
+  /** low and medium need spec 0.2. */
+  risk?: Risk;
+  /** Why the rule is there. Needs spec 0.2. */
+  note?: string;
 }
 
 /** A test case as written in a tests block. */
@@ -25,7 +29,10 @@ export interface TestInput {
   name?: string;
   action: string;
   args?: Record<string, unknown>;
-  env?: Record<string, unknown>;
+  /** A map in spec 0.1, a word in spec 0.2. */
+  env?: Record<string, unknown> | string;
+  /** Needs spec 0.2. */
+  context?: Record<string, unknown>;
   expect: Effect;
 }
 
@@ -41,13 +48,14 @@ export interface ConfigSection {
 }
 
 /** The same policy a POLICY.md holds, written as code. */
-export interface PolicyConfig {
+export interface PolicyConfig extends Partial<Record<SettingsSection, unknown>> {
   policy: string;
-  spec?: '0.1';
+  /** Default 0.1. */
+  spec?: Spec;
   /** Path to a parent POLICY.md, relative to this file. */
   extends?: string;
   applies_to?: string[];
-  default?: Omit<RuleInput, 'id' | 'match'>;
+  default?: Omit<RuleInput, 'id' | 'match' | 'note'>;
   /** Prose before the first heading. */
   intro?: string;
   sections: ConfigSection[];
@@ -104,6 +112,7 @@ export function renderConfig(cfg: PolicyConfig, source: string): string {
   if (cfg.extends !== undefined) fm.push(`extends: ${JSON.stringify(cfg.extends)}`);
   if (cfg.applies_to !== undefined) fm.push(`applies_to: ${JSON.stringify(cfg.applies_to)}`);
   if (cfg.default !== undefined) fm.push(`default: ${JSON.stringify(cfg.default)}`);
+  for (const k of SETTINGS_SECTIONS) if (cfg[k] !== undefined) fm.push(`${k}: ${JSON.stringify(cfg[k])}`);
   fm.push('---');
   const body: string[] = [];
   if (cfg.intro && cfg.intro.trim()) body.push('', cfg.intro.trim());

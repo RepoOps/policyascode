@@ -212,7 +212,9 @@ const AGENT_FILES = [
 
 const MACHINE_FILES = [
   ['MCP server card', `${SITE_URL}/.well-known/mcp/server-card.json`, 'The local stdio MCP server: npx -y policyascode mcp, tool policy_explain, resource policy://current.'],
-  ['JSON Schema for POLICY.md v0.1', `${SITE_URL}/schema/v0.1.json`, 'Schema for a parsed POLICY.md: front matter, rules and tests.'],
+  ['JSON Schema for POLICY.md v0.2', `${SITE_URL}/schema/v0.2.json`, 'Schema for a parsed POLICY.md: front matter, rules and tests.'],
+  ['JSON Schema for POLICY.md v0.1', `${SITE_URL}/schema/v0.1.json`, 'The same for a file that says spec 0.1 or names no spec.'],
+  ['Critical key list', `${SITE_URL}/critical-classes/v1.json`, 'The action keys that always wait for a person, in six classes.'],
   ['Agent skills index', `${SITE_URL}/.well-known/agent-skills/index.json`, 'Agent Skills discovery index, v0.2.0, with sha256 digests.'],
   ['API catalog', `${SITE_URL}/.well-known/api-catalog`, 'RFC 9727 linkset of the schema, the MCP server card and the docs.'],
 ];

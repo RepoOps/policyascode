@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { parsePolicy } from '../parse/index.js';
-import { validateParsed } from '../schema/index.js';
+import { specOf, validateParsed } from '../schema/index.js';
 import type {
   Diagnostic,
   Effect,
@@ -19,6 +19,8 @@ export interface LoadOptions {
   cwd?: string;
   /** Read a file; defaults to the file system. Used by tests. */
   readFile?: (absPath: string) => string | undefined;
+  /** Report what the hub refuses at push as errors (validate --for-push). */
+  forPush?: boolean;
 }
 
 const defaultRead = (p: string): string | undefined => (existsSync(p) ? readFileSync(p, 'utf8') : undefined);
@@ -48,7 +50,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
       break;
     }
     const parsed = parsePolicy(text, display(abs));
-    diagnostics.push(...parsed.diagnostics, ...validateParsed(parsed));
+    diagnostics.push(...parsed.diagnostics, ...validateParsed(parsed, opts.forPush ? { forPush: true } : {}));
     chain.push(parsed);
     const ext = parsed.frontMatter.extends;
     if (typeof ext !== 'string' || ext.trim() === '') break;
@@ -59,6 +61,13 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
 
   const entryParsed = chain[chain.length - 1];
   const rootParsed = chain[0];
+  const spec = (rootParsed && specOf(rootParsed)) ?? '0.1';
+  for (const p of chain.slice(1)) {
+    const own = specOf(p);
+    if (own && rootParsed && own !== spec) {
+      diagnostics.push({ ...(p.frontMatterKeyLocs['spec#value'] ?? { file: p.file, line: 1, column: 1 }), severity: 'error', code: 'extends/spec', message: `this file is spec "${own}" and ${rootParsed.file} is spec "${spec}"; every file in an extends chain must use the same spec (a file with no "spec" is 0.1)` });
+    }
+  }
   const nameOf = (p: ParsedPolicy) => (typeof p.frontMatter.policy === 'string' ? p.frontMatter.policy : p.file);
 
   const rules: MergedRule[] = [];
@@ -108,7 +117,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
     tests.push({
       action: b.action,
       args: (b.args as Record<string, unknown>) ?? {},
-      env: (b.env as Record<string, unknown>) ?? {},
+      ...(spec === '0.1' ? { env: (b.env as Record<string, unknown>) ?? {} } : { ...(b.env !== undefined ? { env: b.env } : {}), ...(b.context !== undefined ? { context: b.context } : {}) }),
       expect,
       ...(typeof b.name === 'string' ? { name: b.name } : {}),
       loc: t.loc,
@@ -127,7 +136,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
   const policyName = entryParsed ? nameOf(entryParsed) : '(missing)';
   const merged: Omit<MergedPolicy, 'digest'> = {
     policy: policyName,
-    spec: '0.1',
+    spec,
     file: entryParsed?.file ?? display(resolve(cwd, entry)),
     chain: chain.map((p) => p.file),
     ...(appliesTo ? { appliesTo } : {}),
@@ -144,7 +153,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
 function pickRule(b: Rule): Rule {
   const out: Rule = { id: b.id, match: { action: b.match.action }, effect: b.effect };
   if (typeof b.match.when === 'string' && b.match.when.trim() !== '') out.match.when = b.match.when;
-  for (const k of ['approvers', 'required_approvals', 'timeout', 'escalate', 'on_expire', 'risk'] as const) {
+  for (const k of ['approvers', 'required_approvals', 'timeout', 'escalate', 'on_expire', 'risk', 'note'] as const) {
     if (b[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = b[k];
   }
   return out;

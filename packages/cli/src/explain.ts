@@ -13,7 +13,10 @@ export interface ExplainResult {
 export interface ExplainInput {
   action: string;
   args?: Record<string, unknown>;
-  env?: Record<string, unknown>;
+  /** A map for a 0.1 policy, a word for a 0.2 policy. */
+  env?: Record<string, unknown> | string;
+  /** Read by 0.2 policies. */
+  context?: Record<string, unknown>;
 }
 
 /** Evaluate one action against a merged policy and explain the result in the policy's own words. */
@@ -24,6 +27,8 @@ export function explain(policy: MergedPolicy, input: ExplainInput): ExplainResul
     const s = d.matched.section;
     const heading = s.heading !== null ? `${'#'.repeat(Math.max(1, s.level))} ${s.heading}` : '';
     reason = [heading, s.prose].filter(Boolean).join('\n\n') || `Rule ${d.matched.id} in ${d.matched.file}.`;
+  } else if (d.matches?.length) {
+    reason = `The org file has no rule for ${input.action}, so its default applies, and it is stricter than rule "${d.matches[d.matches.length - 1]!.id}" in ${d.matches[d.matches.length - 1]!.file}.`;
   } else if (d.rule === '(default)') {
     reason = `No rule matches ${input.action}, so the default of policy "${policy.default?.policy ?? policy.policy}" applies.`;
   } else {

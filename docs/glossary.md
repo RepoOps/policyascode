@@ -8,7 +8,7 @@ section: Reference
 ## Action
 
 Something an agent wants to do, such as running a shell command or pushing a branch. A
-policy decides each action by its action key, its `args` and its `env`.
+policy decides each action by its action key, its `args`, its `env` and its `context`.
 
 ## Action key
 
@@ -25,17 +25,21 @@ target. See [Concepts](concepts.md).
 ## Approver
 
 A person or group who must say yes before an action with `require_approval` goes ahead,
-written `group:<name>` or `role:<name>`.
+written `group:<name>` or `role:<name>`, and in spec 0.2 also `member:<id>` or `user:<email>`.
 
-## args and env
+## args, env and context
 
-The two inputs a `when` expression reads. `args` holds the arguments of the action, such as
-`args.branch`. `env` holds facts about where it runs, such as `env.stage`.
+The inputs a `when` expression reads. `args` holds the arguments of the action, such as
+`args.branch`. In spec 0.2, `env` is a word for the environment, such as `production`, and
+`context` holds facts about where the action runs, such as `context.ci`. In spec 0.1, `env` is
+that map of facts, and there is no `context`.
 
 ## Critical class
 
-An action key prefix, such as `code.deploy.` or `payment.`, for actions too risky to wave
-through. A rule that gives one `auto_approve` gets a validation warning. See
+One of six groups of actions too risky to wave through: code, access, credentials, money,
+members and publishing. In spec 0.2 each is a list of action keys, and a rule that
+auto-approves one is a validation error. In spec 0.1 key prefixes such as `code.deploy.` give a
+warning. See
 [Critical classes](spec.md#critical-classes).
 
 ## Default rule
@@ -124,5 +128,5 @@ may not use `auto_approve`, so it can never loosen its parent.
 
 ## when expression
 
-The optional `match.when` string: a small subset of CEL over `args` and `env`, such as
+The optional `match.when` string: a small subset of CEL over `args`, `env` and `context`, such as
 `args.force && args.branch == 'main'`. See [When expressions](spec.md#when-expressions).
