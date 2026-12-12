@@ -14,8 +14,8 @@ CLAUDE.md; the compilers add a summary of this file to both.
 
 ## Everyday work
 
-Run the tests and the linter as often as you like. Open pull requests freely; a person
-reviews each one before it merges.
+Run the tests and the linter as often as you like. Comment on pull requests freely; a
+person reviews each one before it merges.
 
 ```rules
 - id: tests-and-lint
@@ -23,9 +23,9 @@ reviews each one before it merges.
     action: shell.command.run
     when: "args.command == 'npm test' || args.command == 'npm run lint'"
   effect: auto_approve
-- id: open-pr
+- id: comment-on-prs
   match:
-    action: pr.open
+    action: code.pr.comment
   effect: auto_approve
 ```
 
@@ -84,7 +84,7 @@ Agents never create, read or rotate credentials. Ask a person.
 ```rules
 - id: no-credentials
   match:
-    action: credentials.*
+    action: infra.secret.*
   effect: deny
 ```
 
@@ -95,19 +95,19 @@ Agents never create, read or rotate credentials. Ask a person.
 - action: shell.command.run
   args: { command: "npm install left-pad" }
   expect: require_approval
-- action: pr.open
+- action: code.pr.comment
   expect: auto_approve
 - action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
-- action: code.deploy.web
+- action: code.deploy.production
   args: { environment: "production" }
   expect: require_approval
-- action: code.deploy.web
+- action: code.deploy.production
   args: { environment: "staging" }
   expect: require_approval
 - action: database.migration.run
   expect: require_approval
-- action: credentials.rotate
+- action: infra.secret.rotate
   expect: deny
 ```

@@ -88,7 +88,7 @@ Never force push to main.
 
 - `id`: unique across the merged policy.
 - `match.action`: an action key such as `code.branch.push`. Each `*` segment matches one or
-  more segments: `code.deploy.*` matches `code.deploy.web` but not `code.deploy`. Use lower
+  more segments: `code.deploy.*` matches `code.deploy.production` but not `code.deploy`. Use lower
   case letters, digits and `_`.
 - `match.when`: optional expression over `args`, `env` (a word such as `production`) and
   `context` (a map of facts).
@@ -125,7 +125,8 @@ each field a rule reads in its tests.
 
 A folder `POLICY.md` with `extends: ../POLICY.md` tightens its parent. Each file answers on
 its own and the strictest answer wins: `deny`, then `require_approval`, then
-`auto_approve`. A folder file may not set `default` and may not use `auto_approve`.
+`auto_approve`. A folder file may not set `default`, may not use `auto_approve`, and may only
+ask people the org rule for the same action already names.
 
 ## Critical actions
 

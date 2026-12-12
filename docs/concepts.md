@@ -34,7 +34,7 @@ A rule is only as strong as the thing that checks it. There are three cases.
 Today only the Claude Code target enforces rules. Its hook checks tool calls against
 POLICY.md before they run: shell commands (read best effort), git pushes, the file tools and
 the files a command names, web fetches and searches, and MCP tool calls. A rule on an action no tool call maps to, such as
-`code.deploy.prod`, or one that reads `env` or `context`, stays advice. Codex, Cursor and Copilot get every
+`code.deploy.production`, or one that reads `env` or `context`, stays advice. Codex, Cursor and Copilot get every
 rule as text; Codex and Cursor now offer hooks, which are the next targets. `policyascode build` prints a table with the
 split for each target, so you never have to guess. See [Compilers](compilers.md) for the
 details.

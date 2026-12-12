@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
 ### Added
 
 - Spec 0.2 ([RFC 0001](rfcs/0001-spec-0.2.md)). A file opts in with `spec: "0.2"`. `env` is a word
@@ -13,6 +15,13 @@ All notable changes to this project are listed here. The format follows
   of an action key; `risk` takes four levels; a rule may have a `note`; the org file's `default`
   counts in every merge, so a folder rule cannot loosen it; front matter may hold the hub's
   settings sections, checked for shape. docs/spec.md has a table of every difference.
+- In a 0.2 file, a folder rule that asks for approval may ask only people the org rule for the
+  same action names, at least as many, and for no longer. Anything less is a validation error
+  that names the org rule. On a tie the folder rule's own approvers apply.
+- In a 0.2 file, `glob()` reads `./`, `//` and `..` as the plain path, and a `deny` or
+  `require_approval` rule on `etc/**` also holds `/etc`. An `auto_approve` rule does not reach it.
+- In a 0.2 file, `business_hours()`, `matches()` and the names only PromptCompute fills in are
+  accepted with a warning, and are false or null here.
 - One list of critical action keys, `critical-classes.v1.json`, written by PromptCompute, served
   at https://policyascode.com/critical-classes/v1.json and shipped in both packages. In a 0.2 file
   a rule that can auto-approve a listed key is an error.
@@ -29,7 +38,18 @@ All notable changes to this project are listed here. The format follows
   `loadSchema('0.1')` returns the old one.
 - A policy with no `spec`, or with `spec: "0.1"`, is read as in 0.3.0. A test compares the digest,
   the diagnostics and every decision of seven 0.2.0-era files with what 0.3.0 gave.
-- The examples are spec 0.2 files.
+- The examples are spec 0.2 files, and the action keys in them and in the docs are in
+  the PromptCompute catalog, apart from the old names.
+
+### Fixed
+
+- `policyascode learn` could copy the rest of a word after `terraform apply` or `vercel --prod`,
+  such as the value in `vercel --prod=x`. Each risky command now has a fixed name.
+- `policyascode learn` suggested `rm -rf` for an `rm -fr` command, and the rule did not match it.
+  The rule now covers each order of the two flags.
+- The Trust page and docs/trust.md say that `learn` can name branches, hosts, folders and files
+  from the logs. The managed devices guide says that Cowork blocks writes, and does not ask, when
+  only managed permission rules count.
 
 ## [0.3.0] - 2026-12-12
 

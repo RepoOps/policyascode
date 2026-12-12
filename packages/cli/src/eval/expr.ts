@@ -37,6 +37,9 @@ export const ROOTS_V02 = ['args', 'env', 'context'] as const;
  */
 export const HOSTED_NAMES = ['agent', 'requester', 'provenance', 'cost', 'now', 'on_behalf_of', 'action'] as const;
 
+/** Functions only the hub runs. A 0.2 file may call them; here each call is false, and validate warns. */
+export const HOSTED_FUNCTIONS = ['business_hours', 'matches'] as const;
+
 export class ExprError extends Error {
   constructor(
     message: string,
@@ -310,6 +313,11 @@ export function checkExpr(e: Expr, spec: Spec = '0.1'): ExprError[] {
         walk(n.right);
         return;
       case 'call': {
+        if (spec !== '0.1' && (HOSTED_FUNCTIONS as readonly string[]).includes(n.name)) {
+          if (n.target) walk(n.target);
+          n.args.forEach(walk);
+          return;
+        }
         if (n.target) {
           walk(n.target);
           if (!(METHODS as readonly string[]).includes(n.name)) {
@@ -331,6 +339,29 @@ export function checkExpr(e: Expr, spec: Spec = '0.1'): ExprError[] {
   };
   walk(e);
   return errors;
+}
+
+/** The hosted names and functions an expression uses, with the place of the first. */
+export function hostedIn(e: Expr): Array<{ name: string; pos: number }> {
+  const out = rootNames(e).filter((n) => (HOSTED_NAMES as readonly string[]).includes(n.name)).map(({ name, pos }) => ({ name, pos }));
+  const walk = (n: Expr): void => {
+    if (n.kind === 'call') {
+      if ((HOSTED_FUNCTIONS as readonly string[]).includes(n.name)) out.push({ name: `${n.name}()`, pos: n.pos });
+      if (n.target) walk(n.target);
+      n.args.forEach(walk);
+    } else if (n.kind === 'unary') walk(n.arg);
+    else if (n.kind === 'list') n.items.forEach(walk);
+    else if (n.kind === 'member') walk(n.object);
+    else if (n.kind === 'binary') {
+      walk(n.left);
+      walk(n.right);
+    } else if (n.kind === 'index') {
+      walk(n.object);
+      walk(n.index);
+    }
+  };
+  walk(e);
+  return out.sort((a, b) => a.pos - b.pos);
 }
 
 /** Every `ident` in an expression: the names its paths start with. */
@@ -366,6 +397,8 @@ export interface Scope {
   context?: Record<string, unknown>;
   /** Default 0.1. */
   spec?: Spec;
+  /** Spec 0.2: the second reading of an absolute path in glob(), without its leading slash (see matchesIn). */
+  dropSlash?: boolean;
 }
 
 /**
@@ -460,6 +493,7 @@ function evalBinary(n: Extract<Expr, { kind: 'binary' }>, scope: Scope): unknown
 }
 
 function evalCall(n: Extract<Expr, { kind: 'call' }>, scope: Scope): unknown {
+  if (scope.spec === '0.2' && (HOSTED_FUNCTIONS as readonly string[]).includes(n.name)) return false;
   const target = n.target ? evalNode(n.target, scope) : evalNode(n.args[0]!, scope);
   const args = (n.target ? n.args : n.args.slice(1)).map((a) => evalNode(a, scope));
   switch (n.name) {
@@ -477,7 +511,7 @@ function evalCall(n: Extract<Expr, { kind: 'call' }>, scope: Scope): unknown {
       if (n.name === 'startsWith') return target.startsWith(arg);
       if (n.name === 'endsWith') return target.endsWith(arg);
       if (n.name === 'contains') return target.includes(arg);
-      return globToRegExp(arg).test(target);
+      return scope.spec === '0.2' ? globPath(target, arg, scope.dropSlash === true) : globToRegExp(arg).test(target);
     }
     default:
       throw new EvalTypeError(`unknown function ${n.name}`);
@@ -494,6 +528,30 @@ function deepEqual(a: unknown, b: unknown): boolean {
     return ka.length === kb.length && ka.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
   }
   return false;
+}
+
+/**
+ * A path with empty and "." parts dropped and ".." taking the part before it. A leading "/" stays,
+ * and so does a ".." with nothing to take. In a pattern, a part with a wildcard is never taken.
+ */
+export function plainPath(path: string): string {
+  const root = path.startsWith('/') ? '/' : '';
+  const out: string[] = [];
+  for (const part of path.split('/')) {
+    if (part === '' || part === '.') continue;
+    const last = out[out.length - 1];
+    if (part !== '..') out.push(part);
+    else if (last !== undefined && last !== '..' && !/[*?]/.test(last)) out.pop();
+    else if (last !== undefined || !root) out.push(part);
+  }
+  return root + out.join('/');
+}
+
+/** glob() in spec 0.2: both sides as plain paths. With dropSlash, /etc/x is read as etc/x by a pattern with no leading slash. */
+function globPath(path: string, pattern: string, dropSlash: boolean): boolean {
+  const p = plainPath(path);
+  const g = plainPath(pattern);
+  return globToRegExp(g).test(dropSlash && !g.startsWith('/') && p.startsWith('/') ? p.slice(1) : p);
 }
 
 /** Glob: `**` matches across slashes, `*` within one path segment, `?` one character. */

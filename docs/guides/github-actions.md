@@ -55,7 +55,7 @@ jobs:
       - name: Install policyascode outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/pac" --ignore-scripts --no-audit --no-fund policyascode@0.3.0
+          npm install --prefix "$RUNNER_TEMP/pac" --ignore-scripts --no-audit --no-fund policyascode@0.4.0
           echo "POLICYASCODE=$RUNNER_TEMP/pac/node_modules/policyascode/dist/cli.js" >> "$GITHUB_ENV"
 
       - name: Validate POLICY.md

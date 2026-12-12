@@ -84,7 +84,7 @@
           "required": ["action"],
           "additionalProperties": false,
           "properties": {
-            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.web but not code.deploy, and code.*.production matches code.deploy.production." },
+            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.production but not code.deploy, and code.*.production matches code.deploy.production." },
             "when": { "type": "string", "title": "expression", "description": "Optional condition over args, env and context, in a subset of CEL: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
           }
         },

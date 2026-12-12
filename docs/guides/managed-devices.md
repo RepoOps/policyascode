@@ -136,8 +136,9 @@ on enrolled devices.
   code owners, so a change is a pull request a person merges.
 - Cowork sessions in the Claude Desktop app run on Claude Code. With
   `allowManagedPermissionRulesOnly`, Claude Code drops the allow rules Cowork adds for its
-  working folders, so Cowork asks before it writes there until you add allow rules for those
-  folders to the managed file. Cowork sessions in a full VM or on Anthropic's machines do not
+  working folders. Cowork cannot show the prompt that would follow, so Claude's writes there are
+  blocked. To restore them, add allow rules such as `Edit(~/CoworkProjects/**)` for those folders
+  to the managed file. Cowork sessions in a full VM or on Anthropic's machines do not
   read the device's managed settings at all. Anthropic's
   [managed settings](https://code.claude.com/docs/en/managed-settings) page has the details.
 - The hook starts `node` from the person's `PATH`, with their environment. Someone who puts

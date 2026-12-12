@@ -4,7 +4,7 @@ import { packageRoot } from '../version.js';
 import type { Diagnostic, Effect, Loc, ParsedPolicy, ParsedRule, RuleBody, Spec } from '../types.js';
 import { EFFECTS, SPECS } from '../types.js';
 import { checkActionPattern, oldKeysIn, OLD_ACTION_KEYS } from '../eval/index.js';
-import { checkExpr, parseExpr, rootNames, ExprError, HOSTED_NAMES } from '../eval/expr.js';
+import { checkExpr, hostedIn, parseExpr, rootNames, ExprError } from '../eval/expr.js';
 import { criticalClasses, listedKeysDecided, someKeys, touchesCritical } from './critical.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
 
@@ -284,10 +284,10 @@ function validateRule(rule: ParsedRule, seen: Map<string, Loc>, ctx: Ctx, listed
           for (const e of checkExpr(expr, spec)) err(locAt(e.pos), e.code, e.message);
           if (v02) {
             const names = rootNames(expr);
-            const hosted = names.filter((n) => (HOSTED_NAMES as readonly string[]).includes(n.name));
+            const hosted = hostedIn(expr);
             if (hosted.length) {
               const list = [...new Set(hosted.map((n) => n.name))].join(', ');
-              warn(locAt(hosted[0]!.pos), 'when/hosted-name', `${list} ${list.includes(',') ? 'are' : 'is'} filled in by the hub only; here ${list.includes(',') ? 'they are' : 'it is'} empty, so this rule decides fully only on the hub`);
+              warn(locAt(hosted[0]!.pos), 'when/hosted-name', `${list} ${list.includes(',') ? 'are' : 'is'} filled in by the hub only; here ${list.includes(',') ? 'they are' : 'it is'} empty or false, so this rule decides fully only on the hub`);
             }
             const env = names.find((n) => n.name === 'env' && n.object !== undefined);
             if (env) err(locAt(env.pos), 'when/env-word', `env is a word in spec 0.2, such as production; read facts from context${env.object === '[]' ? '' : `, as in context.${env.object}`}`);

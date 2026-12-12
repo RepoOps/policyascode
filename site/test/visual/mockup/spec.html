@@ -174,7 +174,7 @@ in the chain (see <a href="#merging-and-tighten-only">Merging</a>).</p>
 <tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L87" title="Opens match.action in policy.schema.json">
 <td title="Rule field match.action"><code>match.action</code></td>
 <td title="What match.action holds: action key, with * as any segment">action key, with <code>*</code> as any segment</td>
-<td title="Required. Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.web but not code.deploy, and code.*.production matches code.deploy.production.">Required. Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.web but not code.deploy, and code.*.production matches code.deploy.production.</td>
+<td title="Required. Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.production but not code.deploy, and code.*.production matches code.deploy.production.">Required. Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.production but not code.deploy, and code.*.production matches code.deploy.production.</td>
 </tr>
 <tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L88" title="Opens match.when in policy.schema.json">
 <td title="Rule field match.when"><code>match.when</code></td>
@@ -378,6 +378,13 @@ from the API key, and the CLI takes it from <code>--env</code>. Without one it i
 path segment, and <code>**</code> matches across segments: <code>glob(args.path, 'data/**')</code> matches
 <code>data/customers.csv</code> and <code>data/exports/2026/q4.csv</code>; <code>glob(args.path, 'src/*.ts')</code> matches
 <code>src/index.ts</code> but not <code>src/lib/util.ts</code>.</p>
+<p>Both sides are read as plain paths: <code>./a</code>, <code>a//b</code> and <code>x/../a</code> mean <code>a</code>, <code>a/b</code> and <code>a</code>. A <code>..</code> with
+nothing before it stays on a relative path, and is dropped at the start of an absolute one. A
+pattern that starts with <code>/</code> matches only an absolute path. For a pattern that does not, an
+absolute path such as <code>/etc/passwd</code> is read two ways, with its leading <code>/</code> and without it, and
+the whole condition is checked each way. A <code>deny</code> or <code>require_approval</code> rule matches when either
+reading makes the condition true. An <code>auto_approve</code> rule matches only when both do. So a rule
+on <code>etc/**</code> also holds <code>/etc/passwd</code>, and an approval for <code>etc/**</code> does not reach it.</p>
 <p>Examples:</p>
 <pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="text"><code class="language-text"><span class="line"><span>args.force &#x26;&#x26; args.branch == 'main'</span></span>
 <span class="line"><span>args.amount > 100</span></span>
@@ -390,8 +397,10 @@ path segment, and <code>**</code> matches across segments: <code>glob(args.path,
 <p>A function not in this list is a validation error, and so is <code>env.&#x3C;name></code>, because <code>env</code> is a
 word.</p>
 <p><code>agent</code>, <code>requester</code>, <code>provenance</code>, <code>cost</code>, <code>now</code>, <code>on_behalf_of</code> and <code>action</code> are reserved: only
-the hub fills them in. Anywhere else each one is null, and a tool should warn that the rule
-decides fully only on the hub.</p>
+the hub fills them in. Anywhere else each one is null. The functions <code>business_hours()</code> and
+<code>matches()</code> are reserved the same way, and anywhere else each call is false. A tool should warn
+that such a rule decides fully only on the hub. Do not put <code>!</code> before a reserved call in an
+<code>auto_approve</code> rule: away from the hub it is always true.</p>
 <p>A path the action did not send is <code>null</code>, and any comparison with <code>null</code> is false. So
 <code>args.amount > 100</code> is false when the action sends no <code>amount</code>, and so is
 <code>args.amount &#x3C;= 100</code>. Write a test for each field your rules read, and send that field in
@@ -407,27 +416,27 @@ the test.</p>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L261" title="Opens line 261 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L271" title="Opens line 271 of docs/spec.md on GitHub">
 <td><code>action</code></td>
 <td>yes</td>
 <td>The action key to check.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L262" title="Opens line 262 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L272" title="Opens line 272 of docs/spec.md on GitHub">
 <td><code>args</code></td>
 <td>no</td>
 <td>A map passed as <code>args</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L263" title="Opens line 263 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L273" title="Opens line 273 of docs/spec.md on GitHub">
 <td><code>env</code></td>
 <td>no</td>
 <td>A word passed as <code>env</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L264" title="Opens line 264 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L274" title="Opens line 274 of docs/spec.md on GitHub">
 <td><code>context</code></td>
 <td>no</td>
 <td>A map passed as <code>context</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L265" title="Opens line 265 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L275" title="Opens line 275 of docs/spec.md on GitHub">
 <td><code>expect</code></td>
 <td>yes</td>
 <td>The effect you expect: <code>auto_approve</code>, <code>require_approval</code> or <code>deny</code>.</td>
@@ -437,7 +446,7 @@ the test.</p>
 <pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="tests"><code class="language-tests"><span class="line"><span style="color:#E1E4E8">- </span><span style="color:#85E89D">action</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">payment.refund</span></span>
 <span class="line"><span style="color:#85E89D">  args</span><span style="color:#E1E4E8">: { </span><span style="color:#85E89D">amount</span><span style="color:#E1E4E8">: </span><span style="color:#79B8FF">250</span><span style="color:#E1E4E8"> }</span></span>
 <span class="line"><span style="color:#85E89D">  expect</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">require_approval</span></span>
-<span class="line"><span style="color:#E1E4E8">- </span><span style="color:#85E89D">action</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">account.close</span></span>
+<span class="line"><span style="color:#E1E4E8">- </span><span style="color:#85E89D">action</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">account.delete</span></span>
 <span class="line"><span style="color:#85E89D">  expect</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">deny</span></span></code></pre>
 <p>Tests run against the whole <code>extends</code> chain, so a folder file's tests see the parent's
 rules too. A run fails if any case gets a different effect.</p>
@@ -451,8 +460,7 @@ file answers with its <code>default</code> (or <code>require_approval</code>), a
 <li>The strictest answer wins. Strictness order: <code>deny</code> is stricter than
 <code>require_approval</code>, which is stricter than <code>auto_approve</code>.</li>
 <li>When two or more files give the same effect, the result names the rule from the deepest
-file, and the approvers are all the files' approver lists together: the child's
-approvers must approve as well as the parent's.</li>
+file, and its own approvers, approval count and times apply.</li>
 <li>The org file's <code>default</code> counts like a rule of the org file: a folder rule can be stricter
 than it and never looser.</li>
 </ol>
@@ -461,21 +469,28 @@ than it and never looser.</li>
 <li>Only the org file may set <code>default</code>.</li>
 <li>Every file in the chain must use the same <code>spec</code> version.</li>
 <li>Every <code>id</code> must be unique across the chain.</li>
+<li>A child <code>require_approval</code> rule must ask no less than the rules above it for the same actions.
+In each file above, these are the rules whose <code>match.action</code> overlaps the child's, up to the
+first one with no <code>when</code> that covers it, and then the org <code>default</code>. Against each of them that
+is <code>require_approval</code>, the child rule must name only approvers that rule names, need at least
+as many approvals, escalate only to people that rule reaches, wait no longer, and keep
+<code>on_expire: deny</code>. Anything less is a validation error that names the rule above. A rule with
+no <code>timeout</code> waits 24 hours, and one with no <code>on_expire</code> rejects. A <code>when</code> is not compared.</li>
 <li>A child rule must have the effect <code>deny</code> or <code>require_approval</code>. A child rule with
 <code>auto_approve</code> is a validation error that names the parent file, because it could only
 ever loosen the policy.</li>
 </ul>
 <p>Because the strictest answer wins, a child can tighten any action, including one the
-parent already decides. Example: the org file auto-approves <code>infra.plan</code>, and a folder file
+parent already decides. Example: the org file auto-approves <code>infra.scale.update</code>, and a folder file
 says:</p>
-<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="rules"><code class="language-rules"><span class="line"><span style="color:#E1E4E8">- </span><span style="color:#85E89D">id</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">payments-prod-plan</span></span>
+<pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="rules"><code class="language-rules"><span class="line"><span style="color:#E1E4E8">- </span><span style="color:#85E89D">id</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">scale-production</span></span>
 <span class="line"><span style="color:#85E89D">  match</span><span style="color:#E1E4E8">:</span></span>
-<span class="line"><span style="color:#85E89D">    action</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">infra.plan</span></span>
-<span class="line"><span style="color:#85E89D">    when</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">"args.workspace == 'payments-prod'"</span></span>
+<span class="line"><span style="color:#85E89D">    action</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">infra.scale.update</span></span>
+<span class="line"><span style="color:#85E89D">    when</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">"args.environment == 'production'"</span></span>
 <span class="line"><span style="color:#85E89D">  effect</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">require_approval</span></span>
 <span class="line"><span style="color:#85E89D">  approvers</span><span style="color:#E1E4E8">: [</span><span style="color:#9ECBFF">group:payments</span><span style="color:#E1E4E8">]</span></span></code></pre>
-<p>In that folder, <code>infra.plan</code> on <code>payments-prod</code> needs approval from <code>group:payments</code>, and
-<code>infra.plan</code> on any other workspace is still auto-approved by the org file.</p>
+<p>In that folder, a change of size in production needs approval from <code>group:payments</code>, and one
+anywhere else is still auto-approved by the org file.</p>
 <h2 id="critical-classes">Critical classes</h2>
 <p>Some actions always wait for a person on the hub, whatever a policy says. They are in six
 classes: <code>code</code>, <code>access</code>, <code>credentials</code>, <code>money</code>, <code>members</code> and <code>publishing</code>. Each class is a
@@ -506,62 +521,72 @@ with one of these prefixes: <code>code.deploy.</code>, <code>database.migration.
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L346" title="Opens line 346 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L362" title="Opens line 362 of docs/spec.md on GitHub">
 <td><code>env</code> in <code>when</code> and tests</td>
 <td>A map: <code>env.stage</code></td>
 <td>A word: <code>env == 'production'</code>. The map is <code>context</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L347" title="Opens line 347 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L363" title="Opens line 363 of docs/spec.md on GitHub">
 <td>Approvers</td>
 <td><code>group:</code> and <code>role:</code> with any name</td>
 <td>Also <code>member:</code> and <code>user:</code>, with a warning for a role the hub does not know</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L348" title="Opens line 348 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L364" title="Opens line 364 of docs/spec.md on GitHub">
 <td><code>*</code> in an action key</td>
 <td>The last segment only</td>
 <td>Any segment</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L349" title="Opens line 349 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L365" title="Opens line 365 of docs/spec.md on GitHub">
 <td>Action key letters</td>
 <td>Letters of either case, digits, <code>_</code> and <code>-</code></td>
 <td>Lower case letters, digits and <code>_</code>, except in MCP server and tool names</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L350" title="Opens line 350 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L366" title="Opens line 366 of docs/spec.md on GitHub">
 <td><code>risk</code></td>
 <td><code>high</code>, <code>critical</code></td>
 <td><code>low</code>, <code>medium</code>, <code>high</code>, <code>critical</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L351" title="Opens line 351 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L367" title="Opens line 367 of docs/spec.md on GitHub">
 <td>Critical actions</td>
 <td>Nine prefixes, a warning</td>
 <td>A list of keys, an error for a rule. The prefixes stay a warning</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L352" title="Opens line 352 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L368" title="Opens line 368 of docs/spec.md on GitHub">
 <td>Org <code>default</code> in a chain</td>
 <td>Used only when no file has a matching rule</td>
 <td>Always an answer, so a folder rule cannot loosen it</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L353" title="Opens line 353 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L369" title="Opens line 369 of docs/spec.md on GitHub">
 <td><code>note</code> on a rule</td>
 <td>Not allowed</td>
 <td>Up to 200 characters</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L354" title="Opens line 354 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L370" title="Opens line 370 of docs/spec.md on GitHub">
 <td><code>required_approvals</code></td>
 <td>No upper limit</td>
 <td>At most 10</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L355" title="Opens line 355 of docs/spec.md on GitHub">
-<td>Hub names in <code>when</code> (<code>agent</code>, <code>cost</code> and others)</td>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L371" title="Opens line 371 of docs/spec.md on GitHub">
+<td>Hub names in <code>when</code> (<code>agent</code>, <code>cost</code> and others) and <code>business_hours()</code>, <code>matches()</code></td>
 <td>An error</td>
-<td>Null, with a warning</td>
+<td>Null or false, with a warning</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L356" title="Opens line 356 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L372" title="Opens line 372 of docs/spec.md on GitHub">
+<td><code>glob()</code> paths</td>
+<td>Compared as written</td>
+<td>Read as plain paths, and a hold on <code>etc/**</code> also covers <code>/etc</code></td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L373" title="Opens line 373 of docs/spec.md on GitHub">
+<td>Approvers when two files ask</td>
+<td>Both lists, and each must approve</td>
+<td>The folder rule's, which may name only people the org rule names</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L374" title="Opens line 374 of docs/spec.md on GitHub">
 <td>Settings sections in front matter</td>
 <td>Ignored, with a warning</td>
 <td>Checked for shape</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L357" title="Opens line 357 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L375" title="Opens line 375 of docs/spec.md on GitHub">
 <td><code>spec</code> in a chain</td>
 <td>Not checked</td>
 <td>The same in every file</td>

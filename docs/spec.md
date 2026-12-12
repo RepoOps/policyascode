@@ -116,7 +116,7 @@ The fields follow the PromptCompute approval YAML grammar.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | Must be unique in the merged policy. |
-| `match.action` | string | Action key, such as `code.branch.push`. Each `*` segment matches one or more segments: `code.deploy.*` matches `code.deploy.web` and `code.deploy.web.eu`, but not `code.deploy`, and `code.*.production` matches `code.deploy.production`. |
+| `match.action` | string | Action key, such as `code.branch.push`. Each `*` segment matches one or more segments: `code.deploy.*` matches `code.deploy.production` and `code.deploy.production.eu`, but not `code.deploy`, and `code.*.production` matches `code.deploy.production`. |
 | `match.when` | string | Optional expression over `args`, `env` and `context`. See [When expressions](#when-expressions). |
 | `effect` | enum | `auto_approve`, `require_approval` or `deny`. |
 | `approvers` | list | Each item is `group:<name>`, `role:<name>`, `member:<id>` or `user:<email>`. Required when `effect` is `require_approval`. See [Approvers](#approvers). |
@@ -234,6 +234,14 @@ path segment, and `**` matches across segments: `glob(args.path, 'data/**')` mat
 `data/customers.csv` and `data/exports/2026/q4.csv`; `glob(args.path, 'src/*.ts')` matches
 `src/index.ts` but not `src/lib/util.ts`.
 
+Both sides are read as plain paths: `./a`, `a//b` and `x/../a` mean `a`, `a/b` and `a`. A `..` with
+nothing before it stays on a relative path, and is dropped at the start of an absolute one. A
+pattern that starts with `/` matches only an absolute path. For a pattern that does not, an
+absolute path such as `/etc/passwd` is read two ways, with its leading `/` and without it, and
+the whole condition is checked each way. A `deny` or `require_approval` rule matches when either
+reading makes the condition true. An `auto_approve` rule matches only when both do. So a rule
+on `etc/**` also holds `/etc/passwd`, and an approval for `etc/**` does not reach it.
+
 Examples:
 
 ```text
@@ -251,8 +259,10 @@ A function not in this list is a validation error, and so is `env.<name>`, becau
 word.
 
 `agent`, `requester`, `provenance`, `cost`, `now`, `on_behalf_of` and `action` are reserved: only
-the hub fills them in. Anywhere else each one is null, and a tool should warn that the rule
-decides fully only on the hub.
+the hub fills them in. Anywhere else each one is null. The functions `business_hours()` and
+`matches()` are reserved the same way, and anywhere else each call is false. A tool should warn
+that such a rule decides fully only on the hub. Do not put `!` before a reserved call in an
+`auto_approve` rule: away from the hub it is always true.
 
 A path the action did not send is `null`, and any comparison with `null` is false. So
 `args.amount > 100` is false when the action sends no `amount`, and so is
@@ -275,7 +285,7 @@ A `tests` block holds a YAML list of cases:
 - action: payment.refund
   args: { amount: 250 }
   expect: require_approval
-- action: account.close
+- action: account.delete
   expect: deny
 ```
 
@@ -293,8 +303,7 @@ one with no `extends`) down through each folder file to the one nearest the work
 2. The strictest answer wins. Strictness order: `deny` is stricter than
    `require_approval`, which is stricter than `auto_approve`.
 3. When two or more files give the same effect, the result names the rule from the deepest
-   file, and the approvers are all the files' approver lists together: the child's
-   approvers must approve as well as the parent's.
+   file, and its own approvers, approval count and times apply.
 4. The org file's `default` counts like a rule of the org file: a folder rule can be stricter
    than it and never looser.
 
@@ -303,25 +312,32 @@ Rules for the files themselves:
 - Only the org file may set `default`.
 - Every file in the chain must use the same `spec` version.
 - Every `id` must be unique across the chain.
+- A child `require_approval` rule must ask no less than the rules above it for the same actions.
+  In each file above, these are the rules whose `match.action` overlaps the child's, up to the
+  first one with no `when` that covers it, and then the org `default`. Against each of them that
+  is `require_approval`, the child rule must name only approvers that rule names, need at least
+  as many approvals, escalate only to people that rule reaches, wait no longer, and keep
+  `on_expire: deny`. Anything less is a validation error that names the rule above. A rule with
+  no `timeout` waits 24 hours, and one with no `on_expire` rejects. A `when` is not compared.
 - A child rule must have the effect `deny` or `require_approval`. A child rule with
   `auto_approve` is a validation error that names the parent file, because it could only
   ever loosen the policy.
 
 Because the strictest answer wins, a child can tighten any action, including one the
-parent already decides. Example: the org file auto-approves `infra.plan`, and a folder file
+parent already decides. Example: the org file auto-approves `infra.scale.update`, and a folder file
 says:
 
 ```rules
-- id: payments-prod-plan
+- id: scale-production
   match:
-    action: infra.plan
-    when: "args.workspace == 'payments-prod'"
+    action: infra.scale.update
+    when: "args.environment == 'production'"
   effect: require_approval
   approvers: [group:payments]
 ```
 
-In that folder, `infra.plan` on `payments-prod` needs approval from `group:payments`, and
-`infra.plan` on any other workspace is still auto-approved by the org file.
+In that folder, a change of size in production needs approval from `group:payments`, and one
+anywhere else is still auto-approved by the org file.
 
 ## Critical classes
 
@@ -359,7 +375,9 @@ The CLI reads 0.2 from version 0.4.0 and reads a 0.1 file exactly as 0.3.0 did.
 | Org `default` in a chain | Used only when no file has a matching rule | Always an answer, so a folder rule cannot loosen it |
 | `note` on a rule | Not allowed | Up to 200 characters |
 | `required_approvals` | No upper limit | At most 10 |
-| Hub names in `when` (`agent`, `cost` and others) | An error | Null, with a warning |
+| Hub names in `when` (`agent`, `cost` and others) and `business_hours()`, `matches()` | An error | Null or false, with a warning |
+| `glob()` paths | Compared as written | Read as plain paths, and a hold on `etc/**` also covers `/etc` |
+| Approvers when two files ask | Both lists, and each must approve | The folder rule's, which may name only people the org rule names |
 | Settings sections in front matter | Ignored, with a warning | Checked for shape |
 | `spec` in a chain | Not checked | The same in every file |
 

@@ -78,13 +78,13 @@ support lead. The agent never posts public statements.
 ## Account changes
 
 The agent may update a shipping address. A change to the email or phone on an account
-can hand the account to someone else, so a lead approves it. The agent never closes an
+can hand the account to someone else, so a lead approves it. The agent never deletes an
 account.
 
 ```rules
 - id: account-contact-change
   match:
-    action: account.update
+    action: crm.contact.update
     when: "args.field in ['email', 'phone']"
   effect: require_approval
   approvers: [group:support-leads]
@@ -93,12 +93,12 @@ account.
   risk: high
 - id: account-address
   match:
-    action: account.update
+    action: crm.contact.update
     when: "args.field == 'shipping_address'"
   effect: auto_approve
-- id: no-account-close
+- id: no-account-delete
   match:
-    action: account.close
+    action: account.delete
   effect: deny
 ```
 
@@ -120,15 +120,15 @@ account.
   expect: require_approval
 - action: comms.public_statement.publish
   expect: deny
-- action: account.update
+- action: crm.contact.update
   args: { field: "email" }
   expect: require_approval
-- action: account.update
+- action: crm.contact.update
   args: { field: "shipping_address" }
   expect: auto_approve
-- action: account.update
+- action: crm.contact.update
   args: { field: "name" }
   expect: require_approval
-- action: account.close
+- action: account.delete
   expect: deny
 ```
