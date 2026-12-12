@@ -64,7 +64,7 @@
           "action": {
             "type": "string",
             "minLength": 1,
-            "description": "Action key, for example shell.exec, code.branch.push or code.deploy.prod"
+            "description": "Action key, for example shell.command.run, code.branch.push or code.deploy.prod"
           },
           "args": {
             "description": "Arguments of the action, read by match.when as args.<name>",

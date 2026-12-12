@@ -5,7 +5,7 @@ import { parsePolicy } from '../src/parse/index.js';
 import { formatDiagnostic, validateParsed } from '../src/schema/index.js';
 import { claudePermissions } from '../src/targets/permissions.js';
 
-// git.push became code.branch.push, the PromptReports catalog key. Files written with the old key keep working.
+// git.push became code.branch.push and shell.exec became shell.command.run, the PromptReports catalog keys. Files written with the old key keep working.
 
 const diag = (src: string) => {
   const p = parsePolicy(src, 'POLICY.md');
@@ -15,7 +15,8 @@ const diag = (src: string) => {
 describe('old action keys', () => {
   it('maps git.push to code.branch.push and leaves other keys alone', () => {
     expect(canonicalAction('git.push')).toBe('code.branch.push');
-    expect(canonicalAction('shell.exec')).toBe('shell.exec');
+    expect(canonicalAction('shell.exec')).toBe('shell.command.run');
+    expect(canonicalAction('file.read')).toBe('file.read');
   });
 
   it('matches an old rule key or glob against the new key, and the new key against an old call', () => {
@@ -24,11 +25,16 @@ describe('old action keys', () => {
     expect(matchAction('code.branch.push', 'git.push')).toBe(true);
     expect(matchAction('code.*', 'code.branch.push')).toBe(true);
     expect(matchAction('git.push', 'code.deploy.prod')).toBe(false);
-    expect(matchAction('git.*', 'shell.exec')).toBe(false);
+    expect(matchAction('git.*', 'shell.command.run')).toBe(false);
+    expect(matchAction('shell.exec', 'shell.command.run')).toBe(true);
+    expect(matchAction('shell.*', 'shell.command.run')).toBe(true);
+    expect(matchAction('shell.exec', 'shell.command.other')).toBe(false);
   });
 
   it('lets the hook and the Claude Code permissions read a git.push rule', () => {
     expect(hookChecks({ effect: 'deny', match: { action: 'git.push', when: "args.force && args.branch == 'main'" } })).toBe(true);
+    expect(hookChecks({ effect: 'deny', match: { action: 'shell.exec', when: "args.command.startsWith('rm')" } })).toBe(true);
+    expect(claudePermissions({ id: 'b', effect: 'deny', match: { action: 'shell.exec' } } as never)).toEqual({ list: 'deny', entries: ['Bash'] });
     expect(claudePermissions({ id: 'a', effect: 'deny', match: { action: 'git.push', when: 'args.force' } } as never)).toEqual({ list: 'deny', entries: ['Bash(git push --force*)'] });
   });
 

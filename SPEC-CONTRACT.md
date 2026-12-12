@@ -81,7 +81,7 @@ starts with a header naming the policy, the merged-policy sha256 digest and "edi
 not this file". Text outside the block is never touched.
 
 Action keys that map to tool permissions in v0.1:
-- `shell.exec` with `when: "args.command == '<cmd>'"` or `args.command.startsWith('<prefix>')`
+- `shell.command.run` with `when: "args.command == '<cmd>'"` or `args.command.startsWith('<prefix>')`
   -> Claude Code `Bash(<cmd>)` / `Bash(<prefix>:*)`
 - `file.read` / `file.write` with `args.path` glob -> `Read(<glob>)` / `Edit(<glob>)`
 - `code.branch.push` with `args.force && args.branch == 'main'` -> `Bash(git push --force*)` deny

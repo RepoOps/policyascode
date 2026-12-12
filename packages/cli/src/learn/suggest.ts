@@ -70,14 +70,14 @@ function prefixWhen(prefix: string): string {
 export function patternFor(a: Pick<SeenAction, 'action' | 'args'>, narrow = false): Pattern | undefined {
   const args = a.args;
   switch (a.action) {
-    case 'shell.exec': {
+    case 'shell.command.run': {
       const command = String(args.command ?? '');
       const risky = RISKY.find(([re]) => re.test(command));
       const prefix = risky ? risky[1] || words(command).slice(0, 2).join(' ') : commandPrefix(command);
       if (!prefix) return undefined;
       // A deny names the command itself unless the prefix already says what it does.
-      if (narrow && !risky && !prefix.includes(' ')) return { key: `shell = ${command}`, action: 'shell.exec', when: `args.command == ${quote(command)}`, label: command, phrase: `\`${command}\`` };
-      return { key: `shell ${prefix}`, action: 'shell.exec', when: prefixWhen(prefix), label: prefix, phrase: `\`${prefix}\`` };
+      if (narrow && !risky && !prefix.includes(' ')) return { key: `shell = ${command}`, action: 'shell.command.run', when: `args.command == ${quote(command)}`, label: command, phrase: `\`${command}\`` };
+      return { key: `shell ${prefix}`, action: 'shell.command.run', when: prefixWhen(prefix), label: prefix, phrase: `\`${prefix}\`` };
     }
     case 'code.branch.push':
     case 'git.push':
@@ -106,7 +106,7 @@ export function patternFor(a: Pick<SeenAction, 'action' | 'args'>, narrow = fals
 }
 
 function isRisky(a: SeenAction): boolean {
-  if (a.action === 'shell.exec') return RISKY.some(([re]) => re.test(String(a.args.command ?? '')));
+  if (a.action === 'shell.command.run') return RISKY.some(([re]) => re.test(String(a.args.command ?? '')));
   if (a.action === 'code.branch.push' || a.action === 'git.push') return a.args.force === true;
   if (a.action === 'file.write') {
     const p = String(a.args.path ?? '');
@@ -118,7 +118,7 @@ function isRisky(a: SeenAction): boolean {
 /** The actions of one tool call worth a rule: everything but commands that only look around. */
 export function significant(actions: SeenAction[]): SeenAction[] {
   return actions.filter((a) => {
-    if (a.action !== 'shell.exec') return true;
+    if (a.action !== 'shell.command.run') return true;
     const first = words(String(a.args.command ?? ''))[0] ?? '';
     // Loop and block keywords and stray script lines are not commands a rule should name.
     return PROGRAM.test(first) && !QUIET.has(first) && !SHELL_WORDS.has(first.toLowerCase());
@@ -239,7 +239,7 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
 
 /** The args a test needs: only the fields a rule can read, so the test stays short. */
 function testArgs(s: SeenAction): Record<string, unknown> {
-  const keep = s.action === 'shell.exec' ? ['command'] : s.action.startsWith('file.') ? ['path'] : s.action === 'web.fetch' ? ['host'] : s.action.endsWith('.push') ? ['force', 'branch'] : [];
+  const keep = s.action === 'shell.command.run' ? ['command'] : s.action.startsWith('file.') ? ['path'] : s.action === 'web.fetch' ? ['host'] : s.action.endsWith('.push') ? ['force', 'branch'] : [];
   const out: Record<string, unknown> = {};
   for (const k of keep) if (s.args[k] !== undefined) out[k] = s.args[k];
   return out;

@@ -32,7 +32,7 @@ export function claudePermissions(rule: MergedRule, v01 = false): PermissionMapp
 /** `v01` gives the entries version 0.1 wrote, so a build can find and replace them. */
 function entriesFor(action: string, expr: Expr | undefined, v01 = false): string[] | undefined {
   switch (canonicalAction(action)) {
-    case 'shell.exec':
+    case 'shell.command.run':
       if (!expr) return ['Bash'];
       return mapDisjuncts(expr, 'command', (kind, v) => (kind === 'eq' ? `Bash(${v})` : kind === 'prefix' ? `Bash(${v}:*)` : undefined));
     case 'file.read':

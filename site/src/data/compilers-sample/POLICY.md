@@ -15,7 +15,7 @@ check, and one of each that no tool call maps to.
 ```rules
 - id: no-rm-rf
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.contains('rm -rf')"
   effect: deny
 - id: no-force-push-main

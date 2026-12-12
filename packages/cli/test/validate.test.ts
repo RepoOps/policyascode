@@ -15,17 +15,17 @@ const wrap = (rules: string, fm = 'policy: t\n') => `---\n${fm}---\n\n\`\`\`rule
 
 describe('validate', () => {
   it('accepts a good file', () => {
-    expect(diag(wrap('- id: a\n  match: { action: shell.exec }\n  effect: deny'))).toEqual([]);
+    expect(diag(wrap('- id: a\n  match: { action: shell.command.run }\n  effect: deny'))).toEqual([]);
   });
 
   it('points at the bad field with file:line:column code message', () => {
-    expect(diag(wrap('- id: a\n  match: { action: shell.exec }\n  effect: block'))).toEqual([
+    expect(diag(wrap('- id: a\n  match: { action: shell.command.run }\n  effect: block'))).toEqual([
       'POLICY.md:8:11 rule/effect "block" is not an effect; use auto_approve, require_approval, deny',
     ]);
   });
 
   it('points inside the when expression at an unknown function', () => {
-    const out = diag(wrap(`- id: a\n  match:\n    action: shell.exec\n    when: "args.command.matches('x')"\n  effect: deny`));
+    const out = diag(wrap(`- id: a\n  match:\n    action: shell.command.run\n    when: "args.command.matches('x')"\n  effect: deny`));
     expect(out).toEqual(['POLICY.md:9:25 when/unknown-function unknown function "matches"; allowed: size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)']);
   });
 

@@ -92,7 +92,7 @@ it is not in a git repo. A folder `POLICY.md` nearer to the work counts only whe
 
 | Codex tool | POLICY.md action | `args` |
 |---|---|---|
-| `Bash` (shell commands and unified exec) | `shell.exec`, `code.branch.push`, and `file.write` or `file.read` for files a command names, exactly as for Claude Code's `Bash` | see the [Claude Code guide](claude-code.md#which-tool-calls-it-maps) |
+| `Bash` (shell commands and unified exec) | `shell.command.run`, `code.branch.push`, and `file.write` or `file.read` for files a command names, exactly as for Claude Code's `Bash` | see the [Claude Code guide](claude-code.md#which-tool-calls-it-maps) |
 | `apply_patch` | `file.write` for each file the patch adds (`*** Add File:`), changes (`*** Update File:`), deletes (`*** Delete File:`) or moves (`*** Move to:`, and the source as a delete) | `path` |
 | `Bash` running `apply_patch` (the patch after it, often as a here-document) | the same `file.write` checks as the `apply_patch` tool, as well as the shell checks | `path` |
 | `mcp__<server>__<tool>` | `mcp.<server>.<tool>` | `server`, `tool`, `input` |
@@ -168,7 +168,7 @@ Everything listed under
   an existing shell session and does not run `PreToolUse` again. If an agent starts an
   interactive shell (`bash`, `pwsh`), which the hook allows unless a rule names it, every
   command it then types into that shell, a force push included, goes unchecked. A
-  `shell.exec` rule that denies or asks before starting a bare interactive shell closes the
+  `shell.command.run` rule that denies or asks before starting a bare interactive shell closes the
   most direct form of this.
 - Tool paths that opt out of the hook. Codex's documentation says some specialized tool
   paths can, and hosted tools such as web search never run it.

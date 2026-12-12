@@ -58,7 +58,7 @@ The cursor column shows a build with `--cursor-hook`; without it, every cell is 
 
 | Rule | claude-code | codex | cursor | copilot | json |
 |---|---|---|---|---|---|
-| `deny` or `require_approval` on `shell.exec` or `code.branch.push`, reading only the `args` the hook fills in | Enforced | Enforced | Enforced | Advice | Data |
+| `deny` or `require_approval` on `shell.command.run` or `code.branch.push`, reading only the `args` the hook fills in | Enforced | Enforced | Enforced | Advice | Data |
 | The same on `file.read` | Enforced | Enforced (the files a shell command names) | Enforced | Advice | Data |
 | The same on `file.write` | Enforced | Enforced | Advice: Cursor's edit tool runs no hook the target can use, so agent edits to `POLICY.md` and `.cursor/hooks.json` through it are not checked. Protect those files another way, for example with code review or branch protection | Advice | Data |
 | The same on `mcp.<server>.<tool>` | Enforced | Enforced | Enforced | Advice | Data |

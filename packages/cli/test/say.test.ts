@@ -6,10 +6,10 @@ import { RULE_FIELDS, checkDraft, parseDraft } from '../src/say/index.js';
 import { cleanup, cli, read, tempDir } from './helpers.js';
 
 const GOOD = {
-  rule: { id: 'no-billing-tables', match: { action: 'shell.exec', when: "args.command.contains('billing')" }, effect: 'deny' },
+  rule: { id: 'no-billing-tables', match: { action: 'shell.command.run', when: "args.command.contains('billing')" }, effect: 'deny' },
   tests: [
-    { name: 'a billing query is blocked', action: 'shell.exec', args: { command: 'psql -c "delete from billing"' }, expect: 'deny' },
-    { action: 'shell.exec', args: { command: 'npm test' }, expect: 'auto_approve' },
+    { name: 'a billing query is blocked', action: 'shell.command.run', args: { command: 'psql -c "delete from billing"' }, expect: 'deny' },
+    { action: 'shell.command.run', args: { command: 'npm test' }, expect: 'auto_approve' },
   ],
   note: '',
 };
@@ -81,12 +81,12 @@ describe('say', () => {
   });
 
   it('refuses a draft that fails validation or its own tests', async () => {
-    const bad = { ...GOOD, tests: [{ action: 'shell.exec', args: { command: 'npm test' }, expect: 'deny' }] };
+    const bad = { ...GOOD, tests: [{ action: 'shell.command.run', args: { command: 'npm test' }, expect: 'deny' }] };
     const c = io();
     expect(await sayCommand({ cwd: tempDir(), io: c.io, sentence: 'x', env: { ANTHROPIC_API_KEY: 'k' }, fetch: fakeFetch(anthropicReply(bad)).f })).toBe(1);
     expect(c.err.join('\n')).toContain('expects deny but the rule gives auto_approve');
-    expect(checkDraft({ rule: { id: 'r', match: { action: 'shell.exec' }, effect: 'require_approval' }, tests: [{ action: 'shell.exec', expect: 'require_approval' }] }).join('\n')).toContain('approvers');
-    expect(checkDraft({ rule: { id: 'r', match: { action: 'shell.exec', when: 'args.command.matches("x")' }, effect: 'deny' }, tests: [{ action: 'shell.exec', expect: 'deny' }] }).length).toBeGreaterThan(0);
+    expect(checkDraft({ rule: { id: 'r', match: { action: 'shell.command.run' }, effect: 'require_approval' }, tests: [{ action: 'shell.command.run', expect: 'require_approval' }] }).join('\n')).toContain('approvers');
+    expect(checkDraft({ rule: { id: 'r', match: { action: 'shell.command.run', when: 'args.command.matches("x")' }, effect: 'deny' }, tests: [{ action: 'shell.command.run', expect: 'deny' }] }).length).toBeGreaterThan(0);
     expect(() => parseDraft('I cannot help')).toThrow('JSON');
   });
 

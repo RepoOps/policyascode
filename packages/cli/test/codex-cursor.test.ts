@@ -32,12 +32,12 @@ Never force push to main.
   effect: deny
 - id: tests-ok
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test'"
   effect: auto_approve
 - id: ask-publish
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: require_approval
   approvers: [role:maintainer]
@@ -200,7 +200,7 @@ describe('codex hook', () => {
   });
 
   it('denies every call when POLICY.md is broken or the input is not JSON, and ignores other events', () => {
-    const dir = repo('---\npolicy: x\n---\n\n```rules\n- id: a\n  match: { action: shell.exec, when: "args.command ==" }\n  effect: deny\n```\n');
+    const dir = repo('---\npolicy: x\n---\n\n```rules\n- id: a\n  match: { action: shell.command.run, when: "args.command ==" }\n  effect: deny\n```\n');
     try {
       const out = codexDecision(codexBash('ls', dir));
       expect(out?.permissionDecision).toBe('deny');
@@ -332,7 +332,7 @@ describe('protections shared by every hook', () => {
 describe('which rules each hook checks', () => {
   const rule = (action: string, when?: string) => ({ effect: 'deny' as const, match: { action, ...(when ? { when } : {}) } });
   it('codex: shell, git push, file read and write, MCP; not web', () => {
-    expect(hookChecks(rule('shell.exec', "args.command == 'x'"), CODEX_ACTIONS)).toBe(true);
+    expect(hookChecks(rule('shell.command.run', "args.command == 'x'"), CODEX_ACTIONS)).toBe(true);
     expect(hookChecks(rule('code.branch.push', 'args.force'), CODEX_ACTIONS)).toBe(true);
     expect(hookChecks(rule('git.push', 'args.force'), CODEX_ACTIONS)).toBe(true);
     expect(hookChecks(rule('file.write', "args.path == 'x'"), CODEX_ACTIONS)).toBe(true);
@@ -343,7 +343,7 @@ describe('which rules each hook checks', () => {
     expect(hookChecks(rule('*'), CODEX_ACTIONS)).toBe(true);
   });
   it('cursor: shell, git push, file read, MCP; not file write or web', () => {
-    expect(hookChecks(rule('shell.exec'), CURSOR_ACTIONS)).toBe(true);
+    expect(hookChecks(rule('shell.command.run'), CURSOR_ACTIONS)).toBe(true);
     expect(hookChecks(rule('code.branch.push', 'args.force'), CURSOR_ACTIONS)).toBe(true);
     expect(hookChecks(rule('file.read', "args.path == 'x'"), CURSOR_ACTIONS)).toBe(true);
     expect(hookChecks(rule('mcp.*'), CURSOR_ACTIONS)).toBe(true);

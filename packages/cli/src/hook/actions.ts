@@ -6,7 +6,7 @@ import type { Rule } from '../types.js';
  * become `mcp.<server>.<tool>` with the MCP_ARGS fields.
  */
 export const HOOK_ACTIONS: Record<string, readonly string[]> = {
-  'shell.exec': ['command'],
+  'shell.command.run': ['command'],
   'code.branch.push': ['force', 'branch', 'remote'],
   'file.read': ['path'],
   'file.write': ['path'],
@@ -23,7 +23,7 @@ export const CURSOR_EVENTS = ['beforeShellExecution', 'beforeMCPExecution', 'bef
  * MCP tools; its web search is a hosted tool that runs no hook, and it documents no fetch tool.
  */
 export const CODEX_ACTIONS: Record<string, readonly string[]> = {
-  'shell.exec': HOOK_ACTIONS['shell.exec']!,
+  'shell.command.run': HOOK_ACTIONS['shell.command.run']!,
   'code.branch.push': HOOK_ACTIONS['code.branch.push']!,
   'file.read': HOOK_ACTIONS['file.read']!,
   'file.write': HOOK_ACTIONS['file.write']!,
@@ -36,7 +36,7 @@ export const CODEX_ACTIONS: Record<string, readonly string[]> = {
  * file are checked.
  */
 export const CURSOR_ACTIONS: Record<string, readonly string[]> = {
-  'shell.exec': HOOK_ACTIONS['shell.exec']!,
+  'shell.command.run': HOOK_ACTIONS['shell.command.run']!,
   'code.branch.push': HOOK_ACTIONS['code.branch.push']!,
   'file.read': HOOK_ACTIONS['file.read']!,
 };

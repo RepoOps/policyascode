@@ -78,15 +78,15 @@ describe('learn', () => {
       expect(scan.sessions).toEqual({ 'claude-code': 1, codex: 1 });
       expect(scan.calls).toBe(12);
       const pick = (a: string, k: string, v: unknown) => scan.actions.find((x) => x.action === a && x.args[k] === v);
-      expect(pick('shell.exec', 'command', 'npm publish')?.outcome).toBe('rejected');
+      expect(pick('shell.command.run', 'command', 'npm publish')?.outcome).toBe('rejected');
       expect(pick('code.branch.push', 'branch', 'main')).toMatchObject({ outcome: 'blocked', by: 'rule', args: { force: true } });
-      expect(pick('shell.exec', 'command', 'node scripts/x.mjs')).toMatchObject({ outcome: 'blocked', by: 'hook' });
-      expect(pick('shell.exec', 'command', 'gh pr merge 12 --squash')?.outcome).toBe('approved');
+      expect(pick('shell.command.run', 'command', 'node scripts/x.mjs')).toMatchObject({ outcome: 'blocked', by: 'hook' });
+      expect(pick('shell.command.run', 'command', 'gh pr merge 12 --squash')?.outcome).toBe('approved');
       expect(pick('file.write', 'path', '.env')?.outcome).toBe('ran');
-      expect(pick('shell.exec', 'command', 'terraform apply -auto-approve')).toMatchObject({ agent: 'codex', outcome: 'ran' });
+      expect(pick('shell.command.run', 'command', 'terraform apply -auto-approve')).toMatchObject({ agent: 'codex', outcome: 'ran' });
       // Calls that ran with no one asked are read only when they could be risky.
       expect(pick('file.write', 'path', 'src/a.ts')).toBeUndefined();
-      expect(pick('shell.exec', 'command', 'npm test')).toBeUndefined();
+      expect(pick('shell.command.run', 'command', 'npm test')).toBeUndefined();
       expect(scan.actions.some((a) => String(a.args.command ?? '').startsWith('kubectl'))).toBe(false);
     } finally {
       cleanup(root);
@@ -109,7 +109,7 @@ describe('learn', () => {
       expect(text).toContain('- learn-ask-env:');
       expect(text).toContain('- learn-ask-terraform-apply:');
       expect(text).toContain(`when: "args.command == 'npm publish' || args.command.startsWith('npm publish ')"`);
-      expect(text).toContain('- action: shell.exec\n  args: {"command":"npm publish"}\n  expect: require_approval');
+      expect(text).toContain('- action: shell.command.run\n  args: {"command":"npm publish"}\n  expect: require_approval');
       expect(text).not.toContain('npm test');
       // Hook and classifier blocks make no rule; loop keywords are not commands.
       expect(text).not.toContain('node scripts');

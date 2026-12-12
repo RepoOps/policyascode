@@ -103,7 +103,7 @@ work counts only when its `extends` chain reaches that file.
 
 | Cursor event | Input it reads | POLICY.md action | `args` |
 |---|---|---|---|
-| `beforeShellExecution` | `command`, `cwd` | `shell.exec`, `code.branch.push`, and `file.write` or `file.read` for files a command names, exactly as for Claude Code's `Bash` | see the [Claude Code guide](claude-code.md#which-tool-calls-it-maps) |
+| `beforeShellExecution` | `command`, `cwd` | `shell.command.run`, `code.branch.push`, and `file.write` or `file.read` for files a command names, exactly as for Claude Code's `Bash` | see the [Claude Code guide](claude-code.md#which-tool-calls-it-maps) |
 | `beforeMCPExecution` | `mcp_server_name`, `tool_name`, `tool_input` (a JSON string) | `mcp.<server>.<tool>` | `server`, `tool`, `input` |
 | `beforeReadFile` | `file_path` | `file.read` | `path` |
 

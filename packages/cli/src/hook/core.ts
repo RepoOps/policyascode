@@ -193,7 +193,7 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
   if (SHELL_TOOLS.includes(tool)) {
     const command = str(ti.command);
     if (!command) return out;
-    out.push({ action: 'shell.exec', args: { command }, dir: cwd });
+    out.push({ action: 'shell.command.run', args: { command }, dir: cwd });
     const seen = new Set([command]);
     let here = cwd;
     for (const c of simpleCommands(command, { powershell: tool === 'PowerShell', caseInsensitive: ci || tool === 'PowerShell', home: homedir(), pwd: cwd })) {
@@ -202,7 +202,7 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
         const variant = words.join(' ').trim();
         if (variant && !seen.has(variant)) {
           seen.add(variant);
-          out.push({ action: 'shell.exec', args: { command: variant }, ...extra });
+          out.push({ action: 'shell.command.run', args: { command: variant }, ...extra });
         }
       }
       const push = gitPush(c.core, ci) ?? c.alts.map((a) => gitPush(a, ci)).find(Boolean);

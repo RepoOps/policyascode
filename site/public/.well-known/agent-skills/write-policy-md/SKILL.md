@@ -98,7 +98,7 @@ Within one file, the first matching rule decides, so put narrow rules before bro
 
 ## Action keys
 
-`shell.exec` (reads `args.command`), `file.read` and `file.write` (read `args.path`),
+`shell.command.run` (reads `args.command`), `file.read` and `file.write` (read `args.path`),
 `code.branch.push` (reads `args.force`, `args.branch`, `args.remote`), `web.fetch` (reads `args.url`,
 `args.host`), `web.search` (reads `args.query`) and `mcp.<server>.<tool>` (reads
 `args.server`, `args.tool`, `args.input`) have a meaning for the Claude Code compiler, whose
@@ -132,7 +132,7 @@ Giving one `auto_approve` is a validation warning. Use `require_approval` or `de
 `build --target` takes `claude-code`, `codex`, `cursor`, `copilot` and `json`. Without it,
 `build` uses `applies_to`, then the tools it finds in the repo, then the four tool targets.
 For Claude Code, `build` adds a `PreToolUse` hook to `.claude/settings.json` that checks the
-tool calls it maps against POLICY.md: `deny` and `require_approval` rules on `shell.exec`,
+tool calls it maps against POLICY.md: `deny` and `require_approval` rules on `shell.command.run`,
 `code.branch.push`, `file.read`, `file.write`, `web.fetch`, `web.search` and `mcp.<server>.<tool>`
 are enforced for those calls. Shell commands are read best effort: the hook cannot see values
 only known at run time, scripts in files, or programs that build commands from input. File

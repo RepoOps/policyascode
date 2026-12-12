@@ -158,7 +158,7 @@ function validateRule(rule: ParsedRule, file: string, seen: Map<string, Loc>, er
     }
     const action = b.match.action;
     if (typeof action !== 'string') {
-      err(at('match'), 'rule/action', 'match.action must be an action key such as shell.exec or code.deploy.*');
+      err(at('match'), 'rule/action', 'match.action must be an action key such as shell.command.run or code.deploy.*');
     } else {
       const problem = checkActionPattern(action);
       if (problem) err(at('match.action'), 'rule/action', problem);

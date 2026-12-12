@@ -34,7 +34,7 @@ default:
   approvers: [group:eng]
 - id: no-publish
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: deny
 - id: no-env-read
@@ -233,7 +233,7 @@ describe('review blocker 1: a folder POLICY.md cannot replace the root policy', 
   it('still uses a folder file that extends the root', () => {
     writeFileSync(
       join(R, 'sub', 'POLICY.md'),
-      "---\npolicy: sub\nextends: ../POLICY.md\n---\n\n```rules\n- id: sub-only\n  match:\n    action: shell.exec\n    when: \"args.command == 'make sub'\"\n  effect: deny\n```\n",
+      "---\npolicy: sub\nextends: ../POLICY.md\n---\n\n```rules\n- id: sub-only\n  match:\n    action: shell.command.run\n    when: \"args.command == 'make sub'\"\n  effect: deny\n```\n",
     );
     expect(verdict(call('Bash', { command: 'make sub' }, join(R, 'sub')))).toBe('deny');
     expect(verdict(call('Bash', { command: 'make sub' }, R))).toBe('NONE');
@@ -257,7 +257,7 @@ describe('review blocker 1: a folder POLICY.md cannot replace the root policy', 
 });
 
 describe('second review repros', () => {
-  const PLAIN = "---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n\n```rules\n- id: no-force-push-main\n  match:\n    action: code.branch.push\n    when: \"args.force && args.branch == 'main'\"\n  effect: deny\n- id: no-publish\n  match:\n    action: shell.exec\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n- id: no-env-read\n  match:\n    action: file.read\n    when: \"glob(args.path, '**/.env*')\"\n  effect: deny\n- id: no-secrets-write\n  match:\n    action: file.write\n    when: \"glob(args.path, 'secrets/**')\"\n  effect: deny\n```\n";
+  const PLAIN = "---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n\n```rules\n- id: no-force-push-main\n  match:\n    action: code.branch.push\n    when: \"args.force && args.branch == 'main'\"\n  effect: deny\n- id: no-publish\n  match:\n    action: shell.command.run\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n- id: no-env-read\n  match:\n    action: file.read\n    when: \"glob(args.path, '**/.env*')\"\n  effect: deny\n- id: no-secrets-write\n  match:\n    action: file.write\n    when: \"glob(args.path, 'secrets/**')\"\n  effect: deny\n```\n";
   let R: string;
   beforeAll(() => {
     R = tempDir();
@@ -386,7 +386,7 @@ describe('third review repros', () => {
     git('add', '.');
     git('commit', '-qm', 'init');
     git('branch', 'loose');
-    writeFileSync(join(R, 'POLICY.md'), POL("- id: no-publish\n  match:\n    action: shell.exec\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n"));
+    writeFileSync(join(R, 'POLICY.md'), POL("- id: no-publish\n  match:\n    action: shell.command.run\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n"));
     git('commit', '-qam', 'add rule');
     mkdirSync(join(R, 'node_modules', 'policyascode', 'dist'), { recursive: true });
     writeFileSync(join(R, 'node_modules', 'policyascode', 'dist', 'cli.js'), '');

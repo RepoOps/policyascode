@@ -17,7 +17,7 @@ default:
   effect: auto_approve
 - id: tests-ok
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test'"
   effect: auto_approve
 - id: deploy
@@ -43,11 +43,11 @@ describe('merge', () => {
   it('lets a child tighten a parent auto_approve: the strictest answer wins', () => {
     const p = policyFrom({
       'POLICY.md': org,
-      'svc/POLICY.md': child(`- id: no-npm-test-here\n  match: { action: shell.exec }\n  effect: deny`),
+      'svc/POLICY.md': child(`- id: no-npm-test-here\n  match: { action: shell.command.run }\n  effect: deny`),
     }, 'svc/POLICY.md');
     expect(errors(p)).toEqual([]);
     expect(p.chain).toEqual(['POLICY.md', 'svc/POLICY.md']);
-    const d = evaluate(p, { action: 'shell.exec', args: { command: 'npm test' } });
+    const d = evaluate(p, { action: 'shell.command.run', args: { command: 'npm test' } });
     expect(d).toMatchObject({ effect: 'deny', rule: 'no-npm-test-here' });
   });
 

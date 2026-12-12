@@ -35,17 +35,17 @@ Never force push to main. Work on a branch.
 \`\`\`rules
 - id: tests-ok
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test'"
   effect: auto_approve
 - id: no-publish
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: deny
 - id: ask-rm
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('rm -rf')"
   effect: require_approval
   approvers: [role:maintainer]
@@ -198,10 +198,10 @@ describe('git push reading', () => {
 });
 
 describe('tool call to actions', () => {
-  it('maps Bash to shell.exec for the whole line and each part, plus code.branch.push', () => {
+  it('maps Bash to shell.command.run for the whole line and each part, plus code.branch.push', () => {
     const acts = actionsFor(bash('cd x && git push -f origin main', '/repo'));
-    expect(acts).toContainEqual(expect.objectContaining({ action: 'shell.exec', args: { command: 'cd x && git push -f origin main' } }));
-    expect(acts).toContainEqual(expect.objectContaining({ action: 'shell.exec', args: { command: 'git push -f origin main' } }));
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'shell.command.run', args: { command: 'cd x && git push -f origin main' } }));
+    expect(acts).toContainEqual(expect.objectContaining({ action: 'shell.command.run', args: { command: 'git push -f origin main' } }));
     expect(acts).toContainEqual(expect.objectContaining({ action: 'code.branch.push', args: { force: true, branch: 'main', remote: 'origin' } }));
   });
 
@@ -269,7 +269,7 @@ describe('paths', () => {
 describe('hookChecks', () => {
   const r = (action: string, when?: string, effect: 'deny' | 'require_approval' | 'auto_approve' = 'deny') => hookChecks({ effect, match: { action, ...(when ? { when } : {}) } });
   it('covers the actions the hook sends with the fields it fills in', () => {
-    expect(r('shell.exec', "args.command.contains('x')")).toBe(true);
+    expect(r('shell.command.run', "args.command.contains('x')")).toBe(true);
     expect(r('code.branch.push', "args.force && args.branch == 'main'")).toBe(true);
     expect(r('file.*')).toBe(true);
     expect(r('*')).toBe(true);
@@ -279,9 +279,9 @@ describe('hookChecks', () => {
   });
   it('leaves out rules the hook cannot decide', () => {
     expect(r('code.deploy.*')).toBe(false);
-    expect(r('shell.exec', "env.stage == 'prod'")).toBe(false);
+    expect(r('shell.command.run', "env.stage == 'prod'")).toBe(false);
     expect(r('code.branch.push', "args.workspace == 'x'")).toBe(false);
-    expect(r('shell.exec', undefined, 'auto_approve')).toBe(false);
+    expect(r('shell.command.run', undefined, 'auto_approve')).toBe(false);
     expect(r('mcp.github')).toBe(false);
   });
 });
@@ -378,7 +378,7 @@ describe('decide', () => {
   });
 
   it('asks on every call when POLICY.md is broken or missing', () => {
-    const dir = repo('---\npolicy: x\n---\n\n```rules\n- id: a\n  match: { action: shell.exec, when: "args.command ==" }\n  effect: deny\n```\n');
+    const dir = repo('---\npolicy: x\n---\n\n```rules\n- id: a\n  match: { action: shell.command.run, when: "args.command ==" }\n  effect: deny\n```\n');
     try {
       const out = decide(bash('ls', dir));
       expect(out?.hookSpecificOutput.permissionDecision).toBe('ask');

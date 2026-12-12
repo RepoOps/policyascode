@@ -110,7 +110,7 @@ export function mayBeRisky(tool: string, input: Record<string, unknown>): boolea
 
 /**
  * The actions a tool call stands for, with paths relative to the repo as POLICY.md rules see
- * them. A shell line becomes one shell.exec per command in it, with wrappers such as timeout and
+ * them. A shell line becomes one shell.command.run per command in it, with wrappers such as timeout and
  * env removed, plus code.branch.push for each git push. Other tools go through the hook's own
  * mapping. Files outside the repo are left out.
  */
@@ -133,7 +133,7 @@ function toActions(tool: string, input: Record<string, unknown>, cwd: string, ro
       if (core.length === 0) continue;
       const push = gitPush(core);
       // A git push is read as code.branch.push, which says more than the command line.
-      if (!push) out.push({ action: 'shell.exec', args: { command: core.join(' ') } });
+      if (!push) out.push({ action: 'shell.command.run', args: { command: core.join(' ') } });
       for (const t of push?.targets ?? []) {
         out.push({ action: 'code.branch.push', args: { force: t.force, ...(t.branch !== undefined && !t.current && !t.uncertain ? { branch: t.branch } : {}) } });
       }

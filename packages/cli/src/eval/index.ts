@@ -31,6 +31,7 @@ export function checkActionPattern(pattern: string): string | undefined {
  */
 export const OLD_ACTION_KEYS: Readonly<Record<string, string>> = {
   'git.push': 'code.branch.push',
+  'shell.exec': 'shell.command.run',
 };
 
 /** The current key for an action key: the replacement for an old key, else the key itself. */
