@@ -38,6 +38,9 @@ Commands:
               (ANTHROPIC_API_KEY or OPENAI_API_KEY). Sends the sentence and the rule
               field definitions to that provider, nothing else. Checks the draft
               before printing it; --write adds it to POLICY.md.
+  learn       Read local Claude Code and Codex session logs for this repo and suggest
+              rules, with tests, from what agents did and what was stopped or turned
+              down. Nothing leaves the machine. Prints only; --write adds them.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only. --connect (the live org policy)
@@ -67,6 +70,8 @@ Options:
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      or gpt-5)
+  --days <n>         learn: read sessions from the last n days (default 14)
+  --write            learn and say: add the rules to POLICY.md
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
@@ -75,7 +80,7 @@ policyascode sends no telemetry. The only network call is say, to the provider w
 key you set. Only preview and
 mcp --connect need a PromptReports account.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'say', 'validate', 'mcp', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'validate', 'mcp', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -97,6 +102,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         write: { type: 'boolean' },
         'repo-only': { type: 'boolean' },
         connect: { type: 'boolean' },
+        days: { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -134,8 +140,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --provider and --model work with say');
     return 1;
   }
-  if (values.write && command !== 'say') {
-    io.err('error: --write works with say');
+  if (values.write && command !== 'say' && command !== 'learn') {
+    io.err('error: --write works with learn and say');
     return 1;
   }
   if ((values['hook-command'] !== undefined || values['hook-fail-open']) && !['build', 'diff', 'watch'].includes(command)) {
@@ -148,6 +154,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values.connect && command !== 'mcp') {
     io.err('error: --connect works with mcp');
+    return 1;
+  }
+  if (values.days !== undefined && command !== 'learn') {
+    io.err('error: --days works with learn');
     return 1;
   }
   if (values.target && !['build', 'diff', 'watch'].includes(command)) {
@@ -196,6 +206,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         ...(values.model !== undefined ? { model: values.model } : {}),
         write: Boolean(values.write),
       });
+    }
+    case 'learn': {
+      const { learnCommand } = await import('./commands/learn.js');
+      return learnCommand({ ...opts, ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write) });
     }
     case 'validate':
       return validateCommand(opts);

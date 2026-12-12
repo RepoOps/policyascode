@@ -137,6 +137,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. |
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
+| `policyascode learn` | Suggests rules, with tests, from your local agent session logs. Sends nothing; writes only with `--write`. |
 | `policyascode watch` | Rebuilds every file each time POLICY.md or a file it extends changes. |
 | `policyascode say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
@@ -196,7 +197,6 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code hook, `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
-- `policyascode learn`: suggest rules from what your agents already do.
 - A Cedar target, parsers for Python and Go, and a Terraform provider.
 
 Ideas and votes go in [Discussions](https://github.com/RepoOps/policyascode/discussions).

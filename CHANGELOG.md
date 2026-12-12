@@ -14,9 +14,12 @@ All notable changes to this project are listed here. The format follows
   else, checks the draft (valid, tests pass against the rule) before printing it, and adds
   it to POLICY.md only with `--write`. With no key it says what to set. It is the only
   command that makes a network call; a test checks that the others make none.
-
-### Added
-
+- `policyascode learn` reads the local Claude Code and Codex session logs for this
+  repository and suggests rules with tests: `require_approval` where a person said no,
+  `deny` where a Claude Code permission entry stopped a call, and `require_approval` for risky
+  commands that ran with no rule. It skips what the policy already decides, checks each
+  suggestion against its tests, prints them, and adds them to POLICY.md only with
+  `--write`. Nothing leaves the machine.
 - `policyascode watch` builds, then builds again each time POLICY.md, a file in its
   `extends` chain or `policy.config.ts` changes. It takes the build flags, keeps watching
   after a save with errors, and never rebuilds for a file it wrote. Offline.

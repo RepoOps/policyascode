@@ -56,6 +56,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. |
 | `test` | Runs every `tests` block. |
 | `diff` | Shows what `build` would change. |
+| `learn` | Suggests rules, with tests, from your local Claude Code and Codex session logs. Sends nothing. |
 | `watch` | Rebuilds each time POLICY.md, a file it extends or `policy.config.ts` changes. |
 | `say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
