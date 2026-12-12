@@ -24,7 +24,7 @@ Ask before deleting.
   effect: require_approval
   approvers: [role:owner]
 - id: second
-  match: { action: git.push }
+  match: { action: code.branch.push }
   effect: deny
 \`\`\`
 

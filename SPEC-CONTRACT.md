@@ -84,7 +84,7 @@ Action keys that map to tool permissions in v0.1:
 - `shell.exec` with `when: "args.command == '<cmd>'"` or `args.command.startsWith('<prefix>')`
   -> Claude Code `Bash(<cmd>)` / `Bash(<prefix>:*)`
 - `file.read` / `file.write` with `args.path` glob -> `Read(<glob>)` / `Edit(<glob>)`
-- `git.push` with `args.force && args.branch == 'main'` -> `Bash(git push --force*)` deny
+- `code.branch.push` with `args.force && args.branch == 'main'` -> `Bash(git push --force*)` deny
 Anything else goes in the rules summary as text only, and `build` prints which rules are
 advice-only for each target. Each target exports `enforces` and `advises` lists.
 

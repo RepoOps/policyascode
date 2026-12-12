@@ -52,7 +52,7 @@ Secrets stay out of agent context.
   approvers: [group:eng]
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 ```

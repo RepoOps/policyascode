@@ -52,7 +52,7 @@ reach shell commands only where the command's words name the file. See the
 
 | Rule | claude-code | codex | cursor | copilot | json |
 |---|---|---|---|---|---|
-| `deny` or `require_approval` on `shell.exec`, `git.push`, `file.read`, `file.write`, `web.fetch`, `web.search` or `mcp.<server>.<tool>`, reading only the `args` the hook fills in | Enforced by the hook, for the tool calls it maps | Advice | Advice | Advice | Data |
+| `deny` or `require_approval` on `shell.exec`, `code.branch.push`, `file.read`, `file.write`, `web.fetch`, `web.search` or `mcp.<server>.<tool>`, reading only the `args` the hook fills in | Enforced by the hook, for the tool calls it maps | Advice | Advice | Advice | Data |
 | A rule that reads `env` | Advice | Advice | Advice | Advice | Data |
 | A rule on any other action, such as `code.deploy.*` or `payment.refund` | Advice | Advice | Advice | Advice | Data |
 | `auto_approve` | Claude Code's own settings decide | Advice | Advice | Advice | Data |

@@ -54,7 +54,7 @@ you open a PR. Never edit a migration that shipped.</span>
 
 <span class="c-green">```rules</span>
 - id: no-force-push-main
-  match: {"{"} action: "git.push",
+  match: {"{"} action: "code.branch.push",
            when: "args.force &amp;&amp; args.branch == 'main'" {"}"}
   effect: deny
 - id: prod-deploy
@@ -67,7 +67,7 @@ you open a PR. Never edit a migration that shipped.</span>
 <span class="c-green">```</span>
 
 <span class="c-green">```tests</span>
-- {"{"} action: git.push, args: {"{"} force: true, branch: main {"}"},
+- {"{"} action: code.branch.push, args: {"{"} force: true, branch: main {"}"},
     expect: deny {"}"}
 <span class="c-green">```</span></pre>
     </div>

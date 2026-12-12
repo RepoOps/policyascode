@@ -25,7 +25,7 @@ Contract version followed: main at 616a653.
     rule with no `when` maps to `Bash`.
   - `file.read` and `file.write` map `args.path == 'x'`, `glob(args.path, 'g')` and
     `args.path.startsWith('p')` (as `p**`).
-  - `git.push` with `args.force && args.branch == '<name>'` maps to `Bash(git push --force*)`.
+  - `code.branch.push` with `args.force && args.branch == '<name>'` maps to `Bash(git push --force*)`.
     Claude Code cannot see the branch, so this blocks force pushes to every branch, which is
     stricter than the rule.
   - Any other `when` (for example one that also reads `env`) stays advice.

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { packageRoot } from '../version.js';
 import type { Diagnostic, Effect, Loc, ParsedPolicy, ParsedRule, RuleBody } from '../types.js';
 import { EFFECTS } from '../types.js';
-import { checkActionPattern } from '../eval/index.js';
+import { checkActionPattern, OLD_ACTION_KEYS } from '../eval/index.js';
 import { checkExpr, parseExpr, ExprError } from '../eval/expr.js';
 
 export const TARGET_NAMES = ['claude-code', 'codex', 'cursor', 'copilot', 'json'] as const;
@@ -112,6 +112,8 @@ export function validateParsed(p: ParsedPolicy): Diagnostic[] {
       err(at('action'), 'test/action', 'a test needs "action: <action key>"');
     } else if (b.action.includes('*') || checkActionPattern(b.action)) {
       err(at('action'), 'test/action', `"${b.action}" is not a concrete action key (no "*" in tests)`);
+    } else if (OLD_ACTION_KEYS[b.action]) {
+      warn(at('action'), 'action/old-key', oldKeyMessage(b.action));
     }
     if (b.args !== undefined && !isObject(b.args)) err(at('args'), 'test/args', '"args" must be a map');
     if (b.env !== undefined && !isObject(b.env)) err(at('env'), 'test/env', '"env" must be a map');
@@ -160,6 +162,7 @@ function validateRule(rule: ParsedRule, file: string, seen: Map<string, Loc>, er
     } else {
       const problem = checkActionPattern(action);
       if (problem) err(at('match.action'), 'rule/action', problem);
+      else if (OLD_ACTION_KEYS[action]) warn(at('match.action'), 'action/old-key', oldKeyMessage(action));
     }
     const when = b.match.when;
     if (when !== undefined && when !== null) {
@@ -187,6 +190,11 @@ function validateRule(rule: ParsedRule, file: string, seen: Map<string, Loc>, er
     warn(at('effect'), 'critical/auto-approve', `rule "${String(b.id)}" auto-approves ${b.match.action}, a critical action class; PromptReports will still hold it for a person`);
   }
   void file;
+}
+
+/** The warning for an old action key: it still matches, and names the key to use. */
+function oldKeyMessage(key: string): string {
+  return `${key} is the old name for ${OLD_ACTION_KEYS[key]}; it still matches, but use ${OLD_ACTION_KEYS[key]}, the PromptReports catalog key`;
 }
 
 function checkRuleFields(b: RuleBody, at: (k: string) => Loc, err: Report, label: string): void {

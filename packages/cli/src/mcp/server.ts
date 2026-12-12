@@ -29,7 +29,7 @@ export function createPolicyServer(opts: ServerOptions): McpServer {
       description:
         'Evaluate an action against the merged POLICY.md in this repository. Returns the verdict (auto_approve, require_approval or deny), the rule that decided it, the approvers, the prose of the section the rule sits in, the policy name and its digest. Read only.',
       inputSchema: {
-        action: z.string().min(1).describe('Action key, for example shell.exec, git.push or code.deploy.prod'),
+        action: z.string().min(1).describe('Action key, for example shell.exec, code.branch.push or code.deploy.prod'),
         args: z.record(z.string(), z.unknown()).optional().describe('Arguments of the action, read by match.when as args.<name>'),
         env: z.record(z.string(), z.unknown()).optional().describe('Environment facts, read by match.when as env.<name>'),
       },

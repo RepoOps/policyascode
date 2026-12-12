@@ -1,4 +1,5 @@
 import { parseExpr, type Expr } from '../eval/expr.js';
+import { canonicalAction } from '../eval/index.js';
 import type { MergedRule } from '../types.js';
 
 export interface PermissionMapping {
@@ -30,7 +31,7 @@ export function claudePermissions(rule: MergedRule, v01 = false): PermissionMapp
 
 /** `v01` gives the entries version 0.1 wrote, so a build can find and replace them. */
 function entriesFor(action: string, expr: Expr | undefined, v01 = false): string[] | undefined {
-  switch (action) {
+  switch (canonicalAction(action)) {
     case 'shell.exec':
       if (!expr) return ['Bash'];
       return mapDisjuncts(expr, 'command', (kind, v) => (kind === 'eq' ? `Bash(${v})` : kind === 'prefix' ? `Bash(${v}:*)` : undefined));
@@ -44,7 +45,7 @@ function entriesFor(action: string, expr: Expr | undefined, v01 = false): string
         return pathEntry(tool, v);
       });
     }
-    case 'git.push':
+    case 'code.branch.push':
       if (!expr) return ['Bash(git push:*)'];
       if (forcePush(expr, v01)) return ['Bash(git push --force*)'];
       return v01 ? undefined : forcePushTo(expr);

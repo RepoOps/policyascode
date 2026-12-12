@@ -18,14 +18,14 @@ npx policyascode
 
 ```rules
 - id: no-force-push-main
-  match: { action: "git.push", when: "args.force && args.branch == 'main'" }
+  match: { action: "code.branch.push", when: "args.force && args.branch == 'main'" }
   effect: deny
 ```
 
 ### Test it
 
 ```tests
-- { action: git.push, args: { force: true, branch: main }, expect: deny }
+- { action: code.branch.push, args: { force: true, branch: main }, expect: deny }
 ```
 
 | Field | Meaning |

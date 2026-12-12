@@ -31,7 +31,7 @@ Ship small changes behind flags. Run the tests before you open a pull request.
 
 ```rules
 - id: no-force-push-main
-  match: { action: "git.push", when: "args.force && args.branch == 'main'" }
+  match: { action: "code.branch.push", when: "args.force && args.branch == 'main'" }
   effect: deny
 - id: prod-deploy
   match: { action: "code.deploy.*", when: "env == 'production'" }
@@ -40,7 +40,7 @@ Ship small changes behind flags. Run the tests before you open a pull request.
 ```
 
 ```tests
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: main }
   expect: deny
 ```

@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { canonicalAction, matchAction } from '../src/eval/index.js';
+import { hookChecks } from '../src/hook/actions.js';
+import { parsePolicy } from '../src/parse/index.js';
+import { formatDiagnostic, validateParsed } from '../src/schema/index.js';
+import { claudePermissions } from '../src/targets/permissions.js';
+
+// git.push became code.branch.push, the PromptReports catalog key. Files written with the old key keep working.
+
+const diag = (src: string) => {
+  const p = parsePolicy(src, 'POLICY.md');
+  return [...p.diagnostics, ...validateParsed(p)].map((d) => formatDiagnostic(d));
+};
+
+describe('old action keys', () => {
+  it('maps git.push to code.branch.push and leaves other keys alone', () => {
+    expect(canonicalAction('git.push')).toBe('code.branch.push');
+    expect(canonicalAction('shell.exec')).toBe('shell.exec');
+  });
+
+  it('matches an old rule key or glob against the new key, and the new key against an old call', () => {
+    expect(matchAction('git.push', 'code.branch.push')).toBe(true);
+    expect(matchAction('git.*', 'code.branch.push')).toBe(true);
+    expect(matchAction('code.branch.push', 'git.push')).toBe(true);
+    expect(matchAction('code.*', 'code.branch.push')).toBe(true);
+    expect(matchAction('git.push', 'code.deploy.prod')).toBe(false);
+    expect(matchAction('git.*', 'shell.exec')).toBe(false);
+  });
+
+  it('lets the hook and the Claude Code permissions read a git.push rule', () => {
+    expect(hookChecks({ effect: 'deny', match: { action: 'git.push', when: "args.force && args.branch == 'main'" } })).toBe(true);
+    expect(claudePermissions({ id: 'a', effect: 'deny', match: { action: 'git.push', when: 'args.force' } } as never)).toEqual({ list: 'deny', entries: ['Bash(git push --force*)'] });
+  });
+
+  it('warns on git.push in a rule and in a test, naming the new key', () => {
+    const src = '---\npolicy: t\n---\n\n```rules\n- id: a\n  match: { action: git.push }\n  effect: deny\n```\n\n```tests\n- action: git.push\n  expect: deny\n```\n';
+    const out = diag(src);
+    expect(out).toHaveLength(2);
+    for (const line of out) expect(line).toContain('action/old-key git.push is the old name for code.branch.push');
+  });
+});

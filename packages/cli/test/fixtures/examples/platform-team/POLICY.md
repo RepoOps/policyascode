@@ -37,7 +37,7 @@ Never force push to main.
 ```rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 ```
@@ -101,7 +101,7 @@ Access grants need two people from security. Migrations go to the DBA group.
   expect: auto_approve
 - action: infra.apply
   expect: require_approval
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
 - action: code.deploy.api

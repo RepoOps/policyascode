@@ -48,7 +48,7 @@ day.
 ```rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 - id: ask-before-deploy
@@ -74,10 +74,10 @@ day.
 - action: file.read
   args: { path: "src/index.ts" }
   expect: auto_approve
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
-- action: git.push
+- action: code.branch.push
   args: { force: false, branch: "main" }
   expect: require_approval
 - action: code.deploy.production

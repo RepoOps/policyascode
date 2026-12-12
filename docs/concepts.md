@@ -19,7 +19,7 @@ prose into the files each tool reads, so the agent sees it, and that is all pros
 
 ## Rules are enforced where something enforces them
 
-A `rules` block is a YAML list. Each rule matches an action (such as `git.push` or
+A `rules` block is a YAML list. Each rule matches an action (such as `code.branch.push` or
 `payment.refund`), may test the action's arguments, and gives an effect: `auto_approve`,
 `require_approval` or `deny`. Within a file, rules are checked in order and the first match wins.
 

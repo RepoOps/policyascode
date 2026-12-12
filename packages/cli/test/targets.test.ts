@@ -472,15 +472,15 @@ describe('claude permission mapping', () => {
     expect(r('file.write', 'deny', "args.path == 'LICENSE'")).toEqual({ list: 'deny', entries: ['Edit(/LICENSE)'] });
     expect(r('file.write', 'deny', "args.path.startsWith('infra/')")).toEqual({ list: 'deny', entries: ['Edit(/infra/**)'] });
     expect(r('file.write', 'deny', "glob(args.path, '/etc/**')")).toEqual({ list: 'deny', entries: ['Edit(//etc/**)'] });
-    expect(r('git.push', 'deny', 'args.force')).toEqual({ list: 'deny', entries: ['Bash(git push --force*)'] });
+    expect(r('code.branch.push', 'deny', 'args.force')).toEqual({ list: 'deny', entries: ['Bash(git push --force*)'] });
     expect(r('shell.exec', 'deny')).toEqual({ list: 'deny', entries: ['Bash'] });
   });
 
   it('never writes an entry broader than the rule', () => {
     // Claude Code cannot see the branch, so a force push rule for one branch is the hook's alone.
     // ...so a force push rule for one branch gets only the exact commands for that branch.
-    expect(r('git.push', 'deny', "args.force && args.branch == 'main'")).toEqual({ list: 'deny', entries: FORCE });
-    expect(r('git.push', 'deny', "args.force && args.branch == 'a b'")).toBeUndefined();
+    expect(r('code.branch.push', 'deny', "args.force && args.branch == 'main'")).toEqual({ list: 'deny', entries: FORCE });
+    expect(r('code.branch.push', 'deny', "args.force && args.branch == 'a b'")).toBeUndefined();
     // A gitignore pattern whose last segment has one * also matches folders and all under them.
     expect(r('file.read', 'deny', "glob(args.path, '**/.env*')")).toBeUndefined();
     expect(r('file.write', 'deny', "glob(args.path, 'src/*')")).toBeUndefined();
@@ -493,6 +493,6 @@ describe('claude permission mapping', () => {
     expect(r('shell.exec', 'deny', "args.command == 'ls' && env.ci == true")).toBeUndefined();
     expect(r('shell.exec', 'deny', "args.command.contains('sudo')")).toBeUndefined();
     expect(r('code.deploy.*', 'deny')).toBeUndefined();
-    expect(r('git.push', 'deny', "args.branch == 'main'")).toBeUndefined();
+    expect(r('code.branch.push', 'deny', "args.branch == 'main'")).toBeUndefined();
   });
 });

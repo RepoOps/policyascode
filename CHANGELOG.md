@@ -6,6 +6,18 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The action key for a branch push is now `code.branch.push`, the key the PromptReports action
+  catalog uses, so a rule means the same thing in the hook and in PromptCompute. The Claude
+  Code hook sends `code.branch.push` with the same `force`, `branch` and `remote` args, and
+  `init`, the docs and the examples use it.
+
+### Deprecated
+
+- `git.push`. A rule or test that names it, or the glob `git.*`, still matches a branch push,
+  and `validate` warns with `action/old-key` and names the new key.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
