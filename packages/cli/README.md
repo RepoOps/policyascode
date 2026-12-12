@@ -52,7 +52,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 
 | Command | What it does |
 |---|---|
-| `policyascode` / `init` | Writes a starter POLICY.md from your existing AGENTS.md, CLAUDE.md and other files. Never overwrites one. |
+| `policyascode` / `init` | Writes a starter POLICY.md from your existing AGENTS.md, CLAUDE.md and other files. Never overwrites one. `--from-org` starts from your organization's PromptCompute policy instead (`PROMPTCOMPUTE_API_KEY`). |
 | `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. |
 | `test` | Runs every `tests` block. |
 | `diff` | Shows what `build` would change. |
@@ -61,7 +61,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `conformance` | Runs the checks every compiler target must pass, built in or from a `policyascode-target-<name>` package. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
-| `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
+| `mcp` | A local MCP server. Agents call `policy_explain` before they act. `--connect` answers from your organization's live policy in PromptReports (`PROMPTREPORTS_TOKEN`), and from POLICY.md when it cannot. |
 | `preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks the tool calls it maps against POLICY.md and blocks or asks before they run. Install the package in the repo (`npm install --save-dev policyascode`) so the hook does not start npx on each call. |
 
@@ -71,7 +71,7 @@ Add it to any MCP client:
 claude mcp add policyascode -- npx policyascode mcp
 ```
 
-There is no telemetry. Everything runs on your machine; only `say` sends your sentence and the rule fields to the model provider whose key you set. Only `preview` and `mcp --connect` need a PromptReports account.
+There is no telemetry. Everything runs on your machine. Three steps send anything, and only when you run them: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, and `mcp --connect` asks PromptReports. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org` and `mcp --connect` need a PromptReports account.
 
 ## When advice is not enough
 

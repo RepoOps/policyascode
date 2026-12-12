@@ -1,6 +1,7 @@
 /**
  * The steps that need a PromptReports account. Everything else in the CLI runs on this machine
- * with no account. These commands make no network call: they say what the step needs and stop.
+ * with no account. Without a key or token these make no network call: they say what the step
+ * needs and stop.
  */
 export const SIGNUP_URL = 'https://promptreports.ai/signin/';
 export const PRICING_URL = 'https://promptreports.ai/pricing/';
@@ -19,7 +20,8 @@ export const PREVIEW_NEEDS_ACCOUNT = [
 
 export const CONNECTED_MCP_NEEDS_ACCOUNT = [
   'policyascode mcp --connect serves your organization\'s live policy from PromptReports, so it',
-  'needs a PromptReports account.',
+  'needs a PromptReports account and a PromptReports access token for this run.',
+  'Set PROMPTREPORTS_TOKEN in this shell, or pass --key. policyascode never stores it.',
   '',
   `Create an account: ${SIGNUP_URL}`,
   `Pricing: ${PRICING_URL}`,

@@ -27,6 +27,8 @@ Commands:
               and similar files, targets the AI tools found in the repo and on this
               machine, and turns Claude Code deny and ask entries into rules where they
               map exactly. Never overwrites an existing POLICY.md. (default)
+              --from-org writes it from your organization's current PromptCompute
+              policy instead, with PROMPTCOMPUTE_API_KEY or --key.
   build       Validate, merge and write each target's files, then print which rules
               each target enforces and which it can only pass on as advice.
   test        Run every tests block against the merged policy. Exits 1 on a miss.
@@ -45,8 +47,9 @@ Commands:
               targets and on policyascode-target-<name> packages in node_modules.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
-              policy://current resource. Read only. --connect (the live org policy)
-              needs PromptReports.
+              policy://current resource. Read only. --connect answers from the live
+              org policy in PromptReports (PROMPTREPORTS_TOKEN or --key), and from
+              POLICY.md when PromptReports cannot answer.
   hook claude-code|codex|cursor
               The hook for that tool: reads one tool call as JSON on stdin and prints
               deny or ask (Codex: deny only) when a POLICY.md rule says so. build
@@ -75,7 +78,12 @@ Options:
                      in .cursor/hooks.json (not yet run in Cursor itself)
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
+  --from-org         init: write POLICY.md from your organization's PromptCompute policy
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
+  --key <key>        init --from-org: a PromptCompute API key (default: PROMPTCOMPUTE_API_KEY);
+                     mcp --connect: a PromptReports token (default: PROMPTREPORTS_TOKEN).
+                     Used for that run only, never stored. An environment variable keeps
+                     it out of your shell history.
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model)
@@ -86,8 +94,9 @@ Options:
   -h, --help         Show this help
   -v, --version      Show the version
 
-policyascode sends no telemetry. The only network call is say, to the provider whose
-key you set. Only preview and
+policyascode sends no telemetry. It makes a network call only when you ask for one:
+say, to the model provider whose key you set; init --from-org, to PromptCompute; and
+mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.`;
 
 const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'hook', 'preview', 'help'];
@@ -114,6 +123,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         module: { type: 'string' },
         'repo-only': { type: 'boolean' },
         connect: { type: 'boolean' },
+        'from-org': { type: 'boolean' },
+        key: { type: 'string' },
         days: { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
@@ -168,6 +179,18 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --connect works with mcp');
     return 1;
   }
+  if (values['from-org'] && command !== 'init') {
+    io.err('error: --from-org works with init');
+    return 1;
+  }
+  if (values['from-org'] && values['repo-only']) {
+    io.err('error: --from-org and --repo-only do not go together: --from-org reads no repo files');
+    return 1;
+  }
+  if (values.key !== undefined && !(command === 'init' && values['from-org']) && !(command === 'mcp' && values.connect)) {
+    io.err('error: --key works with init --from-org and mcp --connect');
+    return 1;
+  }
   if (values.days !== undefined && command !== 'learn') {
     io.err('error: --days works with learn');
     return 1;
@@ -202,6 +225,12 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   switch (command) {
     case 'init':
     case 'build': {
+      if (command === 'init' && values['from-org']) {
+        const { initFromOrgCommand } = await import('./commands/init-org.js');
+        const code = await initFromOrgCommand({ ...opts, ...(values.key !== undefined ? { key: values.key } : {}) });
+        if (code === 0) opts.io.out(DOCS_LINE);
+        return code;
+      }
       const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']) }) : await buildCommand(opts);
       if (code === 0) opts.io.out(DOCS_LINE);
       return code;
@@ -265,11 +294,21 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       io.err(PREVIEW_NEEDS_ACCOUNT);
       return 1;
     case 'mcp': {
-      if (values.connect) {
-        io.err(CONNECTED_MCP_NEEDS_ACCOUNT);
-        return 1;
-      }
       const { runStdioServer } = await import('./mcp/server.js');
+      if (values.connect) {
+        const { ENV, mcpUrl } = await import('./connect/promptcompute.js');
+        const token = values.key ?? process.env[ENV.token];
+        if (!token) {
+          io.err(CONNECTED_MCP_NEEDS_ACCOUNT);
+          return 1;
+        }
+        const { promptReportsPolicySource } = await import('./connect/promptreports.js');
+        const url = mcpUrl(process.env);
+        io.err(`policyascode mcp: policy_explain asks the live org policy at ${url}; when it cannot answer, it answers from ${opts.file ?? 'POLICY.md'} and says so.`);
+        const connect = promptReportsPolicySource({ url, token, version: VERSION });
+        await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION, connect });
+        return -1;
+      }
       await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION });
       return -1; // keep running until stdin closes
     }
