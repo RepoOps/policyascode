@@ -469,7 +469,8 @@ function checkRuleFields(b: RuleBody, at: (k: string) => Loc, ctx: Ctx, label: s
       if (!isObject(step) || typeof step.after !== 'string' || !DURATION.test(step.after)) continue;
       const s = durationSeconds(step.after);
       if (s <= last || s >= wait) push(at('escalate'), 'push/escalate', `the hub takes escalation steps in order of time, each before the timeout (${typeof b.timeout === 'string' ? b.timeout : '24h'}); ${step.after} is not`);
-      last = Math.max(last, s);
+      if (s <= last || s >= wait) break;
+      last = s;
     }
   }
   if (b.on_expire !== undefined && b.on_expire !== 'reject' && b.on_expire !== 'deny') {

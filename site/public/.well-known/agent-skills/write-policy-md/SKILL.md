@@ -147,8 +147,11 @@ are enforced for those calls. Shell commands are read best effort: the hook cann
 only known at run time, scripts in files, or programs that build commands from input. File
 rules apply to the file tools and to commands whose words name the file (`>`, `>>`, `tee`,
 `cp`, `sed -i` and the like).
-Rules that read `env` or `context`, or name other actions, and every rule for Codex, Cursor and Copilot,
-reach the tool as advice text. `json` writes `.policyascode/policy.json` for any agent or
+For Codex, `build` adds the same kind of hook to `.codex/hooks.json`. It checks shell commands,
+git pushes, patch edits and MCP calls, and it denies where Claude Code would ask. A person must
+trust the project and review the hook in Codex once. Rules that read `env` or `context` or name
+other actions, and every rule for Copilot and for Cursor (unless built with the experimental
+`--cursor-hook`), reach the tool as advice text. `json` writes `.policyascode/policy.json` for any agent or
 framework.
 
 ## Asking the policy at run time

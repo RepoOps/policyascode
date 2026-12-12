@@ -207,6 +207,9 @@ too. `validate` and `build` print a warning for each old key and name the new on
 A pattern written for the new names, such as `code.*` or `code.branch.*`, also covers a
 push named with the old key.
 
+The hub has no old names. A rule with an old key never matches there, so use the new keys in a
+file you push. `policyascode validate --for-push` makes an old key an error.
+
 Other keys are free for you and for tools to define. Keep them short and stable, and put
 the most general part first (`payment.refund`, not `refund.payment`), so `*` patterns work.
 
@@ -219,6 +222,9 @@ Expression Language). It reads three inputs:
 - `env`, a word that names the environment, such as `production` or `test`. The hub takes it
   from the API key, and the CLI takes it from `--env`. Without one it is null.
 - `context`, a map of facts about where the action runs, such as `context.ci`.
+
+On the hub, `env` is only ever `production` or `test`, and `context` is always empty. So a rule that
+reads `context`, or compares `env` with another word, decides only where the file is read locally.
 
 | Part | Form |
 |---|---|
@@ -262,7 +268,9 @@ word.
 the hub fills them in. Anywhere else each one is null. The functions `business_hours()` and
 `matches()` are reserved the same way, and anywhere else each call is false. A tool should warn
 that such a rule decides fully only on the hub. Do not put `!` before a reserved call in an
-`auto_approve` rule: away from the hub it is always true.
+`auto_approve` rule: away from the hub it is always true. The same goes for `!` before a
+comparison with `env`, `context` or a reserved name, which is true when the value is missing, so a
+tool should warn about it.
 
 A path the action did not send is `null`, and any comparison with `null` is false. So
 `args.amount > 100` is false when the action sends no `amount`, and so is

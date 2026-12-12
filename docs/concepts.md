@@ -27,17 +27,19 @@ A rule is only as strong as the thing that checks it. There are three cases.
 
 | Where the rule lands | What happens | Example |
 |---|---|---|
-| A hook or setting the tool runs before each action | Enforced by the tool | Claude Code runs the policyascode `PreToolUse` hook, which denies `git push --force origin main` |
+| A hook or setting the tool runs before each action | Enforced by the tool | Claude Code and Codex run the policyascode `PreToolUse` hook, which denies `git push --force origin main` |
 | A system that holds actions for approval | Enforced by that system | PromptReports reads the same rules and holds an action until the approvers answer |
-| Text in an instructions file | Advice only | The rules summary in `AGENTS.md`, `.cursor/rules/policy.mdc` or `copilot-instructions.md` |
+| Text in an instructions file | Advice only | The rules summary in `.cursor/rules/policy.mdc` or `copilot-instructions.md` |
 
-Today only the Claude Code target enforces rules. Its hook checks tool calls against
-POLICY.md before they run: shell commands (read best effort), git pushes, the file tools and
-the files a command names, web fetches and searches, and MCP tool calls. A rule on an action no tool call maps to, such as
-`code.deploy.production`, or one that reads `env` or `context`, stays advice. Codex, Cursor and Copilot get every
-rule as text; Codex and Cursor now offer hooks, which are the next targets. `policyascode build` prints a table with the
-split for each target, so you never have to guess. See [Compilers](compilers.md) for the
-details.
+The Claude Code and Codex targets enforce rules with a hook that checks tool calls against
+POLICY.md before they run. In Claude Code it sees shell commands (read best effort), git
+pushes, the file tools and the files a command names, web fetches and searches, and MCP tool
+calls. In Codex it sees shell commands, git pushes, patch edits and MCP tool calls, and it denies
+where Claude Code would ask. Cursor gets every rule as text, and `build --cursor-hook` adds
+experimental hooks. Copilot gets text only. A rule on an action no tool call maps to, such as
+`code.deploy.production`, or one that reads `env` or `context`, stays advice everywhere.
+`policyascode build` prints a table with the split for each target. See
+[Compilers](compilers.md) for the details.
 
 An agent framework, or your own code, can also enforce the rules by reading
 `POLICY.md` before it acts. [For tool builders](for-tool-builders.md) shows how.

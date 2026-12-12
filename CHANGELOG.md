@@ -8,6 +8,15 @@ All notable changes to this project are listed here. The format follows
 
 ## [0.4.0] - 2026-12-12
 
+### Security
+
+- The hooks ignored a folder `POLICY.md` that had an error, without a word. A typing mistake in
+  any rule, or a folder file on another spec version than the org file, turned every `deny` and
+  `require_approval` rule of that folder off, and only the org file's rules applied. The Claude
+  Code and Cursor hooks now ask before each call in that folder and say what to fix, and the Codex
+  hook denies it. A `POLICY.md` that is another kind of document is still ignored. Versions 0.2.0
+  and 0.3.0 have this problem. If you use folder files, run `policyascode validate` on each one.
+
 ### Added
 
 - Spec 0.2 ([RFC 0001](rfcs/0001-spec-0.2.md)). A file opts in with `spec: "0.2"`. `env` is a word
@@ -27,8 +36,13 @@ All notable changes to this project are listed here. The format follows
   a rule that can auto-approve a listed key is an error.
 - `policyascode validate --for-push` also fails on what PromptCompute refuses at push: a
   `default: auto_approve` that reaches a critical key, a role it does not know, a duration
-  outside 1 second to 90 days, and a few more. Without the flag those are warnings in a 0.2 file.
-- `--env <word>` for `test`, `mcp` and `hook`.
+  outside 1 second to 90 days, a key that starts with `*.`, a `glob()` pattern that is not written
+  out, and its size limits. Without the flag those are warnings in a 0.2 file. With it, an old
+  action key is an error too, and a rule that reads `context` or an `env` the hub never has gets a
+  warning, because the hub takes such a rule and it never works there.
+- In a 0.2 file, `validate` warns when an `auto_approve` rule puts `!` before `env`, `context` or a
+  name only the hub fills in. A missing value then approves.
+- `--env <word>` for `test`, `mcp` and `hook`. In `mcp` it wins over an `env` the caller sends.
 - The JSON Schema for 0.2, at https://policyascode.com/schema/v0.2.json. The package ships the
   0.1 schema as `policy.schema.v0.1.json`.
 

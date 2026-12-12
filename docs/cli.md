@@ -30,7 +30,7 @@ downloads a single package.
 |---|---|
 | `--cwd <dir>` | Run as if started in `<dir>`. The CLI reads `<dir>/POLICY.md` and follows its `extends` chain. |
 | `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts`, which runs it as code (see [The policy as code](#the-policy-as-code-policyconfigts)). |
-| `--env <word>` | The word a spec 0.2 policy reads as `env`, such as `production`. For `test` (a case's own `env` wins), `mcp` and `hook`. Since 0.4.0. |
+| `--env <word>` | The word a spec 0.2 policy reads as `env`, such as `production`. For `test` (a case's own `env` wins), `mcp` (it wins over an `env` the caller sends) and `hook`. Since 0.4.0. |
 | `--no-target-packages` | Fail when a target is not built in, and load no `policyascode-target-<name>` package. For `build`, `diff` and `watch`; use it in CI. |
 | `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
@@ -55,7 +55,8 @@ policyascode init
 
 `init` looks for the files your tools read: `CLAUDE.md`, `.claude/`, `AGENTS.md`,
 `.cursor/` and `.github/copilot-instructions.md`. It writes a starter `POLICY.md` that keeps
-the prose already in those files and adds two starter rules with tests.
+the prose already in those files and adds two starter rules with tests. It writes spec 0.1; see
+[What changed in 0.2](spec.md#what-changed-in-02) to move a file to 0.2.
 
 It also looks for the AI coding tools installed on this machine: Claude Code, Codex,
 Cursor, GitHub Copilot, Gemini CLI, goose, Aider, OpenCode, Continue and Cline. It checks
@@ -404,10 +405,16 @@ Warnings print in the same form and do not fail the run.
 
 PromptCompute, the hub, is stricter than a local check needs to be. It refuses a `default` of
 `auto_approve` that reaches an action on the [critical key list](spec.md#critical-classes), an
-org file with no `default`, a `role:` it does not know, a wait outside 1 second to 90 days, and
-rule ids with capital letters. In a spec 0.2 file `validate` warns about these; with
-`--for-push` they are errors, in a 0.1 file too. Run it before you push, or in CI for a policy
-you push.
+org file with no `default`, a `role:` it does not know, a wait outside 1 second to 90 days, a
+rule id with capital letters, an action key that starts with `*.`, a `glob()` pattern that is not
+written out, and more than 200 rules or 5 escalation steps. In a spec 0.2 file `validate` warns
+about these; with `--for-push` they are errors, in a 0.1 file too. Run it before you push, or in
+CI for a policy you push.
+
+Three more checks run only with `--for-push`, because the hub takes the rule and it does not work
+there. An [old action key](spec.md#old-action-keys) such as `git.push` is an error: the hub has no
+old names, so the rule never matches. A rule that reads `context`, or compares `env` with a word
+other than `production` or `test`, is a warning. And a chain may hold only two files.
 
 ## mcp
 

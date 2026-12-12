@@ -85,7 +85,9 @@ The hook reads the `POLICY.md` in the folder the session started in (`CLAUDE_PRO
 or the nearest one above it, up to the folder that holds `.git`. Without
 `CLAUDE_PROJECT_DIR` it starts from the git root of the call's working folder. A folder
 `POLICY.md` nearer to the work counts only when its `extends` chain reaches that file, so a
-file dropped into a folder can add rules but never replace the policy.
+file dropped into a folder can add rules but never replace the policy. If the nearest folder
+file has an error, the hook asks before every call in that folder and says what to fix, because
+a rule in it may apply. A `POLICY.md` that is plainly another kind of document is ignored.
 
 ### Built-in protections
 

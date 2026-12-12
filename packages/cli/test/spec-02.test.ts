@@ -1,4 +1,6 @@
 // Spec 0.2, item by item (rfcs/0001-spec-0.2.md).
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -13,6 +15,8 @@ import { criticalClasses, criticalKeys, loadSchema } from '../src/schema/index.j
 import { checkSection } from '../src/schema/sections.js';
 import { renderBody } from '../src/targets/common.js';
 import { policyJson } from '../src/targets/json/index.js';
+import { loadPolicy } from '../src/merge/index.js';
+import { createPolicyServer } from '../src/mcp/server.js';
 import { cleanup, cli, policyFrom, tempDir } from './helpers.js';
 
 interface Parts {
@@ -195,6 +199,110 @@ describe('validate --for-push', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain('is valid for the hub');
     expect((await cli(['build', '--for-push'])).err).toContain('--for-push works with validate');
+  });
+});
+
+describe('validate --for-push refuses what the hub refuses', () => {
+  const push = (rules: string, extra: Record<string, string> = {}, entry?: string) =>
+    loadPolicy(entry ?? 'POLICY.md', { cwd: process.cwd(), forPush: true, readFile: (abs) => ({ 'POLICY.md': text({ rules }), ...extra })[abs.replace(/\\/g, '/').split('/').slice(-(entry?.split('/').length ?? 1)).join('/')] });
+  const found = (rules: string) => push(rules).diagnostics.map((d) => `${d.severity} ${d.code}`);
+  const deny = (action: string, when?: string) => `- { id: a, match: { action: "${action}"${when ? `, when: "${when}"` : ''} }, effect: deny }`;
+
+  it.each([
+    ['an old key', deny('git.push'), 'error action/old-key'],
+    ['an old key through a wildcard', deny('git.*'), 'error action/old-key'],
+    ['an old shell key', deny('shell.exec'), 'error action/old-key'],
+    ['a leading star', deny('*.push'), 'error push/action'],
+    ['context', deny('a.b', "context.ci == 'true'"), 'warning push/context'],
+    ['an env the hub never has', deny('a.b', "env == 'prod'"), 'warning push/env'],
+    ['one in a list', deny('a.b', "env in ['production', 'staging']"), 'warning push/env'],
+    ['a pattern from args', deny('a.b', 'glob(args.p, args.q)'), 'error push/glob'],
+    ['a long pattern', deny('a.b', `glob(args.p, '${'a'.repeat(201)}')`), 'error push/glob'],
+    ['nine wildcards', deny('a.b', "glob(args.p, '*a*a*a*a*a*a*a*a*')"), 'error push/glob'],
+    ['a long condition', deny('a.b', `args.a == '${'x'.repeat(2000)}'`), 'error push/when'],
+    ['a bad group name', '- { id: a, match: { action: a.b }, effect: require_approval, approvers: ["group:a/b!"] }', 'error push/approver'],
+    ['six steps', `- { id: a, match: { action: a.b }, effect: require_approval, approvers: ["role:owner"], escalate: [${[1, 2, 3, 4, 5, 6].map((h) => `{ after: ${h}h, to: "role:admin" }`).join(', ')}] }`, 'error push/escalate'],
+    ['a step after the timeout', '- { id: a, match: { action: a.b }, effect: require_approval, approvers: ["role:owner"], timeout: 1h, escalate: [{ after: 2h, to: "role:admin" }] }', 'error push/escalate'],
+    ['201 rules', Array.from({ length: 201 }, (_, i) => `- { id: r${i}, match: { action: a.b }, effect: deny }`).join('\n'), 'error push/rules'],
+  ])('%s', (_name, rules, code) => {
+    expect(found(rules)).toContain(code);
+  });
+
+  it('now compared with text, next to the warning every file gets', () => {
+    expect(found(deny('a.b', "now > '2026'"))).toContain('error push/now');
+  });
+
+  it('takes the two words the hub has, a star alone or inside, and the new keys', () => {
+    for (const rules of [deny('a.b', "env == 'production'"), deny('a.b', "env in ['production', 'test']"), deny('*'), deny('code.*.production'), deny('code.branch.push'), deny('mcp.GitHub.create-issue')]) expect(found(rules), rules).toEqual([]);
+  });
+
+  it('refuses a chain of three files', () => {
+    const child = (parent: string) => `---\npolicy: c\nspec: "0.2"\nextends: ${parent}\n---\n`;
+    const files: Record<string, string> = { 'P0.md': text({}), 'P1.md': child('P0.md'), 'P2.md': child('P1.md') };
+    const load3 = (entry: string) => loadPolicy(entry, { cwd: process.cwd(), forPush: true, readFile: (abs) => files[/P\d\.md$/.exec(abs)?.[0] ?? ''] });
+    expect(load3('P1.md').diagnostics).toEqual([]);
+    expect(load3('P2.md').diagnostics.map((d) => d.code)).toEqual(['push/overlays']);
+  });
+
+  it('a plain 0.1 validate says none of it', () => {
+    const p = policyFrom({ 'POLICY.md': `---\npolicy: t\ndefault: { effect: deny }\n---\n\`\`\`rules\n${deny('a.b', "env.x == 'y' || glob(args.p, args.q)")}\n\`\`\`\n` });
+    expect(p.diagnostics).toEqual([]);
+  });
+});
+
+describe('an approval that a missing value would give', () => {
+  const allow = (when: string, effect = 'auto_approve') => `- { id: a, match: { action: x.y, when: "${when}" }, effect: ${effect} }`;
+
+  it('warns on "!" before env, context and hosted names in an auto_approve rule', () => {
+    for (const when of ["!(env == 'production')", "!(context.prod == 'x')", '!(cost > 100)', '!business_hours()', "args.a && !(env == 'test')"]) {
+      expect(codes({ rules: allow(when) }), when).toContain('when/negated-missing');
+      expect(codes({ rules: allow(when, 'deny') }), when).not.toContain('when/negated-missing');
+    }
+    for (const when of ["env == 'test'", "env != 'production'", '!args.force']) expect(codes({ rules: allow(when) }), when).not.toContain('when/negated-missing');
+  });
+});
+
+describe('where the default warning shows', () => {
+  it('validate says it once, and build, test and diff do not', async () => {
+    const dir = tempDir();
+    try {
+      writeFileSync(join(dir, 'POLICY.md'), text({ fm: 'default: { effect: auto_approve }', tests: '- { action: x.y, expect: auto_approve }' }));
+      expect((await cli(['validate', '--cwd', dir])).err.match(/critical\/default/g)).toHaveLength(1);
+      for (const c of ['build', 'test', 'diff']) expect((await cli([c, '--cwd', dir])).err, c).not.toContain('critical/default');
+    } finally {
+      cleanup(dir);
+    }
+  });
+});
+
+describe('mcp and the 0.2 env', () => {
+  const ask = async (env: unknown, word?: string) => {
+    const dir = tempDir();
+    try {
+      writeFileSync(join(dir, 'POLICY.md'), text({ fm: 'default: { effect: auto_approve }', rules: `- { id: prod, match: { action: x.y, when: "env == 'production'" }, effect: deny }` }));
+      const server = createPolicyServer({ cwd: dir, version: 'test', ...(word ? { env: word } : {}) });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 't', version: '1' });
+      await Promise.all([server.connect(a), client.connect(b)]);
+      const r = await client.callTool({ name: 'policy_explain', arguments: { action: 'x.y', ...(env !== undefined ? { env } : {}) } });
+      await client.close();
+      return { error: r.isError === true, text: (r.content as Array<{ text: string }>)[0]!.text };
+    } finally {
+      cleanup(dir);
+    }
+  };
+
+  it('--env wins over the env a caller sends', async () => {
+    expect((await ask('test', 'production')).text).toContain('"deny"');
+    expect((await ask(undefined, 'production')).text).toContain('"deny"');
+    expect((await ask('production')).text).toContain('"deny"');
+    expect((await ask('test')).text).toContain('"auto_approve"');
+  });
+
+  it('refuses a map', async () => {
+    const r = await ask({ stage: 'production' });
+    expect(r.error).toBe(true);
+    expect(r.text).toContain('env is a word');
   });
 });
 
