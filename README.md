@@ -140,6 +140,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode learn` | Suggests rules, with tests, from your local agent session logs. Sends nothing; writes only with `--write`. |
 | `policyascode watch` | Rebuilds every file each time POLICY.md or a file it extends changes. |
 | `policyascode say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
+| `policyascode conformance` | Runs the checks every compiler target must pass, on the built-in targets and on `policyascode-target-<name>` packages. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
 | `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |

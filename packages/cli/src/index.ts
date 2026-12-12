@@ -9,3 +9,6 @@ export { runTests } from './commands/test.js';
 export { explain, createPolicyServer } from './mcp/server.js';
 export { definePolicy, renderConfig, loadConfigFile, CONFIG_FILES } from './config/index.js';
 export type { PolicyConfig, ConfigSection, RuleInput, TestInput } from './config/index.js';
+export { runConformance, CHECKS as CONFORMANCE_CHECKS, FIXTURES as CONFORMANCE_FIXTURES, memoryContext } from './conformance/index.js';
+export type { ConformanceReport, CheckResult } from './conformance/index.js';
+export { discoverTargets, findTargetPackages, TARGET_PACKAGE } from './targets/discover.js';

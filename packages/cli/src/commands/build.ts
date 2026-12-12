@@ -1,13 +1,14 @@
 import { TargetError } from '../targets/index.js';
-import { UsageError, compileAll, fsContext, loadOrReport, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
+import { UsageError, compileAll, fsContext, loadOrReport, projectTargets, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
 
 export async function buildCommand(opts: CommandOptions): Promise<number> {
-  const policy = await loadOrReport(opts);
+  const extra = await projectTargets(opts);
+  const policy = await loadOrReport(opts, false, extra.map((t) => t.name));
   if (!policy) return 1;
   const ctx = fsContext(opts.cwd, opts);
   let compiled;
   try {
-    compiled = compileAll(policy, ctx, selectTargets(policy, ctx, opts.target));
+    compiled = compileAll(policy, ctx, selectTargets(policy, ctx, opts.target, extra));
   } catch (e) {
     if (e instanceof UsageError || e instanceof TargetError) {
       opts.io.err(`error: ${e.message}`);
