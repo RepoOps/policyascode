@@ -7,6 +7,7 @@ import { jsonLd } from '../lib/json-ld.mjs';
 import { markdownPath } from '../lib/agent-pages.mjs';
 // Inlined so agents that read the page source see the WebMCP tools.
 import webmcp from '../lib/webmcp.js?raw';
+import tables from '../lib/tables.js?raw';
 
 interface Props {
   title?: string;
@@ -68,5 +69,6 @@ const structured = markdown ? jsonLd({ pathname, title: title ?? fullTitle, desc
     </main>
     <SiteFooter />
     <script is:inline set:html={webmcp} />
+    <script is:inline set:html={tables} />
   </body>
 </html>

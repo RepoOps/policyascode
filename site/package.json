@@ -10,7 +10,8 @@
     "preview": "astro preview",
     "check:dashes": "node scripts/check-dashes.mjs",
     "agent:sync": "node scripts/agent-routes.mjs",
-    "check:agent": "node scripts/check-agent-files.mjs"
+    "check:agent": "node scripts/check-agent-files.mjs",
+    "test:visual": "node test/visual/compare.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",
@@ -19,5 +20,8 @@
     "turndown": "^7.2.5",
     "turndown-plugin-gfm": "^1.0.2",
     "unist-util-visit": "^5.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

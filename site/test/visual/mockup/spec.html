@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The POLICY.md format | policyascode</title>
+<!-- Drawn by scripts/policyascode-mockup.mjs from source/FormatSpec.dc.html. Edit the source, then run the script. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F7F4}
+a{color:#0B6E4F}a:hover{color:#084D37}
+pre{margin:0}
+</style>
+<style>th[data-sort]{cursor:pointer;user-select:none}th[aria-sort="ascending"]::after{content:" \25B2";font-size:10px}th[aria-sort="descending"]::after{content:" \25BC";font-size:10px}tr[data-href]{cursor:pointer}tr[data-href]:hover td{background:#FAFAF7}@media (prefers-color-scheme: dark){body{background:#0F1113!important}a{color:#7BC8A4}a:hover{color:#A6DCC2}[style*="background: #F7F7F4"]{background:#0F1113!important}[style*="background: #FFFFFF"]{background:#171A1E!important}[style*="background: #EAF4EF"]{background:#12241D!important}[style*="background: #FFF1DE"]{background:#2A2116!important}[style*="background: #15171A"][style*="color: #FFFFFF"]{background:#EEF0F2!important;color:#15171A!important}[style*="color: #15171A"]{color:#EEF0F2!important}[style*="color: #3D434B"]{color:#C4C9D0!important}[style*="color: #4A5058"]{color:#9AA3AD!important}[style*="color: #0B6E4F"]{color:#7BC8A4!important}[style*="color: #C9C9C1"]{color:#3A4048!important}[style*="color: #8A4B00"]{color:#F6C98A!important}[style*="solid #E2E2DC"]{border-color:#2A2F35!important}[style*="solid #EEEEE8"]{border-color:#22262B!important}[style*="solid #C9C9C1"],[style*="dashed #C9C9C1"]{border-color:#3A4048!important}[style*="solid #B9D8CB"]{border-color:#2C5A46!important}[style*="solid #F2C98B"]{border-color:#6B4A1E!important}[style*="solid #4A5058"]{border-color:#9AA3AD!important}svg [stroke="#0B6E4F"]{stroke:#7BC8A4}tr[data-href]:hover td{background:#1D2125!important}}</style>
+</head>
+<body>
+<div style="font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F7F7F4; min-height: 100vh">
+<div style="width: 100%; font-family: Inter, system-ui, sans-serif; color: #15171A">
+<nav aria-label="PromptReports family" style="background: #14161A; color: #C4C9D0; font-size: 12px; line-height: 1.4">
+<div style="max-width: 1200px; margin: 0 auto; padding: 6px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px">
+<strong style="color: #EEF0F2; font-weight: 600">PromptReports family</strong>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; flex: 1 1 auto">
+<a href="https://promptreports.ai/" title="One MCP server, console and bill for the family" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #6FC1A6"></span>PromptReports</a>
+<a href="#" aria-current="page" title="You are here: POLICY.md, free and open source" style="color: #FFFFFF; text-decoration: none; display: flex; align-items: center; gap: 6px; font-weight: 600"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #7BC8A4; box-shadow: 0 0 0 2px #14161A, 0 0 0 3px #7BC8A4"></span>policyascode</a>
+<a href="https://contextfile.ai/" title="Reviewed context and memory for agents" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #6CC4B2"></span>ContextFile</a>
+<a href="https://repoops.ai/" title="Repo brain: lessons, errors and incident tracing" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #FBBF24"></span>RepoOps</a>
+<a href="https://salesascode.com/" title="Deals and outreach run by agents" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #5FD39C"></span>Sales as Code</a>
+<a href="https://commitops.ai/" title="The ledger of what you promised customers" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #93A0FF"></span>CommitOps</a>
+<a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8EA6FF"></span>PromptCompute</a>
+<a href="https://aisourceoftruth.com/" title="Signed records of what was true and when" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8FB4DC"></span>AI Source of Truth</a>
+</div>
+<a href="https://promptreports.ai/id/" title="One sign-in for people and agents at every family product" style="color: #C4C9D0; text-decoration: none">One sign-in: PromptReports ID</a>
+</div>
+</nav>
+<header style="border-bottom: 1px solid #E2E2DC; background: #FFFFFF">
+<div style="max-width: 1200px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+<a href="home.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #15171A">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="#0B6E4F" stroke-width="2"/><path d="M8 10l4 4-4 4M14 18h6" stroke="#0B6E4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">policyascode</span>
+</a>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 20px; flex: 1 1 auto; font-size: 15px">
+<a href="spec.html" style="color: #3D434B; text-decoration: none">Format</a>
+<a href="compilers.html" style="color: #3D434B; text-decoration: none">Compilers</a>
+<a href="docs.html" style="color: #3D434B; text-decoration: none">Docs</a>
+<a href="terraform.html" style="color: #3D434B; text-decoration: none">Terraform</a>
+<a href="trust.html" style="color: #3D434B; text-decoration: none">Trust</a>
+<a href="https://github.com/" style="color: #3D434B; text-decoration: none">GitHub</a>
+</nav>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<a href="https://app.promptreports.ai/" style="padding: 12px 16px; border-radius: 8px; color: #15171A; text-decoration: none; font-weight: 500; font-size: 15px">Sign in</a>
+<a href="docs.html" style="padding: 12px 18px; border-radius: 8px; background: #15171A; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 15px">Get started free</a>
+</div>
+</div>
+</header>
+</div>
+
+<div style="max-width: 1200px; margin: 0 auto; padding: 40px 24px 72px; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+
+<nav aria-label="Spec sections" style="flex: 1 1 200px; max-width: 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px">
+<a href="docs.html" style="text-decoration: none; font-size: 13px; margin-bottom: 10px">&#8592; Docs library</a>
+<strong style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #4A5058; margin-bottom: 4px">Format spec v0.1</strong>
+<a href="#layout" style="text-decoration: none; color: #15171A; padding: 6px 0">1. File layout</a>
+<a href="#front" style="text-decoration: none; color: #15171A; padding: 6px 0">2. Front matter</a>
+<a href="#prose" style="text-decoration: none; color: #15171A; padding: 6px 0">3. Prose</a>
+<a href="#rules" style="text-decoration: none; color: #15171A; padding: 6px 0">4. rules blocks</a>
+<a href="#fields" style="text-decoration: none; color: #15171A; padding: 6px 0">5. Rule fields</a>
+<a href="#tests" style="text-decoration: none; color: #15171A; padding: 6px 0">6. tests blocks</a>
+<a href="#merge" style="text-decoration: none; color: #15171A; padding: 6px 0">7. Merging files</a>
+<a href="#critical" style="text-decoration: none; color: #15171A; padding: 6px 0">8. Critical classes</a>
+<a href="#versions" style="text-decoration: none; color: #15171A; padding: 6px 0">9. Versions</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 40px; font-size: 16px; line-height: 1.6; color: #3D434B">
+
+<header style="display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #0B6E4F" title="Version 0.1 of the spec; the JSON Schema checks the rules and tests blocks">SPEC &#183; v0.1 draft &#183; JSON Schema: policy.schema.json</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 44px; letter-spacing: -0.02em; color: #15171A">The POLICY.md format</h1>
+<p style="margin: 0; font-size: 18px">A POLICY.md is a Markdown file with three kinds of content. Prose is guidance an agent reads. A fenced <code style="font-family: 'JetBrains Mono', monospace; font-size: 15px" title="A fenced block of rules; these are enforced">rules</code> block is enforced. A fenced <code style="font-family: 'JetBrains Mono', monospace; font-size: 15px" title="A fenced block of test cases that prove the rules">tests</code> block proves the rules do what you meant. The rules use the PromptCompute approval rule format, so a file that works here works there.</p>
+</header>
+
+<section id="layout" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">1. File layout</h2>
+<p style="margin: 0">The file sits at the root of a repo, or in any folder to cover that folder. An org file can live in its own repo and be named in <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px" title="Front matter field: the parent POLICY.md this file may only tighten">extends</code>.</p>
+<pre style="background: #111418; color: #E6E8EB; border-radius: 10px; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto">repo/
+  POLICY.md               <span style="color: #7C8590">the repo's rules</span>
+  services/billing/
+    POLICY.md             <span style="color: #7C8590">tighter rules for this folder</span>
+  .policyascode/
+    build/                <span style="color: #7C8590">compiled files, safe to commit or ignore</span></pre>
+</section>
+
+<section id="front" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">2. Front matter</h2>
+<div style="overflow-x: auto; background: #FFFFFF; border: 1px solid #E2E2DC; border-radius: 10px">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 520px">
+<thead><tr style="text-align: left; background: #F7F7F4; color: #15171A"><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Field">Field</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Required">Required</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Meaning">Meaning</th></tr></thead>
+<tbody>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of policy"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Front matter field: the policy's name">policy</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Required, policy: Yes">Yes</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, policy: The policy's name">The policy's name</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of applies_to"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Front matter field: the tools to compile for">applies_to</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Required, applies_to: No">No</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, applies_to: Tools to compile for; all known tools when left out">Tools to compile for; all known tools when left out</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of extends"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Front matter field: the parent POLICY.md this file may only tighten">extends</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Required, extends: No">No</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, extends: A parent POLICY.md by path or URL; this file may only tighten it">A parent POLICY.md by path or URL; this file may only tighten it</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of default"><td style="padding: 10px 14px; font-family: 'JetBrains Mono', monospace" title="Front matter field: the rule for any action no rule matches">default</td><td style="padding: 10px 14px" title="Required, default: Org file only">Org file only</td><td style="padding: 10px 14px" title="Meaning, default: The rule for any action no rule matches">The rule for any action no rule matches</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="prose" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">3. Prose</h2>
+<p style="margin: 0">Everything outside a fenced block is guidance. Compilers copy it into the files each tool reads (CLAUDE.md, AGENTS.md, Cursor rules, Copilot instructions). A heading and the prose under it travel with any rules block in the same section, so an agent asking why a rule exists gets that paragraph back. Prose never allows or blocks anything.</p>
+</section>
+
+<section id="rules" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">4. rules blocks</h2>
+<p style="margin: 0">A fenced block tagged <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px" title="A fenced block of rules; these are enforced">rules</code> holds a YAML list of rules. Rules from every block are checked in file order, and the first match wins.</p>
+<pre style="background: #111418; color: #E6E8EB; border-radius: 10px; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto"><span style="color: #7BC8A4">```rules</span>
+- id: refund-small
+  match: { action: "payment.refund", when: "args.amount &lt;= 50.0" }
+  effect: auto_approve
+- id: wires
+  match: { action: "bank.transfer.send" }
+  effect: require_approval
+  approvers: [role:owner]
+  required_approvals: 2
+  risk: critical
+  on_expire: deny
+<span style="color: #7BC8A4">```</span></pre>
+</section>
+
+<section id="fields" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">5. Rule fields</h2>
+<div style="overflow-x: auto; background: #FFFFFF; border: 1px solid #E2E2DC; border-radius: 10px">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 600px">
+<thead><tr style="text-align: left; background: #F7F7F4; color: #15171A"><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Field">Field</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Values">Values</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Meaning">Meaning</th></tr></thead>
+<tbody>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of id"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: the rule's name, shown on every decision">id</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, id: text">text</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, id: Unique in the merged policy; shown on every decision">Unique in the merged policy; shown on every decision</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of match.action"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: the actions the rule covers">match.action</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, match.action: action key, * allowed">action key, <code>*</code> allowed</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, match.action: Which actions the rule covers, for example code.deploy.*">Which actions the rule covers, for example <code>code.deploy.*</code></td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of match.when"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: a condition on the action's arguments">match.when</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, match.when: expression">expression</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, match.when: A condition on args, env and time, for example size(args.to) &gt; 50">A condition on <code>args</code>, <code>env</code> and time, for example <code>size(args.to) &gt; 50</code></td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of effect"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: what happens on a match">effect</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, effect: auto_approve, require_approval, deny">auto_approve, require_approval, deny</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, effect: What happens on a match">What happens on a match</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of approvers"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: who may approve">approvers</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, approvers: group:name, role:name">group:name, role:name</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, approvers: Who may approve">Who may approve</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of required_approvals"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: how many people must approve">required_approvals</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, required_approvals: number">number</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, required_approvals: Different people needed; any reject ends it">Different people needed; any reject ends it</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of timeout"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: how long a request waits">timeout</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, timeout: duration">duration</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, timeout: How long a request waits">How long a request waits</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of escalate"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: who else gets the request, and when">escalate</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, escalate: list of after, to">list of after, to</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, escalate: Who else gets the request, and when">Who else gets the request, and when</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of on_expire"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace" title="Rule field: what happens when nobody answers in time">on_expire</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Values, on_expire: reject, deny">reject, deny</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Meaning, on_expire: An unanswered request never approves">An unanswered request never approves</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json" title="Opens the source of risk"><td style="padding: 10px 14px; font-family: 'JetBrains Mono', monospace" title="Rule field: raises the risk floor of the action">risk</td><td style="padding: 10px 14px" title="Values, risk: high, critical">high, critical</td><td style="padding: 10px 14px" title="Meaning, risk: Raises the floor; it can never lower an action's own risk">Raises the floor; it can never lower an action's own risk</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="tests" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">6. tests blocks</h2>
+<p style="margin: 0">Each test names an action and its arguments and the effect you expect. <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px" title="Runs the tests blocks and fails on a miss">policyascode test</code> fails when the merged policy gives anything else.</p>
+<pre style="background: #111418; color: #E6E8EB; border-radius: 10px; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto"><span style="color: #7BC8A4">```tests</span>
+- action: payment.refund
+  args: { amount: 40 }
+  expect: auto_approve
+- action: payment.refund
+  args: { amount: 900 }
+  expect: require_approval
+<span style="color: #7BC8A4">```</span></pre>
+</section>
+
+<section id="merge" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">7. Merging files</h2>
+<p style="margin: 0">The org file comes first, then each folder file down to the file being changed. A child file may only add a deny or a require_approval, or narrow who approves. A child rule that would loosen a parent rule fails validation and names the parent rule.</p>
+</section>
+
+<section id="critical" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">8. Critical classes</h2>
+<p style="margin: 0">The six critical classes (code, access, credentials, money, members and publishing) always wait for a person when the policy runs through PromptReports. A file may route them to approvers. It cannot let them through on its own, and validation says so.</p>
+</section>
+
+<section id="versions" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">9. Versions</h2>
+<p style="margin: 0">The spec follows semantic versioning. A file can pin the version it was written for with <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px" title="Front matter line that pins the format version">spec: 0.1</code> in its front matter. Changes to the format go through public proposals; see Contributing in the docs.</p>
+</section>
+
+</main>
+</div>
+
+<footer style="width: 100%; font-family: Inter, system-ui, sans-serif; background: #FFFFFF; border-top: 1px solid #E2E2DC; color: #3D434B">
+<div style="max-width: 1200px; margin: 0 auto; padding: 48px 24px 28px; display: flex; flex-direction: column; gap: 36px">
+
+<div style="display: flex; flex-wrap: wrap; gap: 40px">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<a href="home.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #15171A">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="#0B6E4F" stroke-width="2"/><path d="M8 10l4 4-4 4M14 18h6" stroke="#0B6E4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px">policyascode</span>
+</a>
+<p style="margin: 0; font-size: 14px; line-height: 1.55; max-width: 280px">One POLICY.md for every AI coding agent. Free and open source, made by PromptReports.</p>
+<code style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #0B6E4F" title="Runs the policyascode CLI without installing it">npx policyascode</code>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Product</h2>
+<a href="home.html" style="color: #3D434B; text-decoration: none">Overview</a>
+<a href="spec.html" style="color: #3D434B; text-decoration: none">Format spec</a>
+<a href="compilers.html" style="color: #3D434B; text-decoration: none">Compiler interface</a>
+<a href="terraform.html" style="color: #3D434B; text-decoration: none">Terraform provider</a>
+<a href="Docs.dc.html#cli" style="color: #3D434B; text-decoration: none">CLI reference</a>
+<a href="Docs.dc.html#changelog" style="color: #3D434B; text-decoration: none">Changelog</a>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Docs</h2>
+<a href="docs.html" style="color: #3D434B; text-decoration: none">Documentation library</a>
+<a href="Docs.dc.html#start" style="color: #3D434B; text-decoration: none">Quickstart</a>
+<a href="Docs.dc.html#guides" style="color: #3D434B; text-decoration: none">Guides by tool</a>
+<a href="Docs.dc.html#examples" style="color: #3D434B; text-decoration: none">Example policies</a>
+<a href="Docs.dc.html#mcp" style="color: #3D434B; text-decoration: none">policy_explain for agents</a>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Open source</h2>
+<a href="https://github.com/" style="color: #3D434B; text-decoration: none">GitHub</a>
+<a href="Docs.dc.html#contributing" style="color: #3D434B; text-decoration: none">Contributing</a>
+<a href="Docs.dc.html#rfcs" style="color: #3D434B; text-decoration: none">Format proposals (RFCs)</a>
+<a href="Docs.dc.html#conduct" style="color: #3D434B; text-decoration: none">Code of conduct</a>
+<a href="Trust.dc.html#license" style="color: #3D434B; text-decoration: none">License</a>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Trust</h2>
+<a href="trust.html" style="color: #3D434B; text-decoration: none">Trust center</a>
+<a href="Trust.dc.html#data" style="color: #3D434B; text-decoration: none">What the CLI reads and sends</a>
+<a href="Trust.dc.html#enforced" style="color: #3D434B; text-decoration: none">What is enforced</a>
+<a href="Trust.dc.html#security" style="color: #3D434B; text-decoration: none">Report a security issue</a>
+<a href="https://promptreports.ai/privacy/" style="color: #3D434B; text-decoration: none">Privacy</a>
+<a href="https://promptreports.ai/terms/" style="color: #3D434B; text-decoration: none">Terms</a>
+</div>
+</div>
+
+<div style="border: 1px solid #E2E2DC; border-radius: 12px; padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; background: #F7F7F4">
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<strong style="font-size: 15px; color: #15171A">When your team needs more than a file</strong>
+<span style="font-size: 14px; line-height: 1.5">Approvals from a person, the 30-day preview, a signed record of every decision and a coverage report come with PromptReports.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px">
+<a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2447C7"></span>PromptCompute approves</a>
+<a href="https://contextfile.ai/" title="Reviewed context and memory for agents" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #16695C"></span>ContextFile explains</a>
+<a href="https://repoops.ai/" title="Lessons from incidents become policy proposals" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #B45309"></span>RepoOps learns</a>
+<a href="https://promptreports.ai/" title="One MCP server, console and bill" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F5D50"></span>PromptReports connects</a>
+</div>
+<a href="https://promptreports.ai/pricing/" style="padding: 12px 16px; border-radius: 8px; background: #0B6E4F; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px">See PromptReports</a>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 13px; color: #4A5058; border-top: 1px solid #E2E2DC; padding-top: 18px">
+<span>&#169; 2026 PromptReports LLC. policyascode is part of the PromptReports family.</span>
+<span>Code under the Apache 2.0 license. Docs under CC BY 4.0.</span>
+</div>
+
+</div>
+</footer>
+</div>
+<script>document.querySelectorAll("table").forEach(function(t){var hs=t.querySelectorAll("thead th");hs.forEach(function(h,i){h.addEventListener("click",function(){var b=t.tBodies[0],rows=[].slice.call(b.rows),up=h.getAttribute("aria-sort")!=="ascending";hs.forEach(function(x){x.setAttribute("aria-sort","none")});h.setAttribute("aria-sort",up?"ascending":"descending");rows.sort(function(a,c){var x=a.cells[i].textContent.trim(),y=c.cells[i].textContent.trim();return (up?1:-1)*x.localeCompare(y,"en",{numeric:true})});rows.forEach(function(r){b.appendChild(r)})})})});document.querySelectorAll("tr[data-href]").forEach(function(r){r.addEventListener("click",function(e){if(e.target.closest("a"))return;location.href=r.getAttribute("data-href")})});</script>
+</body>
+</html>

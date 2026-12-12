@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compiler interface | policyascode</title>
+<!-- Drawn by scripts/policyascode-mockup.mjs from source/Compilers.dc.html. Edit the source, then run the script. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F7F7F4}
+a{color:#0B6E4F}a:hover{color:#084D37}
+pre{margin:0}
+</style>
+<style>th[data-sort]{cursor:pointer;user-select:none}th[aria-sort="ascending"]::after{content:" \25B2";font-size:10px}th[aria-sort="descending"]::after{content:" \25BC";font-size:10px}tr[data-href]{cursor:pointer}tr[data-href]:hover td{background:#FAFAF7}@media (prefers-color-scheme: dark){body{background:#0F1113!important}a{color:#7BC8A4}a:hover{color:#A6DCC2}[style*="background: #F7F7F4"]{background:#0F1113!important}[style*="background: #FFFFFF"]{background:#171A1E!important}[style*="background: #EAF4EF"]{background:#12241D!important}[style*="background: #FFF1DE"]{background:#2A2116!important}[style*="background: #15171A"][style*="color: #FFFFFF"]{background:#EEF0F2!important;color:#15171A!important}[style*="color: #15171A"]{color:#EEF0F2!important}[style*="color: #3D434B"]{color:#C4C9D0!important}[style*="color: #4A5058"]{color:#9AA3AD!important}[style*="color: #0B6E4F"]{color:#7BC8A4!important}[style*="color: #C9C9C1"]{color:#3A4048!important}[style*="color: #8A4B00"]{color:#F6C98A!important}[style*="solid #E2E2DC"]{border-color:#2A2F35!important}[style*="solid #EEEEE8"]{border-color:#22262B!important}[style*="solid #C9C9C1"],[style*="dashed #C9C9C1"]{border-color:#3A4048!important}[style*="solid #B9D8CB"]{border-color:#2C5A46!important}[style*="solid #F2C98B"]{border-color:#6B4A1E!important}[style*="solid #4A5058"]{border-color:#9AA3AD!important}svg [stroke="#0B6E4F"]{stroke:#7BC8A4}tr[data-href]:hover td{background:#1D2125!important}}</style>
+</head>
+<body>
+<div style="font-family: Inter, system-ui, sans-serif; color: #15171A; background: #F7F7F4; min-height: 100vh">
+<div style="width: 100%; font-family: Inter, system-ui, sans-serif; color: #15171A">
+<nav aria-label="PromptReports family" style="background: #14161A; color: #C4C9D0; font-size: 12px; line-height: 1.4">
+<div style="max-width: 1200px; margin: 0 auto; padding: 6px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px">
+<strong style="color: #EEF0F2; font-weight: 600">PromptReports family</strong>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; flex: 1 1 auto">
+<a href="https://promptreports.ai/" title="One MCP server, console and bill for the family" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #6FC1A6"></span>PromptReports</a>
+<a href="#" aria-current="page" title="You are here: POLICY.md, free and open source" style="color: #FFFFFF; text-decoration: none; display: flex; align-items: center; gap: 6px; font-weight: 600"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #7BC8A4; box-shadow: 0 0 0 2px #14161A, 0 0 0 3px #7BC8A4"></span>policyascode</a>
+<a href="https://contextfile.ai/" title="Reviewed context and memory for agents" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #6CC4B2"></span>ContextFile</a>
+<a href="https://repoops.ai/" title="Repo brain: lessons, errors and incident tracing" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #FBBF24"></span>RepoOps</a>
+<a href="https://salesascode.com/" title="Deals and outreach run by agents" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #5FD39C"></span>Sales as Code</a>
+<a href="https://commitops.ai/" title="The ledger of what you promised customers" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #93A0FF"></span>CommitOps</a>
+<a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8EA6FF"></span>PromptCompute</a>
+<a href="https://aisourceoftruth.com/" title="Signed records of what was true and when" style="color: #C4C9D0; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #8FB4DC"></span>AI Source of Truth</a>
+</div>
+<a href="https://promptreports.ai/id/" title="One sign-in for people and agents at every family product" style="color: #C4C9D0; text-decoration: none">One sign-in: PromptReports ID</a>
+</div>
+</nav>
+<header style="border-bottom: 1px solid #E2E2DC; background: #FFFFFF">
+<div style="max-width: 1200px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+<a href="home.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #15171A">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="#0B6E4F" stroke-width="2"/><path d="M8 10l4 4-4 4M14 18h6" stroke="#0B6E4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px">policyascode</span>
+</a>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 20px; flex: 1 1 auto; font-size: 15px">
+<a href="spec.html" style="color: #3D434B; text-decoration: none">Format</a>
+<a href="compilers.html" style="color: #3D434B; text-decoration: none">Compilers</a>
+<a href="docs.html" style="color: #3D434B; text-decoration: none">Docs</a>
+<a href="terraform.html" style="color: #3D434B; text-decoration: none">Terraform</a>
+<a href="trust.html" style="color: #3D434B; text-decoration: none">Trust</a>
+<a href="https://github.com/" style="color: #3D434B; text-decoration: none">GitHub</a>
+</nav>
+<div style="display: flex; gap: 12px; flex-wrap: wrap">
+<a href="https://app.promptreports.ai/" style="padding: 12px 16px; border-radius: 8px; color: #15171A; text-decoration: none; font-weight: 500; font-size: 15px">Sign in</a>
+<a href="docs.html" style="padding: 12px 18px; border-radius: 8px; background: #15171A; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 15px">Get started free</a>
+</div>
+</div>
+</header>
+</div>
+
+<div style="max-width: 1200px; margin: 0 auto; padding: 40px 24px 72px; display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-start">
+
+<nav aria-label="Compiler sections" style="flex: 1 1 200px; max-width: 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px">
+<a href="docs.html" style="text-decoration: none; font-size: 13px; margin-bottom: 10px">&#8592; Docs library</a>
+<strong style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #4A5058; margin-bottom: 4px">Compilers</strong>
+<a href="#targets" style="text-decoration: none; color: #15171A; padding: 6px 0">Targets we ship</a>
+<a href="#interface" style="text-decoration: none; color: #15171A; padding: 6px 0">The interface</a>
+<a href="#output" style="text-decoration: none; color: #15171A; padding: 6px 0">Output rules</a>
+<a href="#publish" style="text-decoration: none; color: #15171A; padding: 6px 0">Publish a target</a>
+<a href="#conformance" style="text-decoration: none; color: #15171A; padding: 6px 0">Conformance tests</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 40px; font-size: 16px; line-height: 1.6; color: #3D434B">
+
+<header style="display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #0B6E4F" title="Reference for version 0.1 of the compiler interface">REFERENCE &#183; compiler interface v0.1</span>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 44px; letter-spacing: -0.02em; color: #15171A">One policy in, every tool's files out</h1>
+<p style="margin: 0; font-size: 18px">A compiler turns one merged POLICY.md into the files a tool reads. Each tool enforces some rules itself and reads the rest as advice. Every target page says which is which, so nobody thinks a rule is enforced when it is not.</p>
+</header>
+
+<section id="targets" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">Targets we ship</h2>
+<div style="overflow-x: auto; background: #FFFFFF; border: 1px solid #E2E2DC; border-radius: 10px">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 680px">
+<thead><tr style="text-align: left; background: #F7F7F4; color: #15171A"><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Target">Target</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Files written">Files written</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by deny rules">deny rules</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by require_approval">require_approval</th><th scope="col" style="padding: 10px 14px; border-bottom: 1px solid #E2E2DC" data-sort aria-sort="none" title="Sort by Prose">Prose</th></tr></thead>
+<tbody>
+<tr data-href="https://github.com/RepoOps/policyascode/tree/main/packages/cli/src/targets/claude-code" title="Opens the source of claude-code"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-weight: 600" title="Target for Claude Code">claude-code</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace; font-size: 12px" title="Files written, claude-code: managed-settings.json, CLAUDE.md, managed-mcp.json">managed-settings.json, CLAUDE.md, managed-mcp.json</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; color: #0B6E4F; font-weight: 600" title="deny rules, claude-code: Enforced">Enforced</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="require_approval, claude-code: With the hook and PromptReports">With the hook and PromptReports</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Prose, claude-code: Advice">Advice</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/tree/main/packages/cli/src/targets/codex" title="Opens the source of codex"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-weight: 600" title="Target for OpenAI Codex">codex</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace; font-size: 12px" title="Files written, codex: requirements.toml, AGENTS.md">requirements.toml, AGENTS.md</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; color: #0B6E4F; font-weight: 600" title="deny rules, codex: Enforced">Enforced</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="require_approval, codex: With the gateway and PromptReports">With the gateway and PromptReports</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Prose, codex: Advice">Advice</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/tree/main/packages/cli/src/targets/cursor" title="Opens the source of cursor"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-weight: 600" title="Target for Cursor">cursor</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace; font-size: 12px" title="Files written, cursor: .cursor/rules, permissions.json">.cursor/rules, permissions.json</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="deny rules, cursor: Tool lists only">Tool lists only</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="require_approval, cursor: With the gateway and PromptReports">With the gateway and PromptReports</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Prose, cursor: Advice">Advice</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/tree/main/packages/cli/src/targets/copilot" title="Opens the source of copilot"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-weight: 600" title="Target for GitHub Copilot">copilot</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace; font-size: 12px" title="Files written, copilot: org instructions, managed-settings.json">org instructions, managed-settings.json</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="deny rules, copilot: Tool lists only">Tool lists only</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="require_approval, copilot: With the gateway and PromptReports">With the gateway and PromptReports</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Prose, copilot: Advice, read last">Advice, read last</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/tree/main/packages/cli/src/targets/cedar" title="Opens the source of cedar"><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-weight: 600" title="Target for Cedar policy engines">cedar</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; font-family: 'JetBrains Mono', monospace; font-size: 12px" title="Files written, cedar: policies.cedar, schema.json">policies.cedar, schema.json</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8; color: #0B6E4F; font-weight: 600" title="deny rules, cedar: Enforced">Enforced</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="require_approval, cedar: Where your gateway can hold a call">Where your gateway can hold a call</td><td style="padding: 10px 14px; border-bottom: 1px solid #EEEEE8" title="Prose, cedar: Not used">Not used</td></tr>
+<tr data-href="https://github.com/RepoOps/policyascode/tree/main/packages/cli/src/targets/promptreports" title="Opens the source of promptreports"><td style="padding: 10px 14px; font-weight: 600" title="Target for a PromptReports org">promptreports</td><td style="padding: 10px 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px" title="Files written, promptreports: org policy, published as a version">org policy, published as a version</td><td style="padding: 10px 14px; color: #0B6E4F; font-weight: 600" title="deny rules, promptreports: Enforced">Enforced</td><td style="padding: 10px 14px; color: #0B6E4F; font-weight: 600" title="require_approval, promptreports: Enforced, with a person">Enforced, with a person</td><td style="padding: 10px 14px" title="Prose, promptreports: Served to agents">Served to agents</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="interface" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">The interface</h2>
+<p style="margin: 0">A target is a package that exports one object. The CLI parses, merges and validates the policy first, so a target never sees a file that fails the spec.</p>
+<pre style="background: #111418; color: #E6E8EB; border-radius: 10px; padding: 16px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto"><span style="color: #7C8590">// policyascode-target-example/index.ts</span>
+import type { Target, MergedPolicy, Output } from "policyascode";
+
+export const target: Target = {
+  name: "example",
+  specVersion: "0.1",
+  detect: async (repo) =&gt; repo.exists(".example/config.json"),
+  compile(policy: MergedPolicy): Output[] {
+    return [{
+      path: ".example/config.json",
+      contents: JSON.stringify(toExample(policy.rules), null, 2),
+      enforces: ["deny"],          <span style="color: #7C8590">// what this tool enforces itself</span>
+      advises: ["prose"],          <span style="color: #7C8590">// what it only reads</span>
+    }];
+  },
+};</pre>
+</section>
+
+<section id="output" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">Output rules</h2>
+<p style="margin: 0">Every file a target writes starts with a header naming the policy, its version and the digest of the merged policy, so drift is easy to find. A target must say which rules it enforces and which it only passes on. Where a tool ranks org rules below local ones, the target writes the rule where that tool reads it first. A target never loosens a rule to fit a tool; it marks the rule as not enforced there.</p>
+<pre style="background: #111418; color: #E6E8EB; border-radius: 10px; padding: 14px 18px; font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto">&lt;!-- generated by policyascode from POLICY.md
+     policy acme-coding-agents, version 14, sha256:[DIGEST]
+     edit POLICY.md, not this file --&gt;</pre>
+</section>
+
+<section id="publish" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">Publish a target</h2>
+<p style="margin: 0">Name the package <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px" title="The npm package name a target is published under">policyascode-target-&lt;name&gt;</code> and publish it to npm. The CLI finds installed targets by name. Open a pull request to list it in the docs once it passes the conformance tests.</p>
+</section>
+
+<section id="conformance" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; color: #15171A">Conformance tests</h2>
+<p style="margin: 0">Run <code style="font-family: 'JetBrains Mono', monospace; font-size: 14px" title="Checks a target package against the shared example policies">npx policyascode conformance ./my-target</code>. It compiles a shared set of example policies and checks that every output carries its header, that nothing it marks as enforced is missing from the output, and that no rule ends up looser than the source.</p>
+</section>
+
+</main>
+</div>
+
+<footer style="width: 100%; font-family: Inter, system-ui, sans-serif; background: #FFFFFF; border-top: 1px solid #E2E2DC; color: #3D434B">
+<div style="max-width: 1200px; margin: 0 auto; padding: 48px 24px 28px; display: flex; flex-direction: column; gap: 36px">
+
+<div style="display: flex; flex-wrap: wrap; gap: 40px">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; min-width: 0">
+<a href="home.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #15171A">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="#0B6E4F" stroke-width="2"/><path d="M8 10l4 4-4 4M14 18h6" stroke="#0B6E4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 18px">policyascode</span>
+</a>
+<p style="margin: 0; font-size: 14px; line-height: 1.55; max-width: 280px">One POLICY.md for every AI coding agent. Free and open source, made by PromptReports.</p>
+<code style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #0B6E4F" title="Runs the policyascode CLI without installing it">npx policyascode</code>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Product</h2>
+<a href="home.html" style="color: #3D434B; text-decoration: none">Overview</a>
+<a href="spec.html" style="color: #3D434B; text-decoration: none">Format spec</a>
+<a href="compilers.html" style="color: #3D434B; text-decoration: none">Compiler interface</a>
+<a href="terraform.html" style="color: #3D434B; text-decoration: none">Terraform provider</a>
+<a href="Docs.dc.html#cli" style="color: #3D434B; text-decoration: none">CLI reference</a>
+<a href="Docs.dc.html#changelog" style="color: #3D434B; text-decoration: none">Changelog</a>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Docs</h2>
+<a href="docs.html" style="color: #3D434B; text-decoration: none">Documentation library</a>
+<a href="Docs.dc.html#start" style="color: #3D434B; text-decoration: none">Quickstart</a>
+<a href="Docs.dc.html#guides" style="color: #3D434B; text-decoration: none">Guides by tool</a>
+<a href="Docs.dc.html#examples" style="color: #3D434B; text-decoration: none">Example policies</a>
+<a href="Docs.dc.html#mcp" style="color: #3D434B; text-decoration: none">policy_explain for agents</a>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Open source</h2>
+<a href="https://github.com/" style="color: #3D434B; text-decoration: none">GitHub</a>
+<a href="Docs.dc.html#contributing" style="color: #3D434B; text-decoration: none">Contributing</a>
+<a href="Docs.dc.html#rfcs" style="color: #3D434B; text-decoration: none">Format proposals (RFCs)</a>
+<a href="Docs.dc.html#conduct" style="color: #3D434B; text-decoration: none">Code of conduct</a>
+<a href="Trust.dc.html#license" style="color: #3D434B; text-decoration: none">License</a>
+</div>
+<div style="flex: 1 1 150px; display: flex; flex-direction: column; gap: 8px; font-size: 14px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #15171A; text-transform: uppercase; letter-spacing: 0.04em">Trust</h2>
+<a href="trust.html" style="color: #3D434B; text-decoration: none">Trust center</a>
+<a href="Trust.dc.html#data" style="color: #3D434B; text-decoration: none">What the CLI reads and sends</a>
+<a href="Trust.dc.html#enforced" style="color: #3D434B; text-decoration: none">What is enforced</a>
+<a href="Trust.dc.html#security" style="color: #3D434B; text-decoration: none">Report a security issue</a>
+<a href="https://promptreports.ai/privacy/" style="color: #3D434B; text-decoration: none">Privacy</a>
+<a href="https://promptreports.ai/terms/" style="color: #3D434B; text-decoration: none">Terms</a>
+</div>
+</div>
+
+<div style="border: 1px solid #E2E2DC; border-radius: 12px; padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; background: #F7F7F4">
+<div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<strong style="font-size: 15px; color: #15171A">When your team needs more than a file</strong>
+<span style="font-size: 14px; line-height: 1.5">Approvals from a person, the 30-day preview, a signed record of every decision and a coverage report come with PromptReports.</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 13px">
+<a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2447C7"></span>PromptCompute approves</a>
+<a href="https://contextfile.ai/" title="Reviewed context and memory for agents" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #16695C"></span>ContextFile explains</a>
+<a href="https://repoops.ai/" title="Lessons from incidents become policy proposals" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #B45309"></span>RepoOps learns</a>
+<a href="https://promptreports.ai/" title="One MCP server, console and bill" style="color: #3D434B; text-decoration: none; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #2F5D50"></span>PromptReports connects</a>
+</div>
+<a href="https://promptreports.ai/pricing/" style="padding: 12px 16px; border-radius: 8px; background: #0B6E4F; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px">See PromptReports</a>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 13px; color: #4A5058; border-top: 1px solid #E2E2DC; padding-top: 18px">
+<span>&#169; 2026 PromptReports LLC. policyascode is part of the PromptReports family.</span>
+<span>Code under the Apache 2.0 license. Docs under CC BY 4.0.</span>
+</div>
+
+</div>
+</footer>
+</div>
+<script>document.querySelectorAll("table").forEach(function(t){var hs=t.querySelectorAll("thead th");hs.forEach(function(h,i){h.addEventListener("click",function(){var b=t.tBodies[0],rows=[].slice.call(b.rows),up=h.getAttribute("aria-sort")!=="ascending";hs.forEach(function(x){x.setAttribute("aria-sort","none")});h.setAttribute("aria-sort",up?"ascending":"descending");rows.sort(function(a,c){var x=a.cells[i].textContent.trim(),y=c.cells[i].textContent.trim();return (up?1:-1)*x.localeCompare(y,"en",{numeric:true})});rows.forEach(function(r){b.appendChild(r)})})})});document.querySelectorAll("tr[data-href]").forEach(function(r){r.addEventListener("click",function(e){if(e.target.closest("a"))return;location.href=r.getAttribute("data-href")})});</script>
+</body>
+</html>
