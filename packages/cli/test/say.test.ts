@@ -1,7 +1,16 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { writeFileSync } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
+import { syncBuiltinESMExports } from 'node:module';
+import net from 'node:net';
 import { join } from 'node:path';
+import tls from 'node:tls';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sayCommand } from '../src/commands/say.js';
+import { watchCommand } from '../src/commands/watch.js';
+import { createPolicyServer } from '../src/mcp/server.js';
 import { RULE_FIELDS, checkDraft, parseDraft } from '../src/say/index.js';
 import { cleanup, cli, read, tempDir } from './helpers.js';
 
@@ -130,31 +139,107 @@ describe('say', () => {
   });
 });
 
-describe('no network calls', () => {
-  it('every other command runs with fetch turned off', async () => {
-    const dir = tempDir();
-    const f = vi.fn(() => {
-      throw new Error('network call');
+/**
+ * Make every way out of the process fail the test: fetch, node:http and node:https requests,
+ * and net and tls connects (which every socket client goes through). Returns the calls seen and
+ * a function that puts everything back.
+ */
+function blockNetwork(): { calls: string[]; restore: () => void } {
+  const calls: string[] = [];
+  const undo: Array<() => void> = [];
+  const block = (obj: Record<string, unknown>, key: string, label: string) => {
+    const before = obj[key];
+    obj[key] = (..._args: unknown[]) => {
+      calls.push(label);
+      throw new Error(`network call: ${label}`);
+    };
+    undo.push(() => {
+      obj[key] = before;
     });
-    vi.stubGlobal('fetch', f);
+  };
+  vi.stubGlobal('fetch', (..._args: unknown[]) => {
+    calls.push('fetch');
+    throw new Error('network call: fetch');
+  });
+  for (const [mod, name] of [[http, 'http'], [https, 'https']] as const) {
+    block(mod as unknown as Record<string, unknown>, 'request', `${name}.request`);
+    block(mod as unknown as Record<string, unknown>, 'get', `${name}.get`);
+  }
+  block(net as unknown as Record<string, unknown>, 'connect', 'net.connect');
+  block(net as unknown as Record<string, unknown>, 'createConnection', 'net.createConnection');
+  block(tls as unknown as Record<string, unknown>, 'connect', 'tls.connect');
+  block(net.Socket.prototype as unknown as Record<string, unknown>, 'connect', 'net.Socket.connect');
+  // Named imports of node built-ins (import { request } from 'node:http') see the change only after this.
+  syncBuiltinESMExports();
+  return {
+    calls,
+    restore: () => {
+      for (const u of undo.reverse()) u();
+      syncBuiltinESMExports();
+      vi.unstubAllGlobals();
+    },
+  };
+}
+
+describe('no network calls', () => {
+  it('the network block catches fetch, http, https and net', async () => {
+    const net0 = blockNetwork();
+    try {
+      await expect(Promise.resolve().then(() => fetch('https://example.com'))).rejects.toThrow('network call');
+      expect(() => http.get('http://127.0.0.1:1')).toThrow('network call');
+      expect(() => https.request('https://127.0.0.1:1')).toThrow('network call');
+      expect(() => net.connect(1, '127.0.0.1')).toThrow('network call');
+      expect(() => new net.Socket().connect(1, '127.0.0.1')).toThrow('network call');
+      expect(net0.calls).toEqual(['fetch', 'http.get', 'https.request', 'net.connect', 'net.Socket.connect']);
+    } finally {
+      net0.restore();
+    }
+  });
+
+  it('every other command runs with the network turned off', async () => {
+    const dir = tempDir();
+    const home = tempDir();
+    const fresh = tempDir();
+    const fromOrg = tempDir();
+    const blocked = blockNetwork();
     try {
       writeFileSync(join(dir, 'CLAUDE.md'), '# Notes\n');
       vi.stubEnv('PROMPTCOMPUTE_API_KEY', '');
       vi.stubEnv('PROMPTREPORTS_TOKEN', '');
+      // init and learn read the home folder: point them at an empty one.
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      vi.stubEnv('CODEX_HOME', join(home, '.codex'));
       // init --from-org and mcp --connect with no key or token stop before any call.
-      for (const args of [['init', '--repo-only'], ['validate'], ['test'], ['build'], ['diff'], ['preview'], ['mcp', '--connect']]) {
+      for (const args of [['init', '--repo-only'], ['validate'], ['test'], ['build'], ['diff'], ['learn'], ['conformance'], ['preview'], ['mcp', '--connect']]) {
         await cli([...args, '--cwd', dir]);
       }
-      const fresh = tempDir();
-      try {
-        await cli(['init', '--from-org', '--cwd', fresh]);
-      } finally {
-        cleanup(fresh);
-      }
-      expect(f).not.toHaveBeenCalled();
+      expect((await cli(['init', '--cwd', fresh])).code).toBe(0);
+      await cli(['init', '--from-org', '--cwd', fromOrg]);
+
+      const stop = new AbortController();
+      const done = watchCommand({ cwd: dir, io: { out: () => {}, err: () => {} } }, { signal: stop.signal, debounceMs: 50 });
+      await new Promise((r) => setTimeout(r, 200));
+      stop.abort();
+      expect(await done).toBe(0);
+
+      const server = createPolicyServer({ cwd: dir, version: 'test' });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await server.connect(a);
+      const client = new Client({ name: 'test', version: '1' });
+      await client.connect(b);
+      const r = await client.callTool({ name: 'policy_explain', arguments: { action: 'shell.command.run', args: { command: 'ls' } } });
+      expect(r.isError).toBeFalsy();
+      await client.close();
+
+      expect(blocked.calls).toEqual([]);
     } finally {
+      blocked.restore();
       vi.unstubAllEnvs();
       cleanup(dir);
+      cleanup(home);
+      cleanup(fresh);
+      cleanup(fromOrg);
     }
   });
 });

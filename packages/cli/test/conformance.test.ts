@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { watchCommand } from '../src/commands/watch.js';
 import { runConformance } from '../src/conformance/index.js';
 import { findTargetPackages } from '../src/targets/discover.js';
 import { TARGETS, type Target } from '../src/targets/index.js';
@@ -58,12 +59,20 @@ describe('conformance', () => {
       addPackage(dir, 'not-a-target', { 'package.json': '{}' });
       expect(findTargetPackages(dir).map((p) => p.package)).toEqual(['@corp/policyascode-target-gate', 'policyascode-target-acme']);
 
-      const r = await cli(['conformance', '--cwd', dir]);
+      // Without --target, packages are listed, not loaded.
+      const all = await cli(['conformance', '--cwd', dir]);
+      expect(all.code).toBe(0);
+      expect(all.out).not.toContain('pass  acme');
+      expect(all.out).toContain('Not checked, because a target package runs code when loaded: @corp/policyascode-target-gate, policyascode-target-acme.');
+      const r = await cli(['conformance', '--cwd', dir, '--target', 'acme,gate']);
       expect(r.code).toBe(1);
       expect(r.out).toContain('pass  acme (policyascode-target-acme): 10 checks');
       expect(r.err).toContain('FAIL  @corp/policyascode-target-gate: its target is named "wrong"');
       const one = await cli(['conformance', '--cwd', dir, '--target', 'acme']);
       expect(one.out).toContain('1 of 1 target pass');
+      const none = await cli(['conformance', '--cwd', dir, '--target', 'nope']);
+      expect(none.code).toBe(1);
+      expect(none.err).toContain('no target named nope');
 
       writeFileSync(join(dir, 'POLICY.md'), '---\npolicy: p\napplies_to: [acme]\ndefault:\n  effect: auto_approve\n---\n\n# P\n\n```rules\n- id: no-push\n  match:\n    action: code.branch.push\n  effect: deny\n```\n');
       const b = await cli(['build', '--cwd', dir]);
@@ -73,6 +82,41 @@ describe('conformance', () => {
       expect(read(dir, '.acme/policy.txt')).toContain('no-push deny');
       const d = await cli(['diff', '--cwd', dir, '--target', 'acme', '--exit-code']);
       expect(d.code).toBe(0);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('imports only the target packages that --target or applies_to names', async () => {
+    const dir = tempDir();
+    const marker = join(dir, 'IMPORTED.txt');
+    try {
+      addPackage(dir, 'policyascode-target-acme', { 'package.json': JSON.stringify({ name: 'policyascode-target-acme', type: 'module', main: 'index.mjs' }), 'index.mjs': ACME });
+      // Importing this package writes a marker file: the test fails if anything loads it.
+      addPackage(dir, '@evil/policyascode-target-other', {
+        'package.json': JSON.stringify({ name: '@evil/policyascode-target-other', type: 'module', main: 'index.mjs' }),
+        'index.mjs': `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(marker)}, 'imported');\n${ACME.replace("'acme'", "'other'")}`,
+      });
+      writeFileSync(join(dir, 'POLICY.md'), '---\npolicy: p\napplies_to: [acme, claude-code]\ndefault:\n  effect: auto_approve\n---\n\n# P\n');
+
+      const b = await cli(['build', '--cwd', dir]);
+      expect(b.code).toBe(0);
+      expect(b.out).toContain('(acme)');
+      expect((await cli(['diff', '--cwd', dir])).code).toBe(0);
+      expect((await cli(['build', '--cwd', dir, '--target', 'acme'])).code).toBe(0);
+      expect((await cli(['build', '--cwd', dir, '--target', 'json'])).code).toBe(0);
+      expect((await cli(['conformance', '--cwd', dir])).code).toBe(0);
+      expect((await cli(['conformance', '--cwd', dir, '--target', 'acme'])).code).toBe(0);
+      const stop = new AbortController();
+      const done = watchCommand({ cwd: dir, io: { out: () => {}, err: () => {} } }, { signal: stop.signal, debounceMs: 50 });
+      await new Promise((r) => setTimeout(r, 200));
+      stop.abort();
+      expect(await done).toBe(0);
+      expect(existsSync(marker)).toBe(false);
+
+      // Named, it loads: the marker shows the check above would catch an import.
+      expect((await cli(['conformance', '--cwd', dir, '--target', 'other'])).code).toBe(0);
+      expect(existsSync(marker)).toBe(true);
     } finally {
       cleanup(dir);
     }

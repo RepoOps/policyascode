@@ -69,15 +69,22 @@ export interface Discovered {
   problems: string[];
 }
 
-/** Load every target package in the project's node_modules. A package that fails to load is reported, not thrown. */
-export async function discoverTargets(cwd: string, builtIn: string[]): Promise<Discovered> {
+/**
+ * Load the target packages whose <name> is in names, and no others. Importing a package runs its
+ * code, so a package nobody named is never imported, only listed by findTargetPackages. A name
+ * with no package is skipped here; the caller reports it. A package that fails to load is
+ * reported, not thrown.
+ */
+export async function discoverTargets(cwd: string, builtIn: string[], names: readonly string[] = []): Promise<Discovered> {
   const out: Discovered = { targets: [], problems: [] };
+  const wanted = new Set(names.filter((n) => !builtIn.includes(n)));
+  if (!wanted.size) return out;
   for (const p of findTargetPackages(cwd)) {
+    if (!wanted.has(p.name)) continue;
     try {
       if (!existsSync(join(p.dir, 'package.json'))) throw new Error('it has no package.json');
       const t = await importTarget(join(p.dir, entryOf(p.dir)));
       if (t.name !== p.name) throw new Error(`its target is named "${String(t.name)}"; a package named ${p.package} must export a target named "${p.name}"`);
-      if (builtIn.includes(t.name)) throw new Error(`"${t.name}" is a built-in target`);
       out.targets.push({ target: t, from: p.package });
     } catch (e) {
       out.problems.push(`${p.package}: ${(e as Error).message}`);

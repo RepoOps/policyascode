@@ -27,8 +27,10 @@ All notable changes to this project are listed here. The format follows
   `POLICYASCODE_MODEL`). It sends the sentence and the rule field definitions and nothing
   else, checks the draft (valid, tests pass against the rule) before printing it, and adds
   it to POLICY.md only with `--write`. With no key it says what to set. Besides
-  `init --from-org` and `mcp --connect`, it is the only step that makes a network call; a
-  test checks that the others make none.
+  `init --from-org` and `mcp --connect`, it is the only step that makes a network call. A
+  test runs the others with `fetch`, `node:http`, `node:https` and socket connects turned
+  off, and another checks that in the built bundle only the say and connect code can reach
+  the network.
 - `policyascode learn` reads the local Claude Code and Codex session logs for this
   repository and suggests rules with tests: `require_approval` where a person said no,
   `deny` where a Claude Code permission entry stopped a call, and `require_approval` for risky
@@ -41,8 +43,11 @@ All notable changes to this project are listed here. The format follows
   follows a rule change, and `enforces` and `advises` splitting the rule ids. `runConformance`
   is exported for a target's own tests.
 - Target packages: `build`, `diff`, `watch` and `conformance` find `policyascode-target-<name>`
-  packages (scoped or not) in the project's `node_modules` and use them when `--target` or
-  `applies_to` names them.
+  packages (scoped or not) in the project's `node_modules`. Loading a package runs its code, so
+  they load only the packages a person named: `build`, `diff` and `watch` read the policy
+  first and load the ones `--target` or `applies_to` names, and `conformance` loads the ones
+  `--target` names and lists the rest. A package nobody named is never loaded.
+  `discoverTargets` takes the names to load and loads none without them.
 - `policyascode watch` builds, then builds again each time POLICY.md, a file in its
   `extends` chain or `policy.config.ts` changes. It takes the build flags, keeps watching
   after a save with errors, and never rebuilds for a file it wrote. Offline.

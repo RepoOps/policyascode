@@ -45,7 +45,7 @@ Commands:
               rules, with tests, from what agents did and what was stopped or turned
               down. Nothing leaves the machine. Prints only; --write adds them.
   conformance Run the shared checks every compiler target must pass, on the built-in
-              targets and on policyascode-target-<name> packages in node_modules.
+              targets and on the policyascode-target-<name> packages --target names.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
               policy://current resource. Read only. --connect answers from the live

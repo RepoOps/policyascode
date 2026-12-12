@@ -1,10 +1,10 @@
 import { TargetError } from '../targets/index.js';
-import { UsageError, compileAll, fsContext, loadOrReport, projectTargets, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
+import { UsageError, compileAll, fsContext, loadWithTargets, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
 
 export async function buildCommand(opts: CommandOptions): Promise<number> {
-  const extra = await projectTargets(opts);
-  const policy = await loadOrReport(opts, false, extra.map((t) => t.name));
-  if (!policy) return 1;
+  const loaded = await loadWithTargets(opts, false);
+  if (!loaded) return 1;
+  const { policy, extra } = loaded;
   const ctx = fsContext(opts.cwd, opts);
   let compiled;
   try {
