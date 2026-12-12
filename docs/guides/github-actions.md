@@ -76,7 +76,7 @@ In a repo with folder files, run `test` once per `POLICY.md`:
 
 See [Monorepos](monorepos.md).
 
-## The CLI makes no network calls
+## The commands here make no network calls
 
-`policyascode` itself sends nothing anywhere; `npx` fetches the package from npm. The job
+`validate`, `test`, `build` and `diff` send nothing anywhere; `npx` fetches the package from npm. The job
 above needs only `contents: read`.

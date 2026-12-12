@@ -106,7 +106,7 @@ Agents never create, read or rotate credentials. Ask a person.
 - action: code.deploy.web
   args: { environment: "staging" }
   expect: require_approval
-- action: database.migration.apply
+- action: database.migration.run
   expect: require_approval
 - action: credentials.rotate
   expect: deny

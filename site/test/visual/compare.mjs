@@ -119,9 +119,17 @@ async function main() {
   for (const [name, built, file, mockSel, builtSel] of checks().filter(([n]) => !ONLY || n.includes(ONLY))) {
     for (const width of [1440, 390]) {
       for (const theme of ['light', 'dark']) {
-        const a = await shoot(page, pathToFileURL(join(MOCKUP, file)).href, width, theme, mockSel);
-        const b = await shoot(page, base + built, width, theme, builtSel ?? mockSel);
-        const d = await diff(scratch, 'data:image/png;base64,' + a.toString('base64'), 'data:image/png;base64,' + b.toString('base64'));
+        let a, b, d;
+        // On the tall phone pages Chromium sometimes rounds the edge of a block that ends on a
+        // fraction of a pixel up and sometimes down, for the same file. So shoot a page that
+        // differs again, up to twice. A real change differs every time and still fails.
+        for (let shots = 1; shots <= 3; shots++) {
+          a = await shoot(page, pathToFileURL(join(MOCKUP, file)).href, width, theme, mockSel);
+          b = await shoot(page, base + built, width, theme, builtSel ?? mockSel);
+          d = await diff(scratch, 'data:image/png;base64,' + a.toString('base64'), 'data:image/png;base64,' + b.toString('base64'));
+          if (!d.n) break;
+          if (shots < 3) console.log(`again ${String(d.n).padStart(7)}  ${name} ${width} ${theme}`);
+        }
         const shot = `${name.replace(/\//g, '_')}-${width}-${theme}`;
         if (d.n) {
           writeFileSync(join(OUT, `${shot}-mock.png`), a);

@@ -13,17 +13,17 @@ const targets = [
   { name: 'Cedar', files: 'Amazon Verified Permissions, AgentCore Policy', status: 'coming' },
   { name: 'MCP gateways', files: 'tool allow lists, AuthZEN decisions', status: 'coming' },
   { name: 'Terraform', files: 'promptreports provider', status: 'planned', href: '/terraform' },
-  { name: 'Your gateway', files: 'open compiler interface', status: 'coming', dashed: true, href: '/compilers' },
+  { name: 'Your own target', files: 'a policyascode-target package', status: 'live', dashed: true, href: '/compilers#publish' },
 ] as const;
 
 const commands = [
-  { cmd: 'npx policyascode', text: 'Finds the AI tools in the repo (CLAUDE.md, .claude/, AGENTS.md, .cursor/, Copilot instructions) and writes a starter POLICY.md that keeps their prose and adds two starter rules with tests.' },
+  { cmd: 'npx policyascode', text: 'Finds the AI tools in the repo (CLAUDE.md, .claude/, AGENTS.md, .cursor/, Copilot instructions) and on your machine, and writes a starter POLICY.md that keeps their prose and adds two starter rules with tests.' },
   { cmd: 'policyascode build', text: 'Writes the CLAUDE.md and AGENTS.md blocks, the Claude Code and Codex hooks, the Claude Code permissions, Cursor rules and Copilot instructions, then prints which rules each tool enforces and which it reads as advice. Add --cursor-hook for the experimental Cursor hooks and --target json for policy.json.' },
   { cmd: 'policyascode test', text: 'Runs every tests block against the merged policy and exits 1 on a miss, so CI fails.' },
   { cmd: 'policyascode diff', text: 'Shows what each tool file would change, without writing anything.' },
-  { cmd: 'policyascode learn', text: 'Will read recent agent sessions and suggest rules from what your agents did.', coming: true },
-  { cmd: 'policyascode say "never let agents touch billing tables"', text: 'Will turn a sentence into a draft rule and a test.', coming: true },
-  { cmd: 'policyascode watch', text: 'Will rebuild every file on save.', coming: true },
+  { cmd: 'policyascode learn', text: 'Reads recent Claude Code and Codex session logs on your machine and suggests rules, with tests, from what your agents did. Sends nothing.' },
+  { cmd: 'policyascode say "never let agents touch billing tables"', text: 'Turns a sentence into a draft rule and tests, with your own Anthropic or OpenAI key.' },
+  { cmd: 'policyascode watch', text: 'Rebuilds every file each time you save POLICY.md.' },
 ];
 ---
 <Layout
@@ -99,7 +99,7 @@ you open a PR. Never edit a migration that shipped.</span>
           );
         })}
       </div>
-      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. Claude Code enforces deny and ask rules through a hook that checks the tool calls it maps; the other tools read the rules as instructions.</p>
+      <p class="note">Each target says which rules it enforces and which it passes on as advice, and <code>policyascode build</code> prints that table every time. Claude Code enforces deny and ask rules through a hook that checks the tool calls it maps. Codex does the same with its own hook and denies where Claude Code would ask. Cursor and Copilot read the rules as instructions.</p>
     </div>
   </section>
 
@@ -128,7 +128,7 @@ you open a PR. Never edit a migration that shipped.</span>
     <div class="grid grid-340">
       {commands.map((c) => (
         <div class="card">
-          <span class="cmd"><code>{c.cmd}</code>{c.coming && <Badge kind="coming" />}</span>
+          <span class="cmd"><code>{c.cmd}</code></span>
           <span class="card-text">{c.text}</span>
         </div>
       ))}
@@ -168,8 +168,8 @@ it hands the ticket to a person.</span>
   escalate: [{"{"} after: 2h, to: group:finance {"}"}]
   on_expire: reject
 - id: routine-email
-  match: {"{"} action: comms.email.send,
-           when: "args.template == 'order_status'" {"}"}
+  match: {"{"} action: email.send,
+           when: "'order_status' in args.tags" {"}"}
   effect: auto_approve
 - id: no-public-statements
   match: {"{"} action: comms.public_statement.* {"}"}
@@ -227,14 +227,14 @@ targets rebuilt: claude-code, codex, cursor, copilot, json</pre>
           <div><span class="c-orange mono">SHOULD</span><span>Prose stays guidance. The agent reads the reasons in CLAUDE.md, AGENTS.md or policy.json, and prose never grants a permission.</span></div>
           <div><span class="mono" style="color:#9AA3AD">NEVER</span><span>An agent should never change the policy that gates it. Protect POLICY.md with branch protection and code owners, so a change is a pull request a person merges.</span></div>
         </div>
-        <p class="dark-note">The connected org policy, ContextFile packets and the decision ledger <Badge kind="pr" /></p>
+        <p class="dark-note">ContextFile packets and the decision ledger <Badge kind="pr" /></p>
         <p class="dark-note"><a href="/docs/for-tool-builders">How tool builders read POLICY.md</a></p>
       </div>
       <div class="term agents-term">
         <div class="term-bar"><span>MCP tool call &#183; policy_explain</span><span>example</span></div>
 <pre><span class="c-dim">// agent asks before it plans</span>
-action:   "code.deploy.service"
-args:     {"{"} environment: "production" {"}"}
+action:   "code.deploy.production"
+args:     {"{"} service: "api", environment: "production" {"}"}
 
 <span class="c-dim">// policyascode answers from POLICY.md</span>
 effect:    <span class="c-orange">require_approval</span>

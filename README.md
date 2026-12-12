@@ -195,7 +195,7 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 
 ## Roadmap
 
-Live: the format, `init`, `build`, `test`, `diff`, `watch`, `say`, `validate`, `mcp`, the Claude Code and Codex hooks, the experimental Cursor hooks (`--cursor-hook`), `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+Live: the format, `init`, `build`, `test`, `diff`, `watch`, `learn`, `say`, `conformance`, `validate`, `mcp`, the Claude Code and Codex hooks, the experimental Cursor hooks (`--cursor-hook`), `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
 - A Cedar target, parsers for Python and Go, and a Terraform provider.

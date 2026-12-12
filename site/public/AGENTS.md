@@ -90,9 +90,10 @@ approvers, the prose of that rule's section, the policy name and its digest. The
 
 - Quote the spec from [/spec.md](https://policyascode.com/spec.md), not from memory. It is
   version 0.1.
-- Pages marked planned or coming, such as the Terraform provider and the `learn`, `say`
-  and `watch` commands, do not exist yet. Do not tell users they work.
-- No command in v0.1 makes a network call or sends telemetry.
+- Pages marked planned or coming, such as the Terraform provider, do not exist yet. Do not
+  tell users they work.
+- No command sends telemetry. In CLI 0.3.0, only `say`, `init --from-org` and
+  `mcp --connect` make a network call, and only when a person runs them with a key.
 - Report security problems privately at
   https://github.com/RepoOps/policyascode/security/advisories/new, not in a public issue.
 

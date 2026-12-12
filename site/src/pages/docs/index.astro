@@ -10,15 +10,20 @@ for (const s of sections) if (reserved.has(s.id)) s.id = `docs-${s.id}`;
 
 const cli = [
   ['init', 'Finds your AI tools and writes a starter POLICY.md. Never overwrites one.', 'live'],
+  ['init --from-org', 'Writes POLICY.md from your organization\'s PromptCompute policy, with one of its API keys', 'live'],
   ['build', 'Validates, merges and writes each tool\'s files, then prints what is enforced and what is advice. --target json writes policy.json', 'live'],
+  ['build --managed', 'Writes the Claude Code and Codex settings that device management installs on every machine', 'live'],
   ['test', 'Runs the tests blocks against the merged policy, exits 1 on a miss', 'live'],
   ['diff', 'Shows what each tool file would change, without writing', 'live'],
   ['validate', 'Prints errors as file:line:column code message', 'live'],
+  ['watch', 'Builds, then builds again each time POLICY.md or its extends chain changes', 'live'],
+  ['learn', 'Suggests rules, with tests, from your local Claude Code and Codex session logs', 'live'],
+  ['say', 'Turns a sentence into a draft rule and tests, with your own model key', 'live'],
+  ['policy.config.ts', 'The same policy written as code with definePolicy; build --file policy.config.ts writes POLICY.md from it', 'live'],
+  ['conformance', 'Runs the checks every compiler target must pass, on the built-in targets or on the target package you name', 'live'],
   ['hook claude-code', 'The Claude Code PreToolUse hook build installs: checks each tool call against POLICY.md, then blocks it or asks', 'live'],
   ['mcp', 'Serves policy_explain and the merged policy to any MCP client over stdio', 'live'],
-  ['learn', 'Suggests rules from your local agent sessions', 'coming'],
-  ['say', 'Turns a sentence into a draft rule and a test, with your own model key', 'coming'],
-  ['watch', 'Builds, then builds again each time POLICY.md or its extends chain changes', 'next'],
+  ['mcp --connect', 'Answers policy_explain from your organization\'s live policy in PromptReports, and from POLICY.md when it cannot', 'live'],
   ['preview', 'Replays 30 days of real decisions against a change', 'pr'],
 ] as const;
 ---
@@ -119,14 +124,14 @@ npx @policyascode/cli</pre>
             </tbody>
           </table>
         </div>
-        <p class="muted sm">The CLI and the hook make no network calls and send no telemetry.</p>
+        <p class="muted sm">The CLI and the hook send no telemetry. Only say, init --from-org and mcp --connect make a network call; <a href="/trust#data">Trust</a> names the hosts.</p>
       </section>
 
       <section id="mcp" class="callout-dark">
         <div class="stack mcp-copy">
           <h2 class="h2-ref dark">For agents: policy_explain</h2>
           <p>An MCP tool an agent calls before it acts. It answers with the effect, the rule that decided, and that rule's approvers. It reads your local POLICY.md and needs no account.</p>
-          <p>The live org policy, served through PromptReports <Badge kind="pr" /></p>
+          <p>With <code>--connect</code> and a PromptReports token, it asks your organization's live policy first, once PromptReports turns that on for your organization.</p>
         </div>
         <code class="mcp-cmd">claude mcp add policyascode -- npx policyascode mcp</code>
       </section>
@@ -152,6 +157,7 @@ npx @policyascode/cli</pre>
       <section id="changelog">
         <h2 class="h2-md">Changelog</h2>
         <div class="card">
+          <div class="row"><code class="ver">v0.3.0</code><span>A Codex hook, experimental Cursor hooks, and managed settings for device management. New commands: learn, say, watch and conformance. init reads the tools on your machine or your org's policy, and a policy can be written as code. The action keys git.push and shell.exec are now code.branch.push and shell.command.run; the old names still work, with a warning.</span></div>
           <div class="row"><code class="ver">v0.2.0</code><span>A Claude Code PreToolUse hook that enforces deny and require_approval rules for the tool calls it maps, with built-in protections for POLICY.md, the Claude Code settings and the hook's own code. Both packages are one bundle with no runtime dependencies.</span></div>
           <div class="row"><code class="ver">v0.1.1</code><span>Released from GitHub Actions with npm provenance and a software bill of materials. 0.1.2 put the full README on the npm page.</span></div>
           <div class="row"><code class="ver">v0.1.0</code><span>First release: the format, the CLI, compilers for Claude Code, Codex, Cursor and Copilot, policy.json and the local MCP server.</span></div>

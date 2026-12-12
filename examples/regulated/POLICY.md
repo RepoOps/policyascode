@@ -78,12 +78,12 @@ security.
 ```rules
 - id: no-pii-export
   match:
-    action: data.export
+    action: data.export.bulk
     when: "args.pii == true"
   effect: deny
 - id: export-review
   match:
-    action: data.export
+    action: data.export.bulk
   effect: require_approval
   approvers: [group:compliance]
   timeout: 1d
@@ -125,19 +125,19 @@ security.
 - action: file.write
   args: { path: "src/ledger.ts" }
   expect: require_approval
-- action: database.migration.apply
+- action: database.migration.run
   expect: require_approval
 - action: code.deploy.core
   expect: require_approval
-- action: data.export
+- action: data.export.bulk
   args: { pii: true }
   expect: deny
-- action: data.export
+- action: data.export.bulk
   args: { pii: false }
   expect: require_approval
 - action: credentials.read
   expect: deny
-- action: comms.public_statement.post
+- action: comms.public_statement.publish
   expect: deny
 - action: payment.refund
   expect: deny

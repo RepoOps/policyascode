@@ -64,6 +64,6 @@ check, and one of each that no tool call maps to.
 - action: code.branch.push
   args: { force: true, branch: main }
   expect: deny
-- action: database.migration.apply
+- action: database.migration.run
   expect: require_approval
 ```
