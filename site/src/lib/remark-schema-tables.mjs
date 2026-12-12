@@ -30,7 +30,7 @@ function values(schema, node) {
   }
   if (node.enum) return or(node.enum.map(code));
   if (node.title) return node.title.replace(/(\S*[:<*]\S*)/g, (m) => code(m));
-  if (node.type === 'integer') return node.minimum !== undefined ? `integer, ${node.minimum} or more` : 'integer';
+  if (node.type === 'integer') return node.minimum === undefined ? 'integer' : node.maximum === undefined ? `integer, ${node.minimum} or more` : `integer, ${node.minimum} to ${node.maximum}`;
   if (node.type === 'array') {
     const item = node.items ?? {};
     if (item.type === 'object' && item.properties) return `list of ${code(`{ ${Object.keys(item.properties).join(', ')} }`)}`;

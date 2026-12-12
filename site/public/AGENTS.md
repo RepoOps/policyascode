@@ -17,8 +17,11 @@ is static: it has no API, no sign-in and no account.
 - Send `Accept: text/markdown` to any page URL and the site answers with the Markdown copy.
 - [/sitemap.md](https://policyascode.com/sitemap.md) and
   [/sitemap.xml](https://policyascode.com/sitemap.xml) list every page.
-- [/schema/v0.1.json](https://policyascode.com/schema/v0.1.json) is the JSON Schema for
-  the parsed POLICY.md, version 0.1.
+- [/schema/v0.2.json](https://policyascode.com/schema/v0.2.json) is the JSON Schema for
+  the parsed POLICY.md, version 0.2. [/schema/v0.1.json](https://policyascode.com/schema/v0.1.json)
+  is for files that say 0.1 or name no spec.
+- [/critical-classes/v1.json](https://policyascode.com/critical-classes/v1.json) lists the action
+  keys that always wait for a person.
 - [/.well-known/mcp/server-card.json](https://policyascode.com/.well-known/mcp/server-card.json)
   describes the local MCP server.
 - [/.well-known/agent-skills/index.json](https://policyascode.com/.well-known/agent-skills/index.json)
@@ -89,10 +92,10 @@ approvers, the prose of that rule's section, the policy name and its digest. The
 ## Rules for agents using this site
 
 - Quote the spec from [/spec.md](https://policyascode.com/spec.md), not from memory. It is
-  version 0.1.
+  version 0.2.
 - Pages marked planned or coming, such as the Terraform provider, do not exist yet. Do not
   tell users they work.
-- No command sends telemetry. In CLI 0.3.0, only `say`, `init --from-org` and
+- No command sends telemetry. Only `say`, `init --from-org` and
   `mcp --connect` make a network call, and only when a person runs them with a key.
 - Report security problems privately at
   https://github.com/RepoOps/policyascode/security/advisories/new, not in a public issue.

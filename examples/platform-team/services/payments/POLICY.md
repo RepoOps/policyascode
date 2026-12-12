@@ -1,6 +1,6 @@
 ---
 policy: acme-payments
-spec: "0.1"
+spec: "0.2"
 extends: ../../POLICY.md
 ---
 

@@ -488,6 +488,8 @@ export interface HookOptions {
    * a repository with no POLICY.md gets no decision, and the managed deny and ask entries apply.
    */
   managed?: boolean;
+  /** The word a spec 0.2 policy reads as `env` (--env). */
+  env?: string;
 }
 
 interface Loaded {
@@ -575,6 +577,7 @@ interface Match {
   action: ToolAction;
   args: Record<string, unknown>;
   loaded: Loaded;
+  env?: string;
 }
 
 /**
@@ -711,8 +714,8 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
         const prot = a.action === 'file.write' && [...protectedFiles, ...protectedDirs].some((f) => re.test(f.replace(/\\/g, '/')));
         // The path with its unknown parts left out, as a guess a rule can be tried on.
         const guess = policyPath((a.file ?? '').replace(/\$\{[^}]*\}|\$\([^)]*\)|`[^`]*`|\$[A-Za-z_][A-Za-z0-9_]*/g, '').replace(/([\\/])[\\/]+/g, '$1'), session.root);
-        const guessed = evaluate(session.policy, { action: a.action, args: { path: guess } });
-        const ruleHit = guessed.matched !== undefined && guessed.effect !== 'auto_approve';
+        const guessed = evaluate(session.policy, { action: a.action, args: { path: guess }, env: opts.env });
+        const ruleHit = guessed.matches !== undefined && guessed.effect !== 'auto_approve';
         const policyName = a.action === 'file.write' && re.test(`${session.root.replace(/\\/g, '/')}/x/${file}`);
         if (prot || ruleHit || policyName) {
           builtIn ??= { action: a, reason: `policyascode: ${a.action} names a path with $ or a backtick (${a.file}) that the hook cannot expand, and it could be a file the policy protects. A person approves it.` };
@@ -736,9 +739,11 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
       argSets.push(a.args);
     }
     for (const args of argSets) {
-      const d = evaluate(loaded.policy, { action: a.action, args });
-      if (!d.matched || d.effect === 'auto_approve') continue;
-      consider({ decision: d, action: a, args, loaded });
+      const d = evaluate(loaded.policy, { action: a.action, args, env: opts.env });
+      // With no matching rule the hook stays silent, default or not. In spec 0.2 the org default can
+      // be stricter than the rule that matched in a folder file, and then it decides.
+      if (!d.matches || d.effect === 'auto_approve') continue;
+      consider({ decision: d, action: a, args, loaded, ...(opts.env ? { env: opts.env } : {}) });
     }
     if (best?.decision.effect === 'deny') break;
     target = undefined;
@@ -969,23 +974,25 @@ function samplesFor(policy: MergedPolicy, action: string, patternRel: string): s
 
 function output(v: Match): HookVerdict {
   const { decision: d, args, loaded, action } = v;
-  const why = summary(explain(loaded.policy, { action: action.action, args }).reason);
+  const why = d.matched ? summary(explain(loaded.policy, { action: action.action, args, ...(v.env ? { env: v.env } : {}) }).reason) : '';
   const what = `${action.action} ${describe(args)}`;
   const how = action.uncertainBranch
     ? ' The command does not say which branch it pushes, so it was checked against each branch the policy names.'
     : action.indirect
       ? ' The command was found inside code another program runs.'
       : '';
-  const rule = d.matched!;
+  const org = loaded.policy.layers[0]!;
+  const rule = d.matched ?? { id: d.rule, file: org.file, policy: org.policy };
+  const named = d.matched ? `rule "${rule.id}"` : 'org default, which is stricter than the folder rule that matched,';
   if (d.effect === 'deny') {
-    return { effect: 'deny', rule: rule.id, reason: `Denied by POLICY.md rule "${rule.id}" (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}` };
+    return { effect: 'deny', rule: rule.id, reason: `Denied by POLICY.md ${named} (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}` };
   }
   const who = d.approvers.length ? ` from ${d.approvers.join(', ')}` : '';
   return {
     effect: 'ask',
     rule: rule.id,
     approvers: [...d.approvers],
-    reason: `POLICY.md rule "${rule.id}" (${rule.file}, policy "${rule.policy}") requires approval${who} for ${what}.${how}${why ? ' ' + why : ''}`,
+    reason: `POLICY.md ${named} (${rule.file}, policy "${rule.policy}") requires approval${who} for ${what}.${how}${why ? ' ' + why : ''}`,
   };
 }
 

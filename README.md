@@ -12,7 +12,7 @@
   <a href="https://github.com/RepoOps/policyascode/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RepoOps/policyascode/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-15171A"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/RepoOps/policyascode"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/RepoOps/policyascode/badge"></a>
-  <a href="https://policyascode.com/spec"><img alt="Spec v0.1" src="https://img.shields.io/badge/spec-v0.1-15171A"></a>
+  <a href="https://policyascode.com/spec"><img alt="Spec v0.2" src="https://img.shields.io/badge/spec-v0.2-15171A"></a>
   <a href="https://policyascode.com"><img alt="POLICY.md ready" src="https://img.shields.io/badge/POLICY.md-ready-0B6E4F"></a>
 </p>
 
@@ -111,7 +111,7 @@ We print that table because a rule an agent can ignore is advice, and you should
 
 Two ways for an agent that is not on the list to follow your POLICY.md.
 
-**As JSON.** `npx policyascode build --target json` writes `.policyascode/policy.json`: every rule, test and section of prose, with a schema at `https://policyascode.com/schema/v0.1.json`. Load it in any framework.
+**As JSON.** `npx policyascode build --target json` writes `.policyascode/policy.json`: every rule, test and section of prose, with a schema at `https://policyascode.com/schema/v0.2.json`. Load it in any framework.
 
 **Over MCP.** `npx policyascode mcp` starts a local MCP server. An agent calls `policy_explain` before it acts and gets back the verdict, the rule, who approves, and the paragraph from your POLICY.md that says why.
 

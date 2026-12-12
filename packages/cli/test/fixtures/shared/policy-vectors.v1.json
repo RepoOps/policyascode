@@ -1,0 +1,3469 @@
+{
+ "format": "policyascode-vectors/v1",
+ "spec": "0.2",
+ "about": "Cases the PromptCompute hub and the policyascode CLI decide the same way. The source is packages/policy/schema in promptcompute.ai; the CLI copies it. A rule of \"default\" is the file's default. An overlay is a file under the first one. seconds null means the hub refuses the duration. push true marks a check the hub makes at push and the CLI only with validate --for-push.",
+ "decide": [
+  {
+   "name": "equals (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x == 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": "a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "equals (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x == 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": "b"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "equals (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x == 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "equals (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x == 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": null
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "equals (5)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x == 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": 1
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not equals is false for a field that is not there (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x != 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": "b"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not equals is false for a field that is not there (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x != 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": "a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not equals is false for a field that is not there (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x != 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not equals is false for a field that is not there (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x != 'a'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "x": 1
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "less than (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.n < 100"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 99
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "less than (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.n < 100"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 100
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "less than (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.n < 100"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "less than (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.n < 100"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": "5"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a number with and without a point is the same number (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.n >= 100.0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 100
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a number with and without a point is the same number (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.n >= 100.0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 99.5
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "strings compare in order (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.d > '2026-01-01'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "d": "2026-02-01"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "strings compare in order (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.d > '2026-01-01'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "d": "2025-02-01"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "strings compare in order (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.d > '2026-01-01'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "d": 5
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.force)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.force)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": false
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.force)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.force)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": "yes"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not of a comparison with a field that is not there (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.n > 5)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not of a comparison with a field that is not there (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.n > 5)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 6
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not of a comparison with a field that is not there (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.n > 5)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 5
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a bare field is true only when it is true (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a bare field is true only when it is true (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": "true"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a bare field is true only when it is true (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": 1
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a bare field is true only when it is true (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "and (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force && args.branch == 'main'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true,
+    "branch": "main"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "and (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force && args.branch == 'main'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "branch": "main"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "and (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force && args.branch == 'main'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "or (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force || args.branch == 'main'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "branch": "main"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "or (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force || args.branch == 'main'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "or (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.force || args.branch == 'main'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a nested field that is not there (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.a.b.c == 1"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "a": {
+     "b": {
+      "c": 1
+     }
+    }
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a nested field that is not there (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.a.b.c == 1"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "a": {}
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a nested field that is not there (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.a.b.c == 1"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "a": 5
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a nested field that is not there (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.a.b.c == 1"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "in a list (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.t in ['x', 'y']"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "t": "x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "in a list (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.t in ['x', 'y']"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "t": "z"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "in a list (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.t in ['x', 'y']"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "not in a list (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.t in ['x', 'y'])"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "t": "z"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not in a list (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.t in ['x', 'y'])"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "not in a list (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(args.t in ['x', 'y'])"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "t": "y"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "in a list the request sent (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "'prod' in args.tags"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "tags": [
+     "prod"
+    ]
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "in a list the request sent (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "'prod' in args.tags"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "tags": []
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "in a list the request sent (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "'prod' in args.tags"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "starts with (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.startsWith('rm ')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "c": "rm -rf"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "starts with (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.startsWith('rm ')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "c": "ls"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "starts with (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.startsWith('rm ')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "starts with (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.startsWith('rm ')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "c": 5
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "ends with and contains (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.endsWith('.env') || args.c.contains('secret')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "c": "a/.env"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "ends with and contains (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.endsWith('.env') || args.c.contains('secret')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "c": "my secret x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "ends with and contains (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.endsWith('.env') || args.c.contains('secret')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "c": "a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "ends with and contains (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.c.endsWith('.env') || args.c.contains('secret')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "size (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) > 2"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "files": [
+     1,
+     2,
+     3
+    ]
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "size (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) > 2"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "files": "abc"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "size (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) > 2"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "files": [
+     1
+    ]
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "size (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) > 2"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "size of a field that is not there makes the whole condition false (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) == 0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "files": []
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "size of a field that is not there makes the whole condition false (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) == 0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "size of a field that is not there, negated, is still false (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(size(args.files) > 0)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "files": []
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "size of a field that is not there, negated, is still false (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(size(args.files) > 0)"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a type error is false even beside a true part (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) > 2 || args.force"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true,
+    "files": []
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a type error is false even beside a true part (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "size(args.files) > 2 || args.force"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "force": true
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "minus on a field that is not a number (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "-args.n < 0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": 5
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "minus on a field that is not a number (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "-args.n < 0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "n": "5"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "minus on a field that is not a number (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "-args.n < 0"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "glob (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'secrets/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "secrets/a/b"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "glob (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'secrets/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "src/secrets/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "glob (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'secrets/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "glob, one segment (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'src/*.ts')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "src/index.ts"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "glob, one segment (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'src/*.ts')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "src/lib/util.ts"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "glob, any folder (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '**/*.env')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "x.env"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "glob, any folder (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '**/*.env')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/b/x.env"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "glob, any folder (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '**/*.env')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/x.envs"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "env is a word (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "env == 'production'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "env is a word (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "env == 'production'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "test",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "env, not equals (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "env != 'production'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "env, not equals (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "env != 'production'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "test",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "context is a map, empty unless sent",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "context.stage == 'x'"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "context, negated",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(context.stage == 'x')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "the first rule that matches decides",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "deny"
+     },
+     {
+      "id": "two",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "pay.refund",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "a star is one part or more",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "pay.refund.create",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "a star is not zero parts",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "pay",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a star in the middle",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "pay.*.create"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "pay.refund.create",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "a star in the middle, another end",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "pay.*.create"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "pay.refund.read",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a lone star matches every key",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "*"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "pay",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "an MCP tool in its own case",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "mcp.GitHub.create-Issue"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "mcp.GitHub.create-Issue",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "an MCP tool in another case is another tool",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "mcp.GitHub.create-Issue"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "mcp.GitHub.create-issue",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "every tool of an MCP server",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "mcp.GitHub.*"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "mcp.GitHub.delete_repo",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "one tool on every MCP server",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:admin"
+     ]
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "mcp.*.delete_repo"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "mcp.GitHub.delete_repo",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "one"
+   }
+  },
+  {
+   "name": "an overlay tightens a rule",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "crm.note.add"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "crm.note.add"
+       },
+       "effect": "deny"
+      }
+     ]
+    }
+   ],
+   "action": "crm.note.add",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "team"
+   }
+  },
+  {
+   "name": "the org's deny holds over an overlay that asks",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "crm.note.add"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "crm.*"
+       },
+       "effect": "require_approval",
+       "approvers": [
+        "role:owner"
+       ]
+      }
+     ]
+    }
+   ],
+   "action": "crm.note.add",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "org"
+   }
+  },
+  {
+   "name": "the org's default is an answer too",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": []
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "crm.note.add"
+       },
+       "effect": "require_approval",
+       "approvers": [
+        "role:owner"
+       ]
+      }
+     ]
+    }
+   ],
+   "action": "crm.note.add",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "an overlay with no matching rule says nothing",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "crm.note.add"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "pay.refund"
+       },
+       "effect": "deny"
+      }
+     ]
+    }
+   ],
+   "action": "crm.note.add",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "org"
+   }
+  },
+  {
+   "name": "on a tie the deepest file names the rule",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "crm.note.add"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "crm.note.add"
+       },
+       "effect": "deny"
+      }
+     ]
+    }
+   ],
+   "action": "crm.note.add",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "team"
+   }
+  }
+ ],
+ "validate": [
+  {
+   "name": "a rule that denies",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "all four risk levels",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r0",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "deny",
+      "risk": "low"
+     },
+     {
+      "id": "r1",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "deny",
+      "risk": "medium"
+     },
+     {
+      "id": "r2",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "deny",
+      "risk": "high"
+     },
+     {
+      "id": "r3",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "deny",
+      "risk": "critical"
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "a member and a user as approvers",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "member:mem_1",
+       "user:ana@example.com"
+      ]
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "context and env in a condition",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "context.stage == 'x' && env == 'test'"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "an unknown name in a condition",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "argz.x == 1"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an unknown function",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "frob(args.x)"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "a condition that does not parse",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "args.x =="
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an effect that does not exist",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "allow"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "two rules with one id",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "deny"
+     },
+     {
+      "id": "one",
+      "match": {
+       "action": "a.c"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an approver with no kind",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "ana"
+      ]
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "more than ten approvals",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 11
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an unanswered request never approves",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "a.b"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "on_expire": "auto_approve"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "auto_approve on a listed critical key",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "code.deploy.production"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "auto_approve by a glob that reaches a listed key",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "code.deploy.*"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "a conditional auto_approve on a listed key",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "code.deploy.production",
+       "when": "args.dry"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "auto_approve behind a rule that always denies the listed key",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "code.deploy.production"
+      },
+      "effect": "deny"
+     },
+     {
+      "id": "two",
+      "match": {
+       "action": "code.deploy.*"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "a default of auto_approve that reaches a listed key, at push",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": []
+   },
+   "ok": false,
+   "push": true
+  },
+  {
+   "name": "auto_approve on a key that is not listed",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "one",
+      "match": {
+       "action": "code.deploy.staging"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "ok": true
+  }
+ ],
+ "durations": [
+  {
+   "value": "30m",
+   "seconds": 1800
+  },
+  {
+   "value": "4h",
+   "seconds": 14400
+  },
+  {
+   "value": "1d",
+   "seconds": 86400
+  },
+  {
+   "value": "90s",
+   "seconds": 90
+  },
+  {
+   "value": "1h30m",
+   "seconds": 5400
+  },
+  {
+   "value": "30m1h",
+   "seconds": 5400
+  },
+  {
+   "value": "1h1h",
+   "seconds": 7200
+  },
+  {
+   "value": "2w",
+   "seconds": 1209600
+  },
+  {
+   "value": "12w6d",
+   "seconds": 7776000
+  },
+  {
+   "value": "90d",
+   "seconds": 7776000
+  },
+  {
+   "value": "91d",
+   "seconds": null
+  },
+  {
+   "value": "13w",
+   "seconds": null
+  },
+  {
+   "value": "0s",
+   "seconds": null
+  },
+  {
+   "value": "1.5h",
+   "seconds": null
+  },
+  {
+   "value": "1h 30m",
+   "seconds": null
+  },
+  {
+   "value": "1y",
+   "seconds": null
+  },
+  {
+   "value": "",
+   "seconds": null
+  }
+ ]
+}

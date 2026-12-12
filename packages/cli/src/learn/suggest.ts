@@ -229,7 +229,7 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
       action: g.pattern.action,
       ...(g.pattern.when ? { when: g.pattern.when } : {}),
       effect: g.effect,
-      ...(g.effect === 'require_approval' ? { approvers: ['role:maintainer'] } : {}),
+      ...(g.effect === 'require_approval' ? { approvers: [policy?.spec === '0.2' ? 'group:maintainers' : 'role:maintainer'] } : {}),
       reason: reasonFor(g),
       tests,
     };

@@ -1,3 +1,9 @@
+/** Versions of the POLICY.md format this package reads. A file with no `spec` is 0.1. */
+export type Spec = '0.1' | '0.2';
+export const SPECS: readonly Spec[] = ['0.1', '0.2'];
+
+export type Risk = 'low' | 'medium' | 'high' | 'critical';
+
 export type Effect = 'auto_approve' | 'require_approval' | 'deny';
 
 export const EFFECTS: readonly Effect[] = ['auto_approve', 'require_approval', 'deny'];
@@ -36,7 +42,8 @@ export interface RuleBody {
   timeout?: string;
   escalate?: Escalation[];
   on_expire?: 'reject' | 'deny';
-  risk?: 'high' | 'critical';
+  risk?: Risk;
+  note?: string;
   [key: string]: unknown;
 }
 
@@ -49,7 +56,10 @@ export interface Rule {
   timeout?: string;
   escalate?: Escalation[];
   on_expire?: 'reject' | 'deny';
-  risk?: 'high' | 'critical';
+  /** low and medium are spec 0.2. */
+  risk?: Risk;
+  /** Spec 0.2: a sentence on why the rule is there. */
+  note?: string;
 }
 
 export interface ParsedRule {
@@ -68,7 +78,10 @@ export type TestExpect = Effect;
 export interface TestCaseBody {
   action?: string;
   args?: Record<string, unknown>;
-  env?: Record<string, unknown>;
+  /** A map in spec 0.1, a word in spec 0.2. */
+  env?: Record<string, unknown> | string;
+  /** Spec 0.2: facts about where the action runs. */
+  context?: Record<string, unknown>;
   expect?: Effect;
   name?: string;
   [key: string]: unknown;
@@ -123,7 +136,9 @@ export interface MergedRule extends Rule {
 export interface MergedTest {
   action: string;
   args: Record<string, unknown>;
-  env: Record<string, unknown>;
+  /** A map in spec 0.1. In spec 0.2 a word, or undefined when the case names none. */
+  env?: Record<string, unknown> | string;
+  context?: Record<string, unknown>;
   expect: TestExpect;
   name?: string;
   loc: Loc;
@@ -132,7 +147,7 @@ export interface MergedTest {
 export interface MergedPolicy {
   /** Name of the entry policy. */
   policy: string;
-  spec: string;
+  spec: Spec;
   file: string;
   /** Files in merge order: parent first. */
   chain: string[];
@@ -154,6 +169,9 @@ export interface Decision {
   rule: string;
   approvers: string[];
   matched?: MergedRule;
-  /** Every file's first matching rule, parent first. */
+  /**
+   * Every file's first matching rule, parent first. In spec 0.2 the org default can be stricter
+   * than these; then `matched` is undefined and `rule` is "(default)" or "(no rule)".
+   */
   matches?: MergedRule[];
 }

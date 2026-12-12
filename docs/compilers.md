@@ -63,7 +63,7 @@ The cursor column shows a build with `--cursor-hook`; without it, every cell is 
 | The same on `file.write` | Enforced | Enforced | Advice: Cursor's edit tool runs no hook the target can use, so agent edits to `POLICY.md` and `.cursor/hooks.json` through it are not checked. Protect those files another way, for example with code review or branch protection | Advice | Data |
 | The same on `mcp.<server>.<tool>` | Enforced | Enforced | Enforced | Advice | Data |
 | The same on `web.fetch` or `web.search` | Enforced | Advice (hosted tool, no hook) | Advice | Advice | Data |
-| A rule that reads `env` | Advice | Advice | Advice | Advice | Data |
+| A rule that reads `env` or `context` | Advice | Advice | Advice | Advice | Data |
 | A rule on any other action, such as `code.deploy.*` or `payment.refund` | Advice | Advice | Advice | Advice | Data |
 | `auto_approve` | The tool's own settings decide | The tool's own settings decide | The tool's own settings decide | Advice | Data |
 

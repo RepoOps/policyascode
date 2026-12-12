@@ -7,5 +7,6 @@ dist/
 !/.claude/settings.json
 THIRD_PARTY_NOTICES.md
 packages/policyascode/policy.schema.json
+packages/policyascode/policy.schema.v0.1.json
 packages/cli/sbom.cdx.json
 packages/cli/bundle.meta.json

@@ -1,9 +1,11 @@
 <!DOCTYPE html><html lang="en"><head>
-<!-- Drawn by scripts/policyascode-mockup.mjs from the built policyascode.com page. Redraw it from a build; do not edit it by hand. --><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>POLICY.md spec v0.1 | policyascode</title><meta name="description" content="The POLICY.md file format, version 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes."><link rel="canonical" href="https://policyascode.com/spec"><link rel="icon" href="https://policyascode.com/favicon.svg" type="image/svg+xml"><link rel="icon" href="https://policyascode.com/favicon.png" type="image/png" sizes="64x64"><link rel="apple-touch-icon" href="https://policyascode.com/apple-touch-icon.png"><link rel="sitemap" href="https://policyascode.com/sitemap-index.xml"><link rel="alternate" type="text/markdown" href="https://policyascode.com/spec.md" title="This page in Markdown"><link rel="describedby" type="text/plain" href="https://policyascode.com/llms.txt" title="llms.txt"><link rel="ai-catalog" href="https://policyascode.com/.well-known/ai-catalog.json"><meta name="robots" content="max-snippet:-1, max-image-preview:large"><meta name="theme-color" content="#F7F7F4"><meta property="og:site_name" content="policyascode"><meta property="og:type" content="article"><meta property="og:title" content="POLICY.md spec v0.1 | policyascode"><meta property="og:description" content="The POLICY.md file format, version 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes."><meta property="og:url" content="https://policyascode.com/spec"><meta property="og:image" content="https://policyascode.com/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="policyascode: one POLICY.md for every AI agent"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="POLICY.md spec v0.1 | policyascode"><meta name="twitter:description" content="The POLICY.md file format, version 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes."><meta name="twitter:image" content="https://policyascode.com/og.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>:root{--ink:#15171a;--ink-2:#3d434b;--ink-3:#4a5058;--line:#e2e2dc;--line-2:#eeeee8;--line-strong:#c9c9c1;--paper:#f7f7f4;--white:#fff;--green:#0b6e4f;--green-dark:#084d37;--green-soft:#eaf4ef;--green-line:#b9d8cb;--code-bg:#111418;--code-line:#262b31;--code-ink:#e6e8eb;--code-dim:#9aa3ad;--code-comment:#7c8590;--code-green:#7bc8a4;--code-orange:#f2a65a;--band:#15171a;--btn-green:#0b6e4f;--btn-green-hover:#084d37;--on-ink:#fff;--ink-hover:#000;--code-inline:#efefe9;--row-hover:#fafaf7;--amber-ink:#8a4b00;--amber-soft:#fff1de;--amber-line:#f2c98b;--amber-paper:#fff8ee;--amber-text:#5c3600;--blue-ink:#2447c7;--blue-soft:#eef1ff;--blue-line:#c3cdf7;--sans:Inter, system-ui, -apple-system, "Segoe UI", sans-serif;--display:"Space Grotesk", Inter, system-ui, sans-serif;--mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;color-scheme:light dark}@media (prefers-color-scheme:dark){:root{--ink:#eef0f2;--ink-2:#c4c9d0;--ink-3:#9aa3ad;--line:#2a2f35;--line-2:#22262b;--line-strong:#3a4048;--paper:#0f1113;--white:#171a1e;--green:#7bc8a4;--green-dark:#a6dcc2;--green-soft:#12241d;--green-line:#2c5a46;--on-ink:#15171a;--ink-hover:#fff;--code-inline:#22262b;--row-hover:#1d2125;--amber-ink:#f6c98a;--amber-soft:#2a2116;--amber-line:#6b4a1e;--amber-paper:#2a2116;--amber-text:#f6c98a;--blue-ink:#b8c6ff;--blue-soft:#1b2140;--blue-line:#3a4a8a}}*,:before,:after{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{background:var(--paper);color:var(--ink);font-family:var(--sans);margin:0;font-size:16px;line-height:1.5}a{color:var(--green)}a:hover{color:var(--green-dark)}pre{margin:0}img,svg{max-width:100%}code{font-family:var(--mono)}:focus-visible{outline:2px solid var(--green);outline-offset:2px}.sr-only{clip:rect(0, 0, 0, 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.skip-link{z-index:10;background:var(--ink);color:var(--on-ink);border-radius:0 0 8px;padding:10px 14px;position:absolute;top:0;left:-9999px}.skip-link:focus{color:var(--on-ink);left:0}.wrap{max-width:1248px;margin:0 auto;padding-left:24px;padding-right:24px}.band-white{background:var(--white);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.band-dark{background:var(--band);color:#f2f3f4}.stack{flex-direction:column;display:flex}.display,h1,h2,h3{font-family:var(--display)}.h1-hero{letter-spacing:-.02em;margin:0;font-size:clamp(38px,6vw,60px);font-weight:700;line-height:1.05}.h1-page{letter-spacing:-.02em;margin:0;font-size:clamp(32px,5vw,48px);font-weight:700;line-height:1.1}.h1-ref{letter-spacing:-.02em;color:var(--ink);margin:0;font-size:clamp(30px,4.6vw,44px);font-weight:700;line-height:1.1}.h2-xl{letter-spacing:-.01em;margin:0;font-size:clamp(28px,4vw,40px);line-height:1.15}.h2-md{margin:0;font-size:28px;line-height:1.2}.h2-ref{color:var(--ink);margin:0;font-size:26px;line-height:1.2}.lead{color:var(--ink-2);margin:0;font-size:clamp(17px,2vw,20px);line-height:1.5}.lead-sm{color:var(--ink-2);max-width:760px;margin:0;font-size:18px;line-height:1.55}.eyebrow{font-family:var(--mono);color:var(--green);font-size:13px}.muted{color:var(--ink-3)}.mono{font-family:var(--mono)}.pill{font-family:var(--mono);color:var(--green);border:1px solid var(--green-line);background:var(--green-soft);border-radius:6px;align-self:flex-start;padding:6px 10px;font-size:13px}.badge{white-space:nowrap;font-family:var(--sans);vertical-align:middle;border-radius:999px;align-items:center;gap:4px;padding:1px 9px;font-size:12px;font-weight:600;line-height:1.5;display:inline-flex}.badge-coming{color:var(--amber-ink);background:var(--amber-soft);border:1px solid var(--amber-line)}.badge-next{color:var(--blue-ink);background:var(--blue-soft);border:1px solid var(--blue-line)}.badge-planned{color:var(--amber-ink);background:var(--amber-soft);border:1px solid var(--amber-line)}.badge-pr{color:var(--blue-ink);background:var(--blue-soft);border:1px solid var(--blue-line)}.badge-live{color:var(--green);background:var(--green-soft);border:1px solid var(--green-line)}.band-dark .badge-coming,.callout-dark .badge-coming{color:#f6c98a;background:#2a2116;border-color:#6b4a1e}.band-dark .badge-pr,.callout-dark .badge-pr{color:#b8c6ff;background:#1b2140;border-color:#3a4a8a}.band-dark .badge-live,.callout-dark .badge-live{color:var(--code-green);background:#12241d;border-color:#2c5a46}.btn{border-radius:8px;padding:14px 22px;font-size:16px;font-weight:600;line-height:1.25;text-decoration:none;display:inline-block}.btn-green{background:var(--btn-green);color:#fff}.btn-green:hover{background:var(--btn-green-hover);color:#fff}.btn-dark{background:var(--ink);color:var(--on-ink);padding:12px 18px;font-size:15px}.btn-dark:hover{background:var(--ink-hover);color:var(--on-ink)}.btn-outline{border:1px solid var(--line-strong);color:var(--ink);background:0 0}.btn-outline:hover{color:var(--ink);border-color:var(--ink-3)}.btn-ghost{color:var(--ink);padding:12px 16px;font-size:15px;font-weight:500}.btn-ghost:hover{color:var(--ink);background:var(--paper)}.btn-sm{padding:12px 16px;font-size:14px;font-weight:500}.grid{gap:16px;display:grid}.grid-220{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.grid-240{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.grid-260{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.grid-300{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:24px}.grid-340{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}.card{background:var(--white);border:1px solid var(--line);border-radius:10px;flex-direction:column;gap:6px;min-width:0;padding:18px;display:flex}.card-lg{border-radius:12px;gap:12px;padding:28px}.card-md{border-radius:12px;gap:10px;padding:24px}.card-dashed{border-style:dashed;border-color:var(--line-strong)}.card-title{flex-wrap:wrap;align-items:center;gap:8px;font-size:16px;font-weight:600;display:flex}.card-sub{font-family:var(--mono);color:var(--ink-3);overflow-wrap:anywhere;font-size:13px}.card-text{color:var(--ink-2);margin:0;font-size:15px;line-height:1.55}a.card{color:var(--ink);text-decoration:none}a.card:hover{border-color:var(--line-strong);color:var(--ink)}.term{background:var(--code-bg);border-radius:12px;min-width:0;overflow:hidden}.term-bar{border-bottom:1px solid var(--code-line);font-family:var(--mono);color:var(--code-dim);flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 18px;font-size:13px;display:flex}.term pre,pre.code{font-family:var(--mono);color:var(--code-ink);padding:20px 22px;font-size:14px;line-height:1.6;overflow-x:auto}pre.code{background:var(--code-bg);border-radius:10px;padding:16px 18px;font-size:13px}.c-dim{color:var(--code-comment)}.c-green{color:var(--code-green)}.c-orange{color:var(--code-orange)}.c-prose{color:#c9cdd2}.table-wrap{background:var(--white);border:1px solid var(--line);border-radius:10px;overflow-x:auto}.table{border-collapse:collapse;width:100%;font-size:14px}.table th{text-align:left;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line);padding:10px 14px}.table td{border-bottom:1px solid var(--line-2);vertical-align:top;color:var(--ink-2);padding:10px 14px}.table tr:last-child td{border-bottom:0}.table .mono{color:var(--ink);font-size:13px}.table .strong{color:var(--green);font-weight:600}.ref{flex-wrap:wrap;align-items:flex-start;gap:40px;padding-top:40px;padding-bottom:72px;display:flex}.ref-nav{flex-direction:column;flex:200px;gap:4px;min-width:0;max-width:240px;font-size:14px;display:flex;position:sticky;top:16px}.ref-nav a{color:var(--ink);padding:6px 0;text-decoration:none}.ref-nav a:hover{color:var(--green)}.ref-nav .back{color:var(--green);margin-bottom:10px;padding:0;font-size:13px}.ref-nav strong{text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin-bottom:4px;font-size:12px}.ref-nav .sub{color:var(--ink-2);padding-left:12px;font-size:13px}.ref-main{min-width:0;color:var(--ink-2);flex-direction:column;flex:999 560px;gap:40px;font-size:16px;line-height:1.6;display:flex}.ref-main section{flex-direction:column;gap:12px;scroll-margin-top:16px;display:flex}.ref-main p{margin:0}.ref-main code{font-size:.9em}.ref-head{flex-direction:column;gap:12px;display:flex}.ref-head p{font-size:18px}@media (width<=760px){.ref-nav{border-bottom:1px solid var(--line);flex-flow:wrap;flex-basis:100%;gap:0 16px;max-width:none;padding-bottom:12px;position:static}.ref-nav .back,.ref-nav strong{flex-basis:100%}.ref-nav a{padding:8px 0}.ref-nav .back{margin-bottom:6px;padding:4px 0}.ref-nav .sub{padding-left:0}.ref{gap:24px}}.notice{border:1px solid var(--amber-line);background:var(--amber-paper);color:var(--amber-text);border-radius:10px;padding:14px 16px;font-size:15px;line-height:1.5}.notice strong{color:var(--amber-text)}.prose{color:var(--ink-2);min-width:0;font-size:16px;line-height:1.65}.prose>*+*{margin-top:16px}.prose h2,.prose h3,.prose h4{color:var(--ink);scroll-margin-top:16px;line-height:1.25}.prose h2{margin-top:40px;margin-bottom:0;font-size:26px}.prose h3{margin-top:28px;margin-bottom:0;font-size:20px}.prose h4{font-size:17px;font-family:var(--sans);margin-top:20px;margin-bottom:0}.prose p,.prose ul,.prose ol,.prose blockquote,.prose table{margin-bottom:0}.prose ul,.prose ol{padding-left:22px}.prose li+li{margin-top:6px}.prose :not(pre)>code{background:var(--code-inline);border:1px solid var(--line);color:var(--ink);overflow-wrap:anywhere;border-radius:4px;padding:1px 5px;font-size:.88em}.prose pre{border-radius:10px;padding:16px 18px;font-size:13px;line-height:1.6;overflow-x:auto;background:var(--code-bg)!important}.prose pre code{font-size:inherit}.prose blockquote{border-left:3px solid var(--green-line);color:var(--ink-3);margin-left:0;padding:4px 0 4px 16px}.prose table{border-collapse:collapse;background:var(--white);border:1px solid var(--line);border-radius:10px;width:100%;font-size:14px;display:block;overflow-x:auto}.prose th{text-align:left;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line);padding:10px 14px}.prose td{border-bottom:1px solid var(--line-2);vertical-align:top;padding:10px 14px}.prose hr{border:0;border-top:1px solid var(--line);margin:32px 0}.prose img{height:auto}table[data-sortable] th{cursor:pointer;user-select:none}table[data-sortable] th[aria-sort=ascending]:after{content:" ▲";font-size:10px}table[data-sortable] th[aria-sort=descending]:after{content:" ▼";font-size:10px}tr[data-href]{cursor:pointer}tr[data-href]:hover td{background:var(--row-hover)}.logo{color:var(--green)}.family[data-astro-cid-fzpbxy5g]{color:#c4c9d0;background:#14161a;font-size:12px;line-height:1.4}.family-row[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;align-items:center;gap:6px 16px;padding-top:6px;padding-bottom:6px;display:flex}.family[data-astro-cid-fzpbxy5g] strong[data-astro-cid-fzpbxy5g]{color:#eef0f2;font-weight:600}.family[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{color:#c4c9d0;text-decoration:none}.family[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]:hover{color:#fff}.family-links[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;flex:auto;gap:6px 14px;display:flex}.family-links[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{align-items:center;gap:6px;display:flex}.family-links[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g].current{color:#fff;font-weight:600}.dot[data-astro-cid-fzpbxy5g]{border-radius:50%;flex:none;width:8px;height:8px}.site-header[data-astro-cid-fzpbxy5g]{border-bottom:1px solid var(--line);background:var(--white)}.header-row[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;align-items:center;gap:12px 24px;padding-top:14px;padding-bottom:14px;display:flex}.brand[data-astro-cid-fzpbxy5g]{color:var(--ink);align-items:center;gap:10px;text-decoration:none;display:flex}.brand[data-astro-cid-fzpbxy5g] span[data-astro-cid-fzpbxy5g]{font-family:var(--display);font-size:20px;font-weight:700}.brand[data-astro-cid-fzpbxy5g]:hover{color:var(--ink)}.main-nav[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;flex:auto;gap:8px 20px;font-size:15px;display:flex}.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{color:var(--ink-2);text-decoration:none}.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]:hover,.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g][aria-current=page]{color:var(--ink);text-underline-offset:6px;text-decoration:underline;text-decoration-color:var(--green)}.header-cta[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;gap:12px;display:flex}@media (width>=641px) and (width<=1024px){.family-links[data-astro-cid-fzpbxy5g]{scrollbar-width:none;flex-wrap:nowrap;flex:1 1 0;min-width:0;overflow-x:auto}.family-links[data-astro-cid-fzpbxy5g]::-webkit-scrollbar{display:none}.family-links[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{white-space:nowrap}}@media (width<=900px){.main-nav[data-astro-cid-fzpbxy5g]{gap:8px 16px}.header-cta[data-astro-cid-fzpbxy5g] .btn-ghost[data-astro-cid-fzpbxy5g]{display:none}}@media (width<=640px){.main-nav[data-astro-cid-fzpbxy5g]{flex-basis:100%;order:3;gap:0 14px}.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{padding:10px 0}.header-cta[data-astro-cid-fzpbxy5g]{margin-left:auto}}.site-footer[data-astro-cid-nns7i3if]{background:var(--white);border-top:1px solid var(--line);color:var(--ink-2)}.foot[data-astro-cid-nns7i3if]{flex-direction:column;gap:36px;padding-top:48px;padding-bottom:28px;display:flex}.cols[data-astro-cid-nns7i3if]{flex-wrap:wrap;gap:32px 40px;display:flex}.about[data-astro-cid-nns7i3if]{flex-direction:column;flex:260px;gap:12px;min-width:0;display:flex}.about[data-astro-cid-nns7i3if] p[data-astro-cid-nns7i3if]{max-width:280px;margin:0;font-size:14px;line-height:1.55}.about[data-astro-cid-nns7i3if] code[data-astro-cid-nns7i3if]{color:var(--green);font-size:13px}.brand[data-astro-cid-nns7i3if]{color:var(--ink);align-items:center;gap:10px;text-decoration:none;display:flex}.brand[data-astro-cid-nns7i3if] span[data-astro-cid-nns7i3if]{font-family:var(--display);font-size:18px;font-weight:700}.col[data-astro-cid-nns7i3if]{flex-direction:column;flex:150px;gap:8px;font-size:14px;display:flex}.col[data-astro-cid-nns7i3if] h2[data-astro-cid-nns7i3if]{font-family:var(--sans);color:var(--ink);text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;font-size:13px;font-weight:600}.col[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]{color:var(--ink-2);text-decoration:none}.col[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]:hover{color:var(--green)}.more[data-astro-cid-nns7i3if]{border:1px solid var(--line);background:var(--paper);border-radius:12px;flex-wrap:wrap;align-items:center;gap:16px 28px;padding:20px 22px;display:flex}.more-text[data-astro-cid-nns7i3if]{flex-direction:column;flex:320px;gap:4px;min-width:0;display:flex}.more-text[data-astro-cid-nns7i3if] strong[data-astro-cid-nns7i3if]{color:var(--ink);font-size:15px}.more-text[data-astro-cid-nns7i3if] span[data-astro-cid-nns7i3if]{font-size:14px;line-height:1.5}.sibs[data-astro-cid-nns7i3if]{flex-wrap:wrap;gap:8px 14px;font-size:13px;display:flex}.sibs[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]{color:var(--ink-2);align-items:center;gap:6px;text-decoration:none;display:flex}.sibs[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if] span[data-astro-cid-nns7i3if]{border-radius:50%;width:8px;height:8px}@media (width<=640px){.col[data-astro-cid-nns7i3if]{gap:2px}.col[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if],.sibs[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]{padding:6px 0}}.legal[data-astro-cid-nns7i3if]{color:var(--ink-3);border-top:1px solid var(--line);flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding-top:18px;font-size:13px;display:flex}
+<!-- Drawn by scripts/policyascode-mockup.mjs from the built policyascode.com page. Redraw it from a build; do not edit it by hand. --><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>POLICY.md spec v0.2 | policyascode</title><meta name="description" content="The POLICY.md file format, version 0.2, and how it differs from 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes."><link rel="canonical" href="https://policyascode.com/spec"><link rel="icon" href="https://policyascode.com/favicon.svg" type="image/svg+xml"><link rel="icon" href="https://policyascode.com/favicon.png" type="image/png" sizes="64x64"><link rel="apple-touch-icon" href="https://policyascode.com/apple-touch-icon.png"><link rel="sitemap" href="https://policyascode.com/sitemap-index.xml"><link rel="alternate" type="text/markdown" href="https://policyascode.com/spec.md" title="This page in Markdown"><link rel="describedby" type="text/plain" href="https://policyascode.com/llms.txt" title="llms.txt"><link rel="ai-catalog" href="https://policyascode.com/.well-known/ai-catalog.json"><meta name="robots" content="max-snippet:-1, max-image-preview:large"><meta name="theme-color" content="#F7F7F4"><meta property="og:site_name" content="policyascode"><meta property="og:type" content="article"><meta property="og:title" content="POLICY.md spec v0.2 | policyascode"><meta property="og:description" content="The POLICY.md file format, version 0.2, and how it differs from 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes."><meta property="og:url" content="https://policyascode.com/spec"><meta property="og:image" content="https://policyascode.com/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="policyascode: one POLICY.md for every AI agent"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="POLICY.md spec v0.2 | policyascode"><meta name="twitter:description" content="The POLICY.md file format, version 0.2, and how it differs from 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes."><meta name="twitter:image" content="https://policyascode.com/og.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"><style>:root{--ink:#15171a;--ink-2:#3d434b;--ink-3:#4a5058;--line:#e2e2dc;--line-2:#eeeee8;--line-strong:#c9c9c1;--paper:#f7f7f4;--white:#fff;--green:#0b6e4f;--green-dark:#084d37;--green-soft:#eaf4ef;--green-line:#b9d8cb;--code-bg:#111418;--code-line:#262b31;--code-ink:#e6e8eb;--code-dim:#9aa3ad;--code-comment:#7c8590;--code-green:#7bc8a4;--code-orange:#f2a65a;--band:#15171a;--btn-green:#0b6e4f;--btn-green-hover:#084d37;--on-ink:#fff;--ink-hover:#000;--code-inline:#efefe9;--row-hover:#fafaf7;--amber-ink:#8a4b00;--amber-soft:#fff1de;--amber-line:#f2c98b;--amber-paper:#fff8ee;--amber-text:#5c3600;--blue-ink:#2447c7;--blue-soft:#eef1ff;--blue-line:#c3cdf7;--sans:Inter, system-ui, -apple-system, "Segoe UI", sans-serif;--display:"Space Grotesk", Inter, system-ui, sans-serif;--mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;color-scheme:light dark}@media (prefers-color-scheme:dark){:root{--ink:#eef0f2;--ink-2:#c4c9d0;--ink-3:#9aa3ad;--line:#2a2f35;--line-2:#22262b;--line-strong:#3a4048;--paper:#0f1113;--white:#171a1e;--green:#7bc8a4;--green-dark:#a6dcc2;--green-soft:#12241d;--green-line:#2c5a46;--on-ink:#15171a;--ink-hover:#fff;--code-inline:#22262b;--row-hover:#1d2125;--amber-ink:#f6c98a;--amber-soft:#2a2116;--amber-line:#6b4a1e;--amber-paper:#2a2116;--amber-text:#f6c98a;--blue-ink:#b8c6ff;--blue-soft:#1b2140;--blue-line:#3a4a8a}}*,:before,:after{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{background:var(--paper);color:var(--ink);font-family:var(--sans);margin:0;font-size:16px;line-height:1.5}a{color:var(--green)}a:hover{color:var(--green-dark)}pre{margin:0}img,svg{max-width:100%}code{font-family:var(--mono)}:focus-visible{outline:2px solid var(--green);outline-offset:2px}.sr-only{clip:rect(0, 0, 0, 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.skip-link{z-index:10;background:var(--ink);color:var(--on-ink);border-radius:0 0 8px;padding:10px 14px;position:absolute;top:0;left:-9999px}.skip-link:focus{color:var(--on-ink);left:0}.wrap{max-width:1248px;margin:0 auto;padding-left:24px;padding-right:24px}.band-white{background:var(--white);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.band-dark{background:var(--band);color:#f2f3f4}.stack{flex-direction:column;display:flex}.display,h1,h2,h3{font-family:var(--display)}.h1-hero{letter-spacing:-.02em;margin:0;font-size:clamp(38px,6vw,60px);font-weight:700;line-height:1.05}.h1-page{letter-spacing:-.02em;margin:0;font-size:clamp(32px,5vw,48px);font-weight:700;line-height:1.1}.h1-ref{letter-spacing:-.02em;color:var(--ink);margin:0;font-size:clamp(30px,4.6vw,44px);font-weight:700;line-height:1.1}.h2-xl{letter-spacing:-.01em;margin:0;font-size:clamp(28px,4vw,40px);line-height:1.15}.h2-md{margin:0;font-size:28px;line-height:1.2}.h2-ref{color:var(--ink);margin:0;font-size:26px;line-height:1.2}.lead{color:var(--ink-2);margin:0;font-size:clamp(17px,2vw,20px);line-height:1.5}.lead-sm{color:var(--ink-2);max-width:760px;margin:0;font-size:18px;line-height:1.55}.eyebrow{font-family:var(--mono);color:var(--green);font-size:13px}.muted{color:var(--ink-3)}.mono{font-family:var(--mono)}.pill{font-family:var(--mono);color:var(--green);border:1px solid var(--green-line);background:var(--green-soft);border-radius:6px;align-self:flex-start;padding:6px 10px;font-size:13px}.badge{white-space:nowrap;font-family:var(--sans);vertical-align:middle;border-radius:999px;align-items:center;gap:4px;padding:1px 9px;font-size:12px;font-weight:600;line-height:1.5;display:inline-flex}.badge-coming{color:var(--amber-ink);background:var(--amber-soft);border:1px solid var(--amber-line)}.badge-next{color:var(--blue-ink);background:var(--blue-soft);border:1px solid var(--blue-line)}.badge-planned{color:var(--amber-ink);background:var(--amber-soft);border:1px solid var(--amber-line)}.badge-pr{color:var(--blue-ink);background:var(--blue-soft);border:1px solid var(--blue-line)}.badge-live{color:var(--green);background:var(--green-soft);border:1px solid var(--green-line)}.band-dark .badge-coming,.callout-dark .badge-coming{color:#f6c98a;background:#2a2116;border-color:#6b4a1e}.band-dark .badge-pr,.callout-dark .badge-pr{color:#b8c6ff;background:#1b2140;border-color:#3a4a8a}.band-dark .badge-live,.callout-dark .badge-live{color:var(--code-green);background:#12241d;border-color:#2c5a46}.btn{border-radius:8px;padding:14px 22px;font-size:16px;font-weight:600;line-height:1.25;text-decoration:none;display:inline-block}.btn-green{background:var(--btn-green);color:#fff}.btn-green:hover{background:var(--btn-green-hover);color:#fff}.btn-dark{background:var(--ink);color:var(--on-ink);padding:12px 18px;font-size:15px}.btn-dark:hover{background:var(--ink-hover);color:var(--on-ink)}.btn-outline{border:1px solid var(--line-strong);color:var(--ink);background:0 0}.btn-outline:hover{color:var(--ink);border-color:var(--ink-3)}.btn-ghost{color:var(--ink);padding:12px 16px;font-size:15px;font-weight:500}.btn-ghost:hover{color:var(--ink);background:var(--paper)}.btn-sm{padding:12px 16px;font-size:14px;font-weight:500}.grid{gap:16px;display:grid}.grid-220{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.grid-240{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.grid-260{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.grid-300{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:24px}.grid-340{grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}.card{background:var(--white);border:1px solid var(--line);border-radius:10px;flex-direction:column;gap:6px;min-width:0;padding:18px;display:flex}.card-lg{border-radius:12px;gap:12px;padding:28px}.card-md{border-radius:12px;gap:10px;padding:24px}.card-dashed{border-style:dashed;border-color:var(--line-strong)}.card-title{flex-wrap:wrap;align-items:center;gap:8px;font-size:16px;font-weight:600;display:flex}.card-sub{font-family:var(--mono);color:var(--ink-3);overflow-wrap:anywhere;font-size:13px}.card-text{color:var(--ink-2);margin:0;font-size:15px;line-height:1.55}a.card{color:var(--ink);text-decoration:none}a.card:hover{border-color:var(--line-strong);color:var(--ink)}.term{background:var(--code-bg);border-radius:12px;min-width:0;overflow:hidden}.term-bar{border-bottom:1px solid var(--code-line);font-family:var(--mono);color:var(--code-dim);flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 18px;font-size:13px;display:flex}.term pre,pre.code{font-family:var(--mono);color:var(--code-ink);padding:20px 22px;font-size:14px;line-height:1.6;overflow-x:auto}pre.code{background:var(--code-bg);border-radius:10px;padding:16px 18px;font-size:13px}.c-dim{color:var(--code-comment)}.c-green{color:var(--code-green)}.c-orange{color:var(--code-orange)}.c-prose{color:#c9cdd2}.table-wrap{background:var(--white);border:1px solid var(--line);border-radius:10px;overflow-x:auto}.table{border-collapse:collapse;width:100%;font-size:14px}.table th{text-align:left;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line);padding:10px 14px}.table td{border-bottom:1px solid var(--line-2);vertical-align:top;color:var(--ink-2);padding:10px 14px}.table tr:last-child td{border-bottom:0}.table .mono{color:var(--ink);font-size:13px}.table .strong{color:var(--green);font-weight:600}.ref{flex-wrap:wrap;align-items:flex-start;gap:40px;padding-top:40px;padding-bottom:72px;display:flex}.ref-nav{flex-direction:column;flex:200px;gap:4px;min-width:0;max-width:240px;font-size:14px;display:flex;position:sticky;top:16px}.ref-nav a{color:var(--ink);padding:6px 0;text-decoration:none}.ref-nav a:hover{color:var(--green)}.ref-nav .back{color:var(--green);margin-bottom:10px;padding:0;font-size:13px}.ref-nav strong{text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin-bottom:4px;font-size:12px}.ref-nav .sub{color:var(--ink-2);padding-left:12px;font-size:13px}.ref-main{min-width:0;color:var(--ink-2);flex-direction:column;flex:999 560px;gap:40px;font-size:16px;line-height:1.6;display:flex}.ref-main section{flex-direction:column;gap:12px;scroll-margin-top:16px;display:flex}.ref-main p{margin:0}.ref-main code{font-size:.9em}.ref-head{flex-direction:column;gap:12px;display:flex}.ref-head p{font-size:18px}@media (width<=760px){.ref-nav{border-bottom:1px solid var(--line);flex-flow:wrap;flex-basis:100%;gap:0 16px;max-width:none;padding-bottom:12px;position:static}.ref-nav .back,.ref-nav strong{flex-basis:100%}.ref-nav a{padding:8px 0}.ref-nav .back{margin-bottom:6px;padding:4px 0}.ref-nav .sub{padding-left:0}.ref{gap:24px}}.notice{border:1px solid var(--amber-line);background:var(--amber-paper);color:var(--amber-text);border-radius:10px;padding:14px 16px;font-size:15px;line-height:1.5}.notice strong{color:var(--amber-text)}.prose{color:var(--ink-2);min-width:0;font-size:16px;line-height:1.65}.prose>*+*{margin-top:16px}.prose h2,.prose h3,.prose h4{color:var(--ink);scroll-margin-top:16px;line-height:1.25}.prose h2{margin-top:40px;margin-bottom:0;font-size:26px}.prose h3{margin-top:28px;margin-bottom:0;font-size:20px}.prose h4{font-size:17px;font-family:var(--sans);margin-top:20px;margin-bottom:0}.prose p,.prose ul,.prose ol,.prose blockquote,.prose table{margin-bottom:0}.prose ul,.prose ol{padding-left:22px}.prose li+li{margin-top:6px}.prose :not(pre)>code{background:var(--code-inline);border:1px solid var(--line);color:var(--ink);overflow-wrap:anywhere;border-radius:4px;padding:1px 5px;font-size:.88em}.prose pre{border-radius:10px;padding:16px 18px;font-size:13px;line-height:1.6;overflow-x:auto;background:var(--code-bg)!important}.prose pre code{font-size:inherit}.prose blockquote{border-left:3px solid var(--green-line);color:var(--ink-3);margin-left:0;padding:4px 0 4px 16px}.prose table{border-collapse:collapse;background:var(--white);border:1px solid var(--line);border-radius:10px;width:100%;font-size:14px;display:block;overflow-x:auto}.prose th{text-align:left;background:var(--paper);color:var(--ink);border-bottom:1px solid var(--line);padding:10px 14px}.prose td{border-bottom:1px solid var(--line-2);vertical-align:top;padding:10px 14px}.prose hr{border:0;border-top:1px solid var(--line);margin:32px 0}.prose img{height:auto}table[data-sortable] th{cursor:pointer;user-select:none}table[data-sortable] th[aria-sort=ascending]:after{content:" ▲";font-size:10px}table[data-sortable] th[aria-sort=descending]:after{content:" ▼";font-size:10px}tr[data-href]{cursor:pointer}tr[data-href]:hover td{background:var(--row-hover)}.logo{color:var(--green)}.family[data-astro-cid-fzpbxy5g]{color:#c4c9d0;background:#14161a;font-size:12px;line-height:1.4}.family-row[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;align-items:center;gap:6px 16px;padding-top:6px;padding-bottom:6px;display:flex}.family[data-astro-cid-fzpbxy5g] strong[data-astro-cid-fzpbxy5g]{color:#eef0f2;font-weight:600}.family[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{color:#c4c9d0;text-decoration:none}.family[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]:hover{color:#fff}.family-links[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;flex:auto;gap:6px 14px;display:flex}.family-links[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{align-items:center;gap:6px;display:flex}.family-links[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g].current{color:#fff;font-weight:600}.dot[data-astro-cid-fzpbxy5g]{border-radius:50%;flex:none;width:8px;height:8px}.site-header[data-astro-cid-fzpbxy5g]{border-bottom:1px solid var(--line);background:var(--white)}.header-row[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;align-items:center;gap:12px 24px;padding-top:14px;padding-bottom:14px;display:flex}.brand[data-astro-cid-fzpbxy5g]{color:var(--ink);align-items:center;gap:10px;text-decoration:none;display:flex}.brand[data-astro-cid-fzpbxy5g] span[data-astro-cid-fzpbxy5g]{font-family:var(--display);font-size:20px;font-weight:700}.brand[data-astro-cid-fzpbxy5g]:hover{color:var(--ink)}.main-nav[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;flex:auto;gap:8px 20px;font-size:15px;display:flex}.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{color:var(--ink-2);text-decoration:none}.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]:hover,.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g][aria-current=page]{color:var(--ink);text-underline-offset:6px;text-decoration:underline;text-decoration-color:var(--green)}.header-cta[data-astro-cid-fzpbxy5g]{flex-wrap:wrap;gap:12px;display:flex}@media (width>=641px) and (width<=1024px){.family-links[data-astro-cid-fzpbxy5g]{scrollbar-width:none;flex-wrap:nowrap;flex:1 1 0;min-width:0;overflow-x:auto}.family-links[data-astro-cid-fzpbxy5g]::-webkit-scrollbar{display:none}.family-links[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{white-space:nowrap}}@media (width<=900px){.main-nav[data-astro-cid-fzpbxy5g]{gap:8px 16px}.header-cta[data-astro-cid-fzpbxy5g] .btn-ghost[data-astro-cid-fzpbxy5g]{display:none}}@media (width<=640px){.main-nav[data-astro-cid-fzpbxy5g]{flex-basis:100%;order:3;gap:0 14px}.main-nav[data-astro-cid-fzpbxy5g] a[data-astro-cid-fzpbxy5g]{padding:10px 0}.header-cta[data-astro-cid-fzpbxy5g]{margin-left:auto}}.site-footer[data-astro-cid-nns7i3if]{background:var(--white);border-top:1px solid var(--line);color:var(--ink-2)}.foot[data-astro-cid-nns7i3if]{flex-direction:column;gap:36px;padding-top:48px;padding-bottom:28px;display:flex}.cols[data-astro-cid-nns7i3if]{flex-wrap:wrap;gap:32px 40px;display:flex}.about[data-astro-cid-nns7i3if]{flex-direction:column;flex:260px;gap:12px;min-width:0;display:flex}.about[data-astro-cid-nns7i3if] p[data-astro-cid-nns7i3if]{max-width:280px;margin:0;font-size:14px;line-height:1.55}.about[data-astro-cid-nns7i3if] code[data-astro-cid-nns7i3if]{color:var(--green);font-size:13px}.brand[data-astro-cid-nns7i3if]{color:var(--ink);align-items:center;gap:10px;text-decoration:none;display:flex}.brand[data-astro-cid-nns7i3if] span[data-astro-cid-nns7i3if]{font-family:var(--display);font-size:18px;font-weight:700}.col[data-astro-cid-nns7i3if]{flex-direction:column;flex:150px;gap:8px;font-size:14px;display:flex}.col[data-astro-cid-nns7i3if] h2[data-astro-cid-nns7i3if]{font-family:var(--sans);color:var(--ink);text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;font-size:13px;font-weight:600}.col[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]{color:var(--ink-2);text-decoration:none}.col[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]:hover{color:var(--green)}.more[data-astro-cid-nns7i3if]{border:1px solid var(--line);background:var(--paper);border-radius:12px;flex-wrap:wrap;align-items:center;gap:16px 28px;padding:20px 22px;display:flex}.more-text[data-astro-cid-nns7i3if]{flex-direction:column;flex:320px;gap:4px;min-width:0;display:flex}.more-text[data-astro-cid-nns7i3if] strong[data-astro-cid-nns7i3if]{color:var(--ink);font-size:15px}.more-text[data-astro-cid-nns7i3if] span[data-astro-cid-nns7i3if]{font-size:14px;line-height:1.5}.sibs[data-astro-cid-nns7i3if]{flex-wrap:wrap;gap:8px 14px;font-size:13px;display:flex}.sibs[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]{color:var(--ink-2);align-items:center;gap:6px;text-decoration:none;display:flex}.sibs[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if] span[data-astro-cid-nns7i3if]{border-radius:50%;width:8px;height:8px}@media (width<=640px){.col[data-astro-cid-nns7i3if]{gap:2px}.col[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if],.sibs[data-astro-cid-nns7i3if] a[data-astro-cid-nns7i3if]{padding:6px 0}}.legal[data-astro-cid-nns7i3if]{color:var(--ink-3);border-top:1px solid var(--line);flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding-top:18px;font-size:13px;display:flex}
 </style><style>.edit[data-astro-cid-inlvv55n]{border-top:1px solid var(--line);padding-top:16px;font-size:14px}
-</style></head><body><a class="skip-link" href="#content" data-astro-cid-fzpbxy5g>Skip to content</a><nav class="family" aria-label="PromptReports family" data-astro-cid-fzpbxy5g><div class="wrap family-row" data-astro-cid-fzpbxy5g><strong data-astro-cid-fzpbxy5g>PromptReports family</strong><div class="family-links" data-astro-cid-fzpbxy5g><a href="https://promptreports.ai/" title="One MCP server, console and bill for the family" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#6FC1A6;" data-astro-cid-fzpbxy5g></span>PromptReports</a><a href="https://policyascode.com/" title="You are here: POLICY.md, free and open source" aria-current="page" class="current" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#7BC8A4;box-shadow:0 0 0 2px #14161A,0 0 0 3px #7BC8A4" data-astro-cid-fzpbxy5g></span>policyascode</a><a href="https://contextfile.ai/" title="Reviewed context and memory for agents" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#6CC4B2;" data-astro-cid-fzpbxy5g></span>ContextFile</a><a href="https://repoops.ai/" title="Repo brain: lessons, errors and incident tracing" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#FBBF24;" data-astro-cid-fzpbxy5g></span>RepoOps</a><a href="https://salesascode.com/" title="Deals and outreach run by agents" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#5FD39C;" data-astro-cid-fzpbxy5g></span>Sales as Code</a><a href="https://commitops.ai/" title="The ledger of what you promised customers" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#93A0FF;" data-astro-cid-fzpbxy5g></span>CommitOps</a><a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#8EA6FF;" data-astro-cid-fzpbxy5g></span>PromptCompute</a><a href="https://aisourceoftruth.com/" title="Signed records of what was true and when" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#8FB4DC;" data-astro-cid-fzpbxy5g></span>AI Source of Truth</a></div><a href="https://promptreports.ai/id/" title="One sign-in for people and agents at every family product" data-astro-cid-fzpbxy5g>One sign-in: PromptReports ID</a></div></nav><header class="site-header" data-astro-cid-fzpbxy5g><div class="wrap header-row" data-astro-cid-fzpbxy5g><a href="https://policyascode.com/" class="brand" data-astro-cid-fzpbxy5g><svg aria-hidden="true" class="logo" width="28" height="28" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="currentColor" stroke-width="2"></rect><path d="M8 10l4 4-4 4M14 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span data-astro-cid-fzpbxy5g>policyascode</span></a><nav aria-label="Main" class="main-nav" data-astro-cid-fzpbxy5g><a href="https://policyascode.com/spec" aria-current="page" data-astro-cid-fzpbxy5g>Format</a><a href="https://policyascode.com/compilers" data-astro-cid-fzpbxy5g>Compilers</a><a href="https://policyascode.com/docs" data-astro-cid-fzpbxy5g>Docs</a><a href="https://policyascode.com/terraform" data-astro-cid-fzpbxy5g>Terraform</a><a href="https://policyascode.com/trust" data-astro-cid-fzpbxy5g>Trust</a></nav><div class="header-cta" data-astro-cid-fzpbxy5g><a href="https://github.com/RepoOps/policyascode" class="btn btn-ghost" data-astro-cid-fzpbxy5g>Star on GitHub</a><a href="https://policyascode.com/docs/quickstart" class="btn btn-dark" data-astro-cid-fzpbxy5g>Get started free</a></div></div></header><main id="content"><div class="wrap ref" data-astro-cid-inlvv55n><nav aria-label="On this page" class="ref-nav" data-astro-cid-inlvv55n><a href="https://policyascode.com/docs" class="back" data-astro-cid-inlvv55n>&#8592; Docs library</a><strong data-astro-cid-inlvv55n>On this page</strong><a href="#layout" data-astro-cid-inlvv55n>Layout</a><a href="#front-matter" data-astro-cid-inlvv55n>Front matter</a><a href="#prose" data-astro-cid-inlvv55n>Prose</a><a href="#rules-blocks" data-astro-cid-inlvv55n>Rules blocks</a><a href="#rule-fields" class="sub" data-astro-cid-inlvv55n>Rule fields</a><a href="#the-default-rule" class="sub" data-astro-cid-inlvv55n>The default rule</a><a href="#action-keys" class="sub" data-astro-cid-inlvv55n>Action keys</a><a href="#when-expressions" data-astro-cid-inlvv55n>When expressions</a><a href="#tests-blocks" data-astro-cid-inlvv55n>Tests blocks</a><a href="#merging-and-tighten-only" data-astro-cid-inlvv55n>Merging and tighten-only</a><a href="#critical-classes" data-astro-cid-inlvv55n>Critical classes</a><a href="#versioning" data-astro-cid-inlvv55n>Versioning</a></nav><article class="ref-main" data-astro-cid-inlvv55n><header class="ref-head" data-astro-cid-inlvv55n><span class="eyebrow" data-astro-cid-inlvv55n>SPEC · v0.1 · JSON Schema: policy.schema.json</span><h1 class="h1-ref" data-astro-cid-inlvv55n>POLICY.md spec v0.1</h1><p data-astro-cid-inlvv55n>The POLICY.md file format, version 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes.</p></header><div class="prose" data-astro-cid-inlvv55n><p>This page defines the <code>POLICY.md</code> file format. It is the reference for the policyascode CLI
+</style></head><body><a class="skip-link" href="#content" data-astro-cid-fzpbxy5g>Skip to content</a><nav class="family" aria-label="PromptReports family" data-astro-cid-fzpbxy5g><div class="wrap family-row" data-astro-cid-fzpbxy5g><strong data-astro-cid-fzpbxy5g>PromptReports family</strong><div class="family-links" data-astro-cid-fzpbxy5g><a href="https://promptreports.ai/" title="One MCP server, console and bill for the family" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#6FC1A6;" data-astro-cid-fzpbxy5g></span>PromptReports</a><a href="https://policyascode.com/" title="You are here: POLICY.md, free and open source" aria-current="page" class="current" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#7BC8A4;box-shadow:0 0 0 2px #14161A,0 0 0 3px #7BC8A4" data-astro-cid-fzpbxy5g></span>policyascode</a><a href="https://contextfile.ai/" title="Reviewed context and memory for agents" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#6CC4B2;" data-astro-cid-fzpbxy5g></span>ContextFile</a><a href="https://repoops.ai/" title="Repo brain: lessons, errors and incident tracing" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#FBBF24;" data-astro-cid-fzpbxy5g></span>RepoOps</a><a href="https://salesascode.com/" title="Deals and outreach run by agents" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#5FD39C;" data-astro-cid-fzpbxy5g></span>Sales as Code</a><a href="https://commitops.ai/" title="The ledger of what you promised customers" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#93A0FF;" data-astro-cid-fzpbxy5g></span>CommitOps</a><a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#8EA6FF;" data-astro-cid-fzpbxy5g></span>PromptCompute</a><a href="https://aisourceoftruth.com/" title="Signed records of what was true and when" data-astro-cid-fzpbxy5g><span aria-hidden="true" class="dot" style="background:#8FB4DC;" data-astro-cid-fzpbxy5g></span>AI Source of Truth</a></div><a href="https://promptreports.ai/id/" title="One sign-in for people and agents at every family product" data-astro-cid-fzpbxy5g>One sign-in: PromptReports ID</a></div></nav><header class="site-header" data-astro-cid-fzpbxy5g><div class="wrap header-row" data-astro-cid-fzpbxy5g><a href="https://policyascode.com/" class="brand" data-astro-cid-fzpbxy5g><svg aria-hidden="true" class="logo" width="28" height="28" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="currentColor" stroke-width="2"></rect><path d="M8 10l4 4-4 4M14 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span data-astro-cid-fzpbxy5g>policyascode</span></a><nav aria-label="Main" class="main-nav" data-astro-cid-fzpbxy5g><a href="https://policyascode.com/spec" aria-current="page" data-astro-cid-fzpbxy5g>Format</a><a href="https://policyascode.com/compilers" data-astro-cid-fzpbxy5g>Compilers</a><a href="https://policyascode.com/docs" data-astro-cid-fzpbxy5g>Docs</a><a href="https://policyascode.com/terraform" data-astro-cid-fzpbxy5g>Terraform</a><a href="https://policyascode.com/trust" data-astro-cid-fzpbxy5g>Trust</a></nav><div class="header-cta" data-astro-cid-fzpbxy5g><a href="https://github.com/RepoOps/policyascode" class="btn btn-ghost" data-astro-cid-fzpbxy5g>Star on GitHub</a><a href="https://policyascode.com/docs/quickstart" class="btn btn-dark" data-astro-cid-fzpbxy5g>Get started free</a></div></div></header><main id="content"><div class="wrap ref" data-astro-cid-inlvv55n><nav aria-label="On this page" class="ref-nav" data-astro-cid-inlvv55n><a href="https://policyascode.com/docs" class="back" data-astro-cid-inlvv55n>&#8592; Docs library</a><strong data-astro-cid-inlvv55n>On this page</strong><a href="#layout" data-astro-cid-inlvv55n>Layout</a><a href="#front-matter" data-astro-cid-inlvv55n>Front matter</a><a href="#settings-sections" class="sub" data-astro-cid-inlvv55n>Settings sections</a><a href="#prose" data-astro-cid-inlvv55n>Prose</a><a href="#rules-blocks" data-astro-cid-inlvv55n>Rules blocks</a><a href="#rule-fields" class="sub" data-astro-cid-inlvv55n>Rule fields</a><a href="#approvers" class="sub" data-astro-cid-inlvv55n>Approvers</a><a href="#the-default-rule" class="sub" data-astro-cid-inlvv55n>The default rule</a><a href="#action-keys" class="sub" data-astro-cid-inlvv55n>Action keys</a><a href="#when-expressions" data-astro-cid-inlvv55n>When expressions</a><a href="#tests-blocks" data-astro-cid-inlvv55n>Tests blocks</a><a href="#merging-and-tighten-only" data-astro-cid-inlvv55n>Merging and tighten-only</a><a href="#critical-classes" data-astro-cid-inlvv55n>Critical classes</a><a href="#what-changed-in-02" data-astro-cid-inlvv55n>What changed in 0.2</a><a href="#versioning" data-astro-cid-inlvv55n>Versioning</a></nav><article class="ref-main" data-astro-cid-inlvv55n><header class="ref-head" data-astro-cid-inlvv55n><span class="eyebrow" data-astro-cid-inlvv55n>SPEC · v0.2 · JSON Schema: policy.schema.json</span><h1 class="h1-ref" data-astro-cid-inlvv55n>POLICY.md spec v0.2</h1><p data-astro-cid-inlvv55n>The POLICY.md file format, version 0.2, and how it differs from 0.1. Front matter, prose, rules blocks, when expressions, tests blocks, merging and critical classes.</p></header><div class="prose" data-astro-cid-inlvv55n><p>This page defines the <code>POLICY.md</code> file format. It is the reference for the policyascode CLI
 and for any tool that reads the file on its own. The words "must", "must not" and "should"
 mean what RFC 2119 says they mean.</p>
+<p>It describes version 0.2, which the CLI reads from 0.4.0. A file that says <code>spec: "0.1"</code>, or has
+no <code>spec</code>, is read as 0.1. <a href="#what-changed-in-02">What changed in 0.2</a> lists every difference.</p>
 <h2 id="layout">Layout</h2>
 <p>A <code>POLICY.md</code> is a Markdown file with optional YAML front matter. It has three kinds of
 content:</p>
@@ -14,6 +16,7 @@ content:</p>
 </ol>
 <pre class="astro-code github-dark" style="background-color:#24292e;color:#e1e4e8; overflow-x: auto;" tabindex="0" data-language="md"><code class="language-md"><span class="line"><span style="color:#E1E4E8">---</span></span>
 <span class="line"><span style="color:#85E89D">policy</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">example</span></span>
+<span class="line"><span style="color:#85E89D">spec</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">"0.2"</span></span>
 <span class="line"><span style="color:#85E89D">default</span><span style="color:#E1E4E8">:</span></span>
 <span class="line"><span style="color:#85E89D">  effect</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">require_approval</span></span>
 <span class="line"><span style="color:#85E89D">  approvers</span><span style="color:#E1E4E8">: [</span><span style="color:#9ECBFF">group:eng</span><span style="color:#E1E4E8">]</span></span>
@@ -51,40 +54,88 @@ in folders (folder files); see <a href="#merging-and-tighten-only">Merging</a>.<
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L50" title="Opens line 50 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L54" title="Opens line 54 of docs/spec.md on GitHub">
 <td><code>policy</code></td>
 <td>string</td>
 <td>yes</td>
 <td>Name of the policy. Shown in the header of every managed block.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L51" title="Opens line 51 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L55" title="Opens line 55 of docs/spec.md on GitHub">
 <td><code>applies_to</code></td>
 <td>list of target names</td>
 <td>no</td>
 <td>Targets to build, such as <code>[claude-code, codex]</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L52" title="Opens line 52 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L56" title="Opens line 56 of docs/spec.md on GitHub">
 <td><code>extends</code></td>
 <td>string</td>
 <td>no</td>
 <td>Path to a parent <code>POLICY.md</code>, relative to this file.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L53" title="Opens line 53 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L57" title="Opens line 57 of docs/spec.md on GitHub">
 <td><code>default</code></td>
 <td>rule without <code>id</code> and <code>match</code></td>
 <td>no</td>
 <td>The rule used when no rule matches. Org file only.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L54" title="Opens line 54 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L58" title="Opens line 58 of docs/spec.md on GitHub">
 <td><code>spec</code></td>
 <td>string</td>
+<td>for 0.2</td>
+<td>Format version: <code>"0.2"</code> for this version. A file without it is 0.1. Every file in an <code>extends</code> chain must use the same version.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L59" title="Opens line 59 of docs/spec.md on GitHub">
+<td><code>agent_policy</code>, <code>spend</code>, <code>request_conditions</code>, <code>client_trust</code>, <code>toolsets</code>, <code>egress_hosts</code>, <code>critical_classes</code></td>
+<td>settings</td>
 <td>no</td>
-<td>Format version. <code>"0.1"</code> for this version.</td>
+<td>Settings the hub (PromptCompute) applies. See <a href="#settings-sections">Settings sections</a>. Since 0.2.</td>
 </tr>
 </tbody>
 </table>
 <p>Because <code>policy</code> is required, a file needs front matter to pass validation. A folder file must
 not set <code>default</code>; it inherits the org file's.</p>
+<h3 id="settings-sections">Settings sections</h3>
+<p>These hold settings for a whole organization, next to its rules. The hub applies them when the
+file is pushed. A tool that reads the file locally must check that each has the right shape, may
+ignore what it says, and must not let it change a decision.</p>
+<table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L72" title="Opens line 72 of docs/spec.md on GitHub">
+<td><code>agent_policy</code></td>
+<td>The MCP servers and tools agents may use, and what needs approval.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L73" title="Opens line 73 of docs/spec.md on GitHub">
+<td><code>spend</code></td>
+<td>What an agent may spend, and for whom.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L74" title="Opens line 74 of docs/spec.md on GitHub">
+<td><code>request_conditions</code></td>
+<td>The device, network and hours a request may come from, by action.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L75" title="Opens line 75 of docs/spec.md on GitHub">
+<td><code>client_trust</code></td>
+<td>Which apps may sign members in.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L76" title="Opens line 76 of docs/spec.md on GitHub">
+<td><code>toolsets</code></td>
+<td><code>toolset/v1</code> documents.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L77" title="Opens line 77 of docs/spec.md on GitHub">
+<td><code>egress_hosts</code></td>
+<td>The hosts each agent or workflow may reach.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L78" title="Opens line 78 of docs/spec.md on GitHub">
+<td><code>critical_classes</code></td>
+<td>Read only: the <a href="#critical-classes">critical key list</a>. The hub refuses a changed one.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="prose">Prose</h2>
 <p>Prose is guidance for agents and people. No tool enforces it.</p>
 <p>The heading and prose of a section travel with the <code>rules</code> blocks in that section. When a
@@ -98,15 +149,12 @@ compiler writes a rules summary, it keeps each rule next to the prose that expla
 the action key and its <code>match.when</code>, if present, is true.</li>
 <li>The first matching rule gives the file's answer. Later rules in the file are not
 checked.</li>
-<li>If no rule in the file matches, the file gives no answer.</li>
+<li>If no rule in the org file matches, its answer is its <code>default</code>, or <code>require_approval</code> with
+the rule name <code>(no rule)</code> when it has no <code>default</code>. If no rule in a folder file matches, that
+file gives no answer.</li>
 </ol>
-<p>For a single file, or for a chain of files joined by <code>extends</code>, the final result is:</p>
-<ol>
-<li>The strictest answer from any file in the chain (see
-<a href="#merging-and-tighten-only">Merging</a>).</li>
-<li>If no file gives an answer, the org file's <code>default</code>.</li>
-<li>If there is no <code>default</code>, <code>require_approval</code> with the rule name <code>(no rule)</code>.</li>
-</ol>
+<p>For a chain of files joined by <code>extends</code>, the final result is the strictest answer from any file
+in the chain (see <a href="#merging-and-tighten-only">Merging</a>).</p>
 <h3 id="rule-fields">Rule fields</h3>
 <p>The fields follow the PromptCompute approval YAML grammar.</p>
 <table data-sortable="">
@@ -118,55 +166,60 @@ checked.</li>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L73" title="Opens id in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L80" title="Opens id in policy.schema.json">
 <td title="Rule field id"><code>id</code></td>
 <td title="What id holds: text">text</td>
 <td title="Required. The rule&#x27;s name. Must be unique in the merged policy; it is shown on every decision.">Required. The rule's name. Must be unique in the merged policy; it is shown on every decision.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L80" title="Opens match.action in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L87" title="Opens match.action in policy.schema.json">
 <td title="Rule field match.action"><code>match.action</code></td>
-<td title="What match.action holds: action key, a final * allowed">action key, a final <code>*</code> allowed</td>
-<td title="Required. Action key, such as code.branch.push. A final * matches one or more dot-separated segments: code.deploy.* matches code.deploy.web but not code.deploy.">Required. Action key, such as code.branch.push. A final * matches one or more dot-separated segments: code.deploy.* matches code.deploy.web but not code.deploy.</td>
+<td title="What match.action holds: action key, with * as any segment">action key, with <code>*</code> as any segment</td>
+<td title="Required. Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.web but not code.deploy, and code.*.production matches code.deploy.production.">Required. Action key, such as code.branch.push. A * segment matches one or more segments: code.deploy.* matches code.deploy.web but not code.deploy, and code.*.production matches code.deploy.production.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L81" title="Opens match.when in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L88" title="Opens match.when in policy.schema.json">
 <td title="Rule field match.when"><code>match.when</code></td>
 <td title="What match.when holds: expression">expression</td>
-<td title="Optional condition over args and env, in a subset of CEL: == != < <= > >= &#x26;&#x26; || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s).">Optional condition over args and env, in a subset of CEL: == != &#x3C; &#x3C;= > >= &#x26;&#x26; || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s). See <a href="#when-expressions">When expressions</a>.</td>
+<td title="Optional condition over args, env and context, in a subset of CEL: == != < <= > >= &#x26;&#x26; || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s).">Optional condition over args, env and context, in a subset of CEL: == != &#x3C; &#x3C;= > >= &#x26;&#x26; || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s). See <a href="#when-expressions">When expressions</a>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L40" title="Opens effect in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L47" title="Opens effect in policy.schema.json">
 <td title="Rule field effect"><code>effect</code></td>
 <td title="What effect holds: auto_approve, require_approval or deny"><code>auto_approve</code>, <code>require_approval</code> or <code>deny</code></td>
 <td title="Required. What happens when the rule matches.">Required. What happens when the rule matches.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L41" title="Opens approvers in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L48" title="Opens approvers in policy.schema.json">
 <td title="Rule field approvers"><code>approvers</code></td>
-<td title="What approvers holds: list of group:<name> or role:<name>">list of <code>group:&#x3C;name></code> or <code>role:&#x3C;name></code></td>
+<td title="What approvers holds: list of group:<name>, role:<name>, member:<id> or user:<email>">list of <code>group:&#x3C;name>,</code> <code>role:&#x3C;name>,</code> <code>member:&#x3C;id></code> or <code>user:&#x3C;email></code></td>
 <td title="Required when effect is require_approval. Who may approve.">Required when <code>effect</code> is <code>require_approval</code>. Who may approve.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L42" title="Opens required_approvals in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L49" title="Opens required_approvals in policy.schema.json">
 <td title="Rule field required_approvals"><code>required_approvals</code></td>
-<td title="What required_approvals holds: integer, 1 or more">integer, 1 or more</td>
+<td title="What required_approvals holds: integer, 1 to 10">integer, 1 to 10</td>
 <td title="How many different approvers must say yes.">How many different approvers must say yes.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L43" title="Opens timeout in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L50" title="Opens timeout in policy.schema.json">
 <td title="Rule field timeout"><code>timeout</code></td>
 <td title="What timeout holds: duration, such as 30m, 4h or 1d">duration, such as 30m, 4h or 1d</td>
 <td title="How long to wait for approvers.">How long to wait for approvers.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L44" title="Opens escalate in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L51" title="Opens escalate in policy.schema.json">
 <td title="Rule field escalate"><code>escalate</code></td>
 <td title="What escalate holds: list of { after, to }">list of <code>{ after, to }</code></td>
 <td title="Who else gets the request, and when: after is a duration, to is one approver or a list of them.">Who else gets the request, and when: after is a duration, to is one approver or a list of them.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L62" title="Opens on_expire in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L69" title="Opens on_expire in policy.schema.json">
 <td title="Rule field on_expire"><code>on_expire</code></td>
 <td title="What on_expire holds: reject or deny"><code>reject</code> or <code>deny</code></td>
 <td title="What happens when timeout runs out. An unanswered request never approves.">What happens when timeout runs out. An unanswered request never approves.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L63" title="Opens risk in policy.schema.json">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L70" title="Opens risk in policy.schema.json">
 <td title="Rule field risk"><code>risk</code></td>
-<td title="What risk holds: high or critical"><code>high</code> or <code>critical</code></td>
+<td title="What risk holds: low, medium, high or critical"><code>low</code>, <code>medium</code>, <code>high</code> or <code>critical</code></td>
 <td title="Raises the risk floor of the action. It never lowers an action&#x27;s own risk.">Raises the risk floor of the action. It never lowers an action's own risk.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/packages/cli/policy.schema.json#L98" title="Opens note in policy.schema.json">
+<td title="Rule field note"><code>note</code></td>
+<td title="What note holds: text, up to 200 characters">text, up to 200 characters</td>
+<td title="Why the rule is there. Agents read it with the rule.">Why the rule is there. Agents read it with the rule.</td>
 </tr>
 </tbody>
 </table>
@@ -180,9 +233,15 @@ checked.</li>
 <span class="line"><span style="color:#85E89D">  timeout</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">1d</span></span>
 <span class="line"><span style="color:#85E89D">  escalate</span><span style="color:#E1E4E8">:</span></span>
 <span class="line"><span style="color:#E1E4E8">    - </span><span style="color:#85E89D">after</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">4h</span></span>
-<span class="line"><span style="color:#85E89D">      to</span><span style="color:#E1E4E8">: [</span><span style="color:#9ECBFF">role:cto</span><span style="color:#E1E4E8">, </span><span style="color:#9ECBFF">group:compliance</span><span style="color:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#85E89D">      to</span><span style="color:#E1E4E8">: [</span><span style="color:#9ECBFF">group:cto</span><span style="color:#E1E4E8">, </span><span style="color:#9ECBFF">group:compliance</span><span style="color:#E1E4E8">]</span></span>
 <span class="line"><span style="color:#85E89D">  on_expire</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">deny</span></span>
-<span class="line"><span style="color:#85E89D">  risk</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">critical</span></span></code></pre>
+<span class="line"><span style="color:#85E89D">  risk</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">critical</span></span>
+<span class="line"><span style="color:#85E89D">  note</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">A bad migration cost us a day of orders in March.</span></span></code></pre>
+<h3 id="approvers">Approvers</h3>
+<p><code>role:</code> names a role in the hub: <code>owner</code>, <code>admin</code>, <code>policy_editor</code>, <code>approver</code>, <code>auditor</code> or
+<code>developer</code>. A tool should warn on any other role, because the hub refuses it at push; use a
+<code>group:</code> for other people. <code>member:</code> and <code>user:</code> name one person. Without the hub, an approver is
+a name only: a hook asks the person at the keyboard, whoever is listed.</p>
 <h3 id="the-default-rule">The default rule</h3>
 <p><code>default</code> in front matter is a rule without <code>id</code> and <code>match</code>. It has <code>effect</code> and, when
 the effect is <code>require_approval</code>, <code>approvers</code>. It may also carry <code>required_approvals</code>,
@@ -193,8 +252,12 @@ the effect is <code>require_approval</code>, <code>approvers</code>. It may also
 <span class="line"><span style="color:#85E89D">  timeout</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">1d</span></span>
 <span class="line"><span style="color:#85E89D">  on_expire</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">reject</span></span></code></pre>
 <h3 id="action-keys">Action keys</h3>
-<p>An action key is a dot-separated name, such as <code>shell.command.run</code> or <code>payment.refund</code>. v0.1 does
-not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
+<p>An action key is a dot-separated name, such as <code>shell.command.run</code> or <code>payment.refund</code>. Each
+segment is lower case letters, digits and <code>_</code>, and starts with a letter. In
+<code>mcp.&#x3C;server>.&#x3C;tool></code>, the server and the tool keep the names the MCP server uses, so
+<code>mcp.GitHub.create-issue</code> is valid: the server is letters, digits, <code>_</code> and <code>-</code>, and the tool may
+also hold <code>.</code>. Matching is case sensitive.</p>
+<p>The spec does not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
 sends them for Claude Code's tool calls:</p>
 <table>
 <thead>
@@ -204,31 +267,31 @@ sends them for Claude Code's tool calls:</p>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L142" title="Opens line 142 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L175" title="Opens line 175 of docs/spec.md on GitHub">
 <td><code>shell.command.run</code></td>
 <td><code>args.command</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L143" title="Opens line 143 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L176" title="Opens line 176 of docs/spec.md on GitHub">
 <td><code>file.read</code></td>
 <td><code>args.path</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L144" title="Opens line 144 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L177" title="Opens line 177 of docs/spec.md on GitHub">
 <td><code>file.write</code></td>
 <td><code>args.path</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L145" title="Opens line 145 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L178" title="Opens line 178 of docs/spec.md on GitHub">
 <td><code>code.branch.push</code></td>
 <td><code>args.force</code>, <code>args.branch</code>, <code>args.remote</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L146" title="Opens line 146 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L179" title="Opens line 179 of docs/spec.md on GitHub">
 <td><code>web.fetch</code></td>
 <td><code>args.url</code>, <code>args.host</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L147" title="Opens line 147 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L180" title="Opens line 180 of docs/spec.md on GitHub">
 <td><code>web.search</code></td>
 <td><code>args.query</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L148" title="Opens line 148 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L181" title="Opens line 181 of docs/spec.md on GitHub">
 <td><code>mcp.&#x3C;server>.&#x3C;tool></code></td>
 <td><code>args.server</code>, <code>args.tool</code>, <code>args.input</code></td>
 </tr>
@@ -252,12 +315,12 @@ too. <code>validate</code> and <code>build</code> print a warning for each old k
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L164" title="Opens line 164 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L197" title="Opens line 197 of docs/spec.md on GitHub">
 <td><code>git.push</code></td>
 <td><code>code.branch.push</code></td>
 <td>0.3.0</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L165" title="Opens line 165 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L198" title="Opens line 198 of docs/spec.md on GitHub">
 <td><code>shell.exec</code></td>
 <td><code>shell.command.run</code></td>
 <td>0.3.0</td>
@@ -270,8 +333,13 @@ push named with the old key.</p>
 the most general part first (<code>payment.refund</code>, not <code>refund.payment</code>), so <code>*</code> patterns work.</p>
 <h2 id="when-expressions">When expressions</h2>
 <p><code>match.when</code> is a string holding an expression in a small subset of CEL (the Common
-Expression Language). It reads two inputs: <code>args</code>, the arguments of the action, and <code>env</code>,
-facts about where the action runs.</p>
+Expression Language). It reads three inputs:</p>
+<ul>
+<li><code>args</code>, the arguments of the action.</li>
+<li><code>env</code>, a word that names the environment, such as <code>production</code> or <code>test</code>. The hub takes it
+from the API key, and the CLI takes it from <code>--env</code>. Without one it is null.</li>
+<li><code>context</code>, a map of facts about where the action runs, such as <code>context.ci</code>.</li>
+</ul>
 <table>
 <thead>
 <tr>
@@ -280,29 +348,29 @@ facts about where the action runs.</p>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L181" title="Opens line 181 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L218" title="Opens line 218 of docs/spec.md on GitHub">
 <td>Comparison</td>
 <td><code>==</code> <code>!=</code> <code>&#x3C;</code> <code>&#x3C;=</code> <code>></code> <code>>=</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L182" title="Opens line 182 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L219" title="Opens line 219 of docs/spec.md on GitHub">
 <td>Logic</td>
 <td><code>&#x26;&#x26;</code> <code>||</code> <code>!</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L183" title="Opens line 183 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L220" title="Opens line 220 of docs/spec.md on GitHub">
 <td>Membership</td>
 <td><code>x in ['a', 'b']</code>, with a list literal or a path that holds a list</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L184" title="Opens line 184 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L221" title="Opens line 221 of docs/spec.md on GitHub">
 <td>Functions</td>
 <td><code>size(x)</code>, <code>x.startsWith(s)</code>, <code>x.endsWith(s)</code>, <code>x.contains(s)</code>, <code>glob(x, pattern)</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L185" title="Opens line 185 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L222" title="Opens line 222 of docs/spec.md on GitHub">
 <td>Literals</td>
 <td>strings in single or double quotes, numbers, <code>true</code>, <code>false</code>, lists in <code>[ ]</code></td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L186" title="Opens line 186 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L223" title="Opens line 223 of docs/spec.md on GitHub">
 <td>Paths</td>
-<td>dotted names starting at <code>args</code> or <code>env</code>, such as <code>args.branch</code></td>
+<td><code>env</code>, or dotted names starting at <code>args</code> or <code>context</code>, such as <code>args.branch</code></td>
 </tr>
 </tbody>
 </table>
@@ -317,8 +385,13 @@ path segment, and <code>**</code> matches across segments: <code>glob(args.path,
 <span class="line"><span>args.command.startsWith('terraform apply')</span></span>
 <span class="line"><span>glob(args.path, 'secrets/**')</span></span>
 <span class="line"><span>size(args.files) > 50</span></span>
-<span class="line"><span>env.stage != 'production'</span></span></code></pre>
-<p>A function not in this list is a validation error.</p>
+<span class="line"><span>env == 'production'</span></span>
+<span class="line"><span>context.ci == 'true'</span></span></code></pre>
+<p>A function not in this list is a validation error, and so is <code>env.&#x3C;name></code>, because <code>env</code> is a
+word.</p>
+<p><code>agent</code>, <code>requester</code>, <code>provenance</code>, <code>cost</code>, <code>now</code>, <code>on_behalf_of</code> and <code>action</code> are reserved: only
+the hub fills them in. Anywhere else each one is null, and a tool should warn that the rule
+decides fully only on the hub.</p>
 <p>A path the action did not send is <code>null</code>, and any comparison with <code>null</code> is false. So
 <code>args.amount > 100</code> is false when the action sends no <code>amount</code>, and so is
 <code>args.amount &#x3C;= 100</code>. Write a test for each field your rules read, and send that field in
@@ -334,22 +407,27 @@ the test.</p>
 </tr>
 </thead>
 <tbody>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L218" title="Opens line 218 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L261" title="Opens line 261 of docs/spec.md on GitHub">
 <td><code>action</code></td>
 <td>yes</td>
 <td>The action key to check.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L219" title="Opens line 219 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L262" title="Opens line 262 of docs/spec.md on GitHub">
 <td><code>args</code></td>
 <td>no</td>
 <td>A map passed as <code>args</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L220" title="Opens line 220 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L263" title="Opens line 263 of docs/spec.md on GitHub">
 <td><code>env</code></td>
 <td>no</td>
-<td>A map passed as <code>env</code>.</td>
+<td>A word passed as <code>env</code>.</td>
 </tr>
-<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L221" title="Opens line 221 of docs/spec.md on GitHub">
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L264" title="Opens line 264 of docs/spec.md on GitHub">
+<td><code>context</code></td>
+<td>no</td>
+<td>A map passed as <code>context</code>.</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L265" title="Opens line 265 of docs/spec.md on GitHub">
 <td><code>expect</code></td>
 <td>yes</td>
 <td>The effect you expect: <code>auto_approve</code>, <code>require_approval</code> or <code>deny</code>.</td>
@@ -368,19 +446,20 @@ rules too. A run fails if any case gets a different effect.</p>
 one with no <code>extends</code>) down through each folder file to the one nearest the work.</p>
 <ol>
 <li>Evaluate each file in the chain on its own, as in <a href="#rules-blocks">Rules blocks</a>: the
-first matching rule in a file gives that file's answer, and a file with no matching rule
-gives none.</li>
+first matching rule in a file gives that file's answer. With no matching rule, the org
+file answers with its <code>default</code> (or <code>require_approval</code>), and a folder file gives no answer.</li>
 <li>The strictest answer wins. Strictness order: <code>deny</code> is stricter than
 <code>require_approval</code>, which is stricter than <code>auto_approve</code>.</li>
 <li>When two or more files give the same effect, the result names the rule from the deepest
 file, and the approvers are all the files' approver lists together: the child's
 approvers must approve as well as the parent's.</li>
-<li>If no file gives an answer, the org file's <code>default</code> applies. With no <code>default</code>, the
-result is <code>require_approval</code> with the rule name <code>(no rule)</code>.</li>
+<li>The org file's <code>default</code> counts like a rule of the org file: a folder rule can be stricter
+than it and never looser.</li>
 </ol>
 <p>Rules for the files themselves:</p>
 <ul>
 <li>Only the org file may set <code>default</code>.</li>
+<li>Every file in the chain must use the same <code>spec</code> version.</li>
 <li>Every <code>id</code> must be unique across the chain.</li>
 <li>A child rule must have the effect <code>deny</code> or <code>require_approval</code>. A child rule with
 <code>auto_approve</code> is a validation error that names the parent file, because it could only
@@ -398,27 +477,105 @@ says:</p>
 <p>In that folder, <code>infra.plan</code> on <code>payments-prod</code> needs approval from <code>group:payments</code>, and
 <code>infra.plan</code> on any other workspace is still auto-approved by the org file.</p>
 <h2 id="critical-classes">Critical classes</h2>
-<p>In v0.1, an action key that starts with one of these prefixes is critical:</p>
+<p>Some actions always wait for a person on the hub, whatever a policy says. They are in six
+classes: <code>code</code>, <code>access</code>, <code>credentials</code>, <code>money</code>, <code>members</code> and <code>publishing</code>. Each class is a
+list of exact action keys, kept in one file:
+<a href="https://policyascode.com/critical-classes/v1.json">policyascode.com/critical-classes/v1.json</a>.
+Its <code>version</code> rises when the keys change. The CLI ships a copy and never fetches it.</p>
 <ul>
-<li><code>code.deploy.</code></li>
-<li><code>database.migration.</code></li>
-<li><code>access.</code></li>
-<li><code>credentials.</code></li>
-<li><code>bank.</code></li>
-<li><code>payment.</code></li>
-<li><code>payout.</code></li>
-<li><code>members.</code></li>
-<li><code>comms.public_statement.</code></li>
+<li>A rule that can auto-approve a listed key is a validation error. A rule can decide a key when
+it matches the key and no earlier rule without a <code>when</code> does. Conditions and <code>*</code> count:
+<code>code.*</code> reaches <code>code.deploy.production</code>.</li>
+<li>A key under <code>class_from_arg</code> in the file names its class in an argument, and counts as listed.</li>
+<li>A <code>default</code> of <code>auto_approve</code> that reaches a listed key is a warning, and the hub refuses it at
+push. <code>policyascode validate --for-push</code> makes it an error. Most files for coding agents allow
+what no rule covers, so a local check does not fail on it.</li>
 </ul>
-<p>A rule that gives a critical action <code>auto_approve</code> is a validation warning, not an error.
-The warning notes that PromptReports will still hold the action for a person. Use
-<code>require_approval</code> or <code>deny</code> for these actions.</p>
+<p>A key the list does not name still gets a warning when a rule auto-approves it and it starts
+with one of these prefixes: <code>code.deploy.</code>, <code>database.migration.</code>, <code>access.</code>, <code>credentials.</code>,
+<code>bank.</code>, <code>payment.</code>, <code>payout.</code>, <code>members.</code> or <code>comms.public_statement.</code>.</p>
+<h2 id="what-changed-in-02">What changed in 0.2</h2>
+<p>The CLI reads 0.2 from version 0.4.0 and reads a 0.1 file exactly as 0.3.0 did.
+<a href="https://github.com/RepoOps/policyascode/blob/main/rfcs/0001-spec-0.2.md">RFC 0001</a> gives the reasons.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>0.1</th>
+<th>0.2</th>
+</tr>
+</thead>
+<tbody>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L346" title="Opens line 346 of docs/spec.md on GitHub">
+<td><code>env</code> in <code>when</code> and tests</td>
+<td>A map: <code>env.stage</code></td>
+<td>A word: <code>env == 'production'</code>. The map is <code>context</code></td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L347" title="Opens line 347 of docs/spec.md on GitHub">
+<td>Approvers</td>
+<td><code>group:</code> and <code>role:</code> with any name</td>
+<td>Also <code>member:</code> and <code>user:</code>, with a warning for a role the hub does not know</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L348" title="Opens line 348 of docs/spec.md on GitHub">
+<td><code>*</code> in an action key</td>
+<td>The last segment only</td>
+<td>Any segment</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L349" title="Opens line 349 of docs/spec.md on GitHub">
+<td>Action key letters</td>
+<td>Letters of either case, digits, <code>_</code> and <code>-</code></td>
+<td>Lower case letters, digits and <code>_</code>, except in MCP server and tool names</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L350" title="Opens line 350 of docs/spec.md on GitHub">
+<td><code>risk</code></td>
+<td><code>high</code>, <code>critical</code></td>
+<td><code>low</code>, <code>medium</code>, <code>high</code>, <code>critical</code></td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L351" title="Opens line 351 of docs/spec.md on GitHub">
+<td>Critical actions</td>
+<td>Nine prefixes, a warning</td>
+<td>A list of keys, an error for a rule. The prefixes stay a warning</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L352" title="Opens line 352 of docs/spec.md on GitHub">
+<td>Org <code>default</code> in a chain</td>
+<td>Used only when no file has a matching rule</td>
+<td>Always an answer, so a folder rule cannot loosen it</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L353" title="Opens line 353 of docs/spec.md on GitHub">
+<td><code>note</code> on a rule</td>
+<td>Not allowed</td>
+<td>Up to 200 characters</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L354" title="Opens line 354 of docs/spec.md on GitHub">
+<td><code>required_approvals</code></td>
+<td>No upper limit</td>
+<td>At most 10</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L355" title="Opens line 355 of docs/spec.md on GitHub">
+<td>Hub names in <code>when</code> (<code>agent</code>, <code>cost</code> and others)</td>
+<td>An error</td>
+<td>Null, with a warning</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L356" title="Opens line 356 of docs/spec.md on GitHub">
+<td>Settings sections in front matter</td>
+<td>Ignored, with a warning</td>
+<td>Checked for shape</td>
+</tr>
+<tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L357" title="Opens line 357 of docs/spec.md on GitHub">
+<td><code>spec</code> in a chain</td>
+<td>Not checked</td>
+<td>The same in every file</td>
+</tr>
+</tbody>
+</table>
+<p>To move a file to 0.2, set <code>spec: "0.2"</code> in every file of its chain, change <code>env.&#x3C;name></code> to
+<code>context.&#x3C;name></code> in rules and tests, and run <code>policyascode validate</code>.</p>
 <h2 id="versioning">Versioning</h2>
-<p>This is version 0.1. A file may say so with <code>spec: "0.1"</code> in front matter. A file without
-<code>spec</code> is read as 0.1.</p>
+<p>This is version 0.2. A file says so with <code>spec: "0.2"</code> in front matter. A file without <code>spec</code> is
+read as 0.1.</p>
 <p>Changes to the format go through an RFC in <a href="https://github.com/RepoOps/policyascode/blob/main/rfcs"><code>rfcs/</code></a>. A tool that finds a <code>spec</code>
-value it does not know should stop with an error rather than guess. A later version will say
-how versions relate to each other.</p>
+value it does not know must stop with an error rather than guess. A new version never changes how
+a file that names an older one is read.</p>
 <p>This spec is licensed under CC BY 4.0.</p></div><p class="edit" data-astro-cid-inlvv55n><a href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md" data-astro-cid-inlvv55n>Edit this page on GitHub</a></p></article></div></main><footer class="site-footer" data-astro-cid-nns7i3if><div class="wrap foot" data-astro-cid-nns7i3if><div class="cols" data-astro-cid-nns7i3if><div class="about" data-astro-cid-nns7i3if><a href="https://policyascode.com/" class="brand" data-astro-cid-nns7i3if><svg aria-hidden="true" class="logo" width="24" height="24" viewBox="0 0 28 28" fill="none"><rect x="1" y="1" width="26" height="26" rx="6" stroke="currentColor" stroke-width="2"></rect><path d="M8 10l4 4-4 4M14 18h6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg><span data-astro-cid-nns7i3if>policyascode</span></a><p data-astro-cid-nns7i3if>One POLICY.md for every AI agent. Free and open source, made by PromptReports.</p><code data-astro-cid-nns7i3if>npx policyascode</code></div><div class="col" data-astro-cid-nns7i3if><h2 data-astro-cid-nns7i3if>Product</h2><a href="https://policyascode.com/" data-astro-cid-nns7i3if>Overview</a><a href="https://policyascode.com/spec" data-astro-cid-nns7i3if>Format spec</a><a href="https://policyascode.com/compilers" data-astro-cid-nns7i3if>Compiler interface</a><a href="https://policyascode.com/terraform" data-astro-cid-nns7i3if>Terraform provider (planned)</a><a href="https://policyascode.com/docs#cli" data-astro-cid-nns7i3if>CLI reference</a><a href="https://policyascode.com/docs#changelog" data-astro-cid-nns7i3if>Changelog</a><a href="https://policyascode.com/#pricing" data-astro-cid-nns7i3if>Pricing: free and open source</a></div><div class="col" data-astro-cid-nns7i3if><h2 data-astro-cid-nns7i3if>Docs</h2><a href="https://policyascode.com/docs" data-astro-cid-nns7i3if>Documentation library</a><a href="https://policyascode.com/docs/quickstart" data-astro-cid-nns7i3if>Quickstart</a><a href="https://policyascode.com/docs/glossary" data-astro-cid-nns7i3if>Glossary</a><a href="https://github.com/RepoOps/policyascode/tree/main/examples" data-astro-cid-nns7i3if>Example policies</a><a href="https://policyascode.com/docs#mcp" data-astro-cid-nns7i3if>policy_explain for agents</a><a href="https://policyascode.com/docs/for-tool-builders" data-astro-cid-nns7i3if>For tool builders</a><a href="https://policyascode.com/AGENTS.md" data-astro-cid-nns7i3if>For AI agents: AGENTS.md</a><a href="https://policyascode.com/llms.txt" data-astro-cid-nns7i3if>llms.txt</a></div><div class="col" data-astro-cid-nns7i3if><h2 data-astro-cid-nns7i3if>Open source</h2><a href="https://github.com/RepoOps/policyascode" data-astro-cid-nns7i3if>GitHub</a><a href="https://www.npmjs.com/package/policyascode" data-astro-cid-nns7i3if>npm package</a><a href="https://policyascode.com/docs#contributing" data-astro-cid-nns7i3if>Contributing</a><a href="https://policyascode.com/docs#contributing" data-astro-cid-nns7i3if>Format proposals (RFCs)</a><a href="https://policyascode.com/trust#license" data-astro-cid-nns7i3if>License</a></div><div class="col" data-astro-cid-nns7i3if><h2 data-astro-cid-nns7i3if>Trust</h2><a href="https://policyascode.com/trust" data-astro-cid-nns7i3if>Trust center</a><a href="https://policyascode.com/trust#data" data-astro-cid-nns7i3if>What the CLI reads and sends</a><a href="https://policyascode.com/trust#enforced" data-astro-cid-nns7i3if>What is enforced</a><a href="https://policyascode.com/trust#security" data-astro-cid-nns7i3if>Report a security issue</a></div></div><div class="more" data-astro-cid-nns7i3if><div class="more-text" data-astro-cid-nns7i3if><strong data-astro-cid-nns7i3if>When your team needs more than a file</strong><span data-astro-cid-nns7i3if>Approvals from a person and a signed record of every decision come with PromptReports. The 30-day preview and the coverage report are coming.</span></div><div class="sibs" data-astro-cid-nns7i3if><a href="https://promptcompute.ai/" title="Approvals and the signed decision ledger" data-astro-cid-nns7i3if><span aria-hidden="true" style="background:#2447C7" data-astro-cid-nns7i3if></span>PromptCompute approves</a><a href="https://contextfile.ai/" title="Reviewed context and memory for agents" data-astro-cid-nns7i3if><span aria-hidden="true" style="background:#16695C" data-astro-cid-nns7i3if></span>ContextFile explains</a><a href="https://repoops.ai/" title="Lessons from incidents become policy proposals" data-astro-cid-nns7i3if><span aria-hidden="true" style="background:#B45309" data-astro-cid-nns7i3if></span>RepoOps learns</a><a href="https://promptreports.ai/" title="One MCP server, console and bill" data-astro-cid-nns7i3if><span aria-hidden="true" style="background:#2F5D50" data-astro-cid-nns7i3if></span>PromptReports connects</a></div><a href="https://promptreports.ai/pricing/" class="btn btn-green btn-sm" style="font-weight:600" data-astro-cid-nns7i3if>See PromptReports</a></div><div class="legal" data-astro-cid-nns7i3if><span data-astro-cid-nns7i3if>&#169; 2026 PromptReports LLC. policyascode is part of the PromptReports family.</span><span data-astro-cid-nns7i3if>Code under the Apache 2.0 license. Docs under CC BY 4.0.</span></div></div></footer><script>// Page rules (2026-12-10): every column of every table with a heading row sorts when its
 // heading is clicked, and a row with data-href opens the source of its item.
 (function () {

@@ -9,9 +9,9 @@ export interface TestResult {
   rule: string;
 }
 
-export function runTests(policy: MergedPolicy): TestResult[] {
+export function runTests(policy: MergedPolicy, env?: string): TestResult[] {
   return policy.tests.map((test) => {
-    const d = evaluate(policy, test);
+    const d = evaluate(policy, env !== undefined && test.env === undefined ? { ...test, env } : test);
     const pass = d.effect === test.expect;
     return { test, pass, effect: d.effect, rule: d.rule };
   });
@@ -24,7 +24,7 @@ export async function testCommand(opts: CommandOptions): Promise<number> {
     opts.io.out(`${policy.source} has no tests blocks. Add one to check what the rules decide.`);
     return 0;
   }
-  const results = runTests(policy);
+  const results = runTests(policy, opts.envWord);
   for (const r of results) {
     const where = `${r.test.loc.file}:${r.test.loc.line}:${r.test.loc.column}`;
     const label = r.test.name ? `${r.test.name} (${r.test.action})` : r.test.action;

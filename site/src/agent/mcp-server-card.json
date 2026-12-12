@@ -59,6 +59,7 @@
       "title": "Explain what POLICY.md decides for an action",
       "description": "Evaluate an action against the merged POLICY.md in this repository. Returns the verdict (auto_approve, require_approval or deny), the rule that decided it, the approvers, the prose of the section the rule sits in, the policy name and its digest. Read only.",
       "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
         "properties": {
           "action": {
@@ -75,7 +76,22 @@
             "additionalProperties": {}
           },
           "env": {
-            "description": "Environment facts, read by match.when as env.<name>",
+            "description": "For a spec 0.2 POLICY.md, a word such as production or test. For a 0.1 file, a map of facts read as env.<name>",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            ]
+          },
+          "context": {
+            "description": "Facts about where the action runs, read by a spec 0.2 POLICY.md as context.<name>",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -85,14 +101,13 @@
         },
         "required": [
           "action"
-        ],
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       },
       "annotations": {
         "readOnlyHint": true,
-        "destructiveHint": false,
+        "openWorldHint": false,
         "idempotentHint": true,
-        "openWorldHint": false
+        "destructiveHint": false
       },
       "execution": {
         "taskSupport": "forbidden"

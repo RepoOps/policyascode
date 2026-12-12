@@ -26,6 +26,10 @@ export interface CommandOptions {
   exitCode?: boolean;
   /** Refuse targets from packages, so nothing in node_modules is imported. */
   noTargetPackages?: boolean;
+  /** validate: report what the hub refuses at push as an error. */
+  forPush?: boolean;
+  /** test, mcp and hook: the word a spec 0.2 policy reads as `env`. */
+  envWord?: string;
   /** build and diff: the command the claude-code hook entry runs. */
   hookCommand?: string;
   /** build and diff: the command the codex or cursor hook entry runs, by target. */
@@ -142,14 +146,15 @@ export interface LoadedPolicy extends MergedPolicy {
 }
 
 /** Load the merged policy from POLICY.md or a config file. Diagnostics are returned, not printed. */
-export async function loadSource(cwd: string, file?: string, noConfig = false): Promise<LoadedPolicy> {
+export async function loadSource(cwd: string, file?: string, noConfig = false, load: { forPush?: boolean } = {}): Promise<LoadedPolicy> {
   const src = resolveSource(cwd, file, noConfig);
-  if (!src.config) return { ...loadPolicy(src.entry, { cwd }), source: src.entry, ...(src.generatedFrom ? { generatedFrom: src.generatedFrom } : {}) };
+  if (!src.config) return { ...loadPolicy(src.entry, { cwd, ...load }), source: src.entry, ...(src.generatedFrom ? { generatedFrom: src.generatedFrom } : {}) };
   const loaded = await loadConfig(resolve(cwd, src.config));
   const text = renderConfig(loaded.config, basename(src.config));
   const mdAbs = resolve(cwd, src.entry);
   const policy = loadPolicy(src.entry, {
     cwd,
+    ...load,
     readFile: (abs) => (abs.toLowerCase() === mdAbs.toLowerCase() ? text : existsSync(abs) ? readFileSync(abs, 'utf8') : undefined),
   });
   const shown = `${src.config} (as ${src.entry})`;
@@ -169,7 +174,7 @@ export async function loadOrReport(
 ): Promise<LoadedPolicy | undefined> {
   let policy: LoadedPolicy;
   try {
-    policy = await loadSource(opts.cwd, opts.file, opts.noConfig);
+    policy = await loadSource(opts.cwd, opts.file, opts.noConfig, opts.forPush ? { forPush: true } : {});
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError) {
       opts.io.err(`error: ${e.message}`);

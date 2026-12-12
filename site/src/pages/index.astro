@@ -276,7 +276,7 @@ approvers: [group:platform-oncall]</pre>
   <section class="band-white">
     <div class="wrap sec-56 grid grid-240 tiles">
       <div class="stack gap-8"><strong>Tighten only</strong><span>A folder POLICY.md can add deny and require_approval rules. A child rule that tries to auto_approve fails validation and names the parent policy.</span></div>
-      <div class="stack gap-8"><strong>Critical classes get flagged</strong><span>Deploys, migrations, access, credentials, money, members and public statements. Validation warns when a rule lets one through on its own.</span></div>
+      <div class="stack gap-8"><strong>Critical classes get flagged</strong><span>Deploys, migrations, access, credentials, money, members and public statements. In spec 0.2, a rule that lets one on the shared list through is an error.</span></div>
       <div class="stack gap-8"><strong>Tests in the file</strong><span>Each tests block names an action and the effect you expect. <code>policyascode test</code> fails CI on a miss.</span></div>
       <div class="stack gap-8"><strong>Every output is stamped</strong><span>Each compiled block names the policy and the sha256 digest of the merged policy, so you can tell which rules a tool had.</span></div>
     </div>

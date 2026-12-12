@@ -34,7 +34,7 @@ A rule is only as strong as the thing that checks it. There are three cases.
 Today only the Claude Code target enforces rules. Its hook checks tool calls against
 POLICY.md before they run: shell commands (read best effort), git pushes, the file tools and
 the files a command names, web fetches and searches, and MCP tool calls. A rule on an action no tool call maps to, such as
-`code.deploy.prod`, or one that reads `env`, stays advice. Codex, Cursor and Copilot get every
+`code.deploy.prod`, or one that reads `env` or `context`, stays advice. Codex, Cursor and Copilot get every
 rule as text; Codex and Cursor now offer hooks, which are the next targets. `policyascode build` prints a table with the
 split for each target, so you never have to guess. See [Compilers](compilers.md) for the
 details.
@@ -71,5 +71,6 @@ See [Monorepos](guides/monorepos.md).
 
 Some actions are too risky to wave through: deploys, migrations, access, credentials,
 money movement, member changes and public statements. If a rule gives one of these
-`auto_approve`, the CLI warns, and PromptReports will still hold the action for a person.
-The list is in the [spec](spec.md#critical-classes).
+`auto_approve`, the CLI warns, or stops with an error when the file is spec 0.2 and the action
+is on the critical key list. PromptCompute holds the listed actions for a person either way.
+See the [spec](spec.md#critical-classes).

@@ -30,6 +30,7 @@ downloads a single package.
 |---|---|
 | `--cwd <dir>` | Run as if started in `<dir>`. The CLI reads `<dir>/POLICY.md` and follows its `extends` chain. |
 | `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts`, which runs it as code (see [The policy as code](#the-policy-as-code-policyconfigts)). |
+| `--env <word>` | The word a spec 0.2 policy reads as `env`, such as `production`. For `test` (a case's own `env` wins), `mcp` and `hook`. Since 0.4.0. |
 | `--no-target-packages` | Fail when a target is not built in, and load no `policyascode-target-<name>` package. For `build`, `diff` and `watch`; use it in CI. |
 | `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
@@ -391,11 +392,22 @@ policyascode validate
 per problem, for example:
 
 ```text
-POLICY.md:24:7 unknown-function match.when calls matches(), which is not in the v0.1 subset
+POLICY.md:24:7 unknown-function match.when calls matches(), which is not in the subset POLICY.md allows
 ```
 
 The form is `file:line:column code message`. It exits with code 1 if there is any error.
 Warnings print in the same form and do not fail the run.
+
+| Flag | Meaning |
+|---|---|
+| `--for-push` | Also fail on what PromptCompute refuses when you push the policy. Since 0.4.0. |
+
+PromptCompute, the hub, is stricter than a local check needs to be. It refuses a `default` of
+`auto_approve` that reaches an action on the [critical key list](spec.md#critical-classes), an
+org file with no `default`, a `role:` it does not know, a wait outside 1 second to 90 days, and
+rule ids with capital letters. In a spec 0.2 file `validate` warns about these; with
+`--for-push` they are errors, in a 0.1 file too. Run it before you push, or in CI for a policy
+you push.
 
 ## mcp
 

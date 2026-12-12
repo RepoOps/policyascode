@@ -1,6 +1,6 @@
 ---
 policy: acme-platform
-spec: "0.1"
+spec: "0.2"
 applies_to: [claude-code, codex, cursor, copilot]
 default:
   effect: require_approval
@@ -58,7 +58,7 @@ the on-call lead is paged.
   timeout: 4h
   escalate:
     - after: 1h
-      to: role:oncall-lead
+      to: group:oncall-lead
   on_expire: reject
   risk: critical
 - id: deploy-other

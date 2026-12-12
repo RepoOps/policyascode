@@ -1,10 +1,10 @@
 import { canonicalAction, OLD_ACTION_KEYS } from '../../eval/index.js';
 import { canonicalPolicy } from '../../merge/index.js';
 import { GENERATED_LINE, allIds, type Target } from '../common.js';
-import type { MergedPolicy } from '../../types.js';
+import type { MergedPolicy, Spec } from '../../types.js';
 
 export const POLICY_JSON = '.policyascode/policy.json';
-export const SCHEMA_URL = 'https://policyascode.com/schema/v0.1.json';
+export const schemaUrl = (spec: Spec): string => `https://policyascode.com/schema/v${spec}.json`;
 
 /**
  * The merged policy as plain JSON, for agents and frameworks that do not run this parser.
@@ -15,7 +15,7 @@ export const SCHEMA_URL = 'https://policyascode.com/schema/v0.1.json';
 export function policyJson(policy: MergedPolicy): Record<string, unknown> {
   const c = canonicalPolicy(policy);
   return {
-    $schema: SCHEMA_URL,
+    $schema: schemaUrl(policy.spec),
     spec: policy.spec,
     policy: policy.policy,
     digest: policy.digest,
@@ -24,14 +24,18 @@ export function policyJson(policy: MergedPolicy): Record<string, unknown> {
     files: policy.layers.map((l) => ({ path: l.file, policy: l.policy })),
     ...(policy.appliesTo ? { applies_to: policy.appliesTo } : {}),
     evaluation:
-      'Within each file, rules are checked in order and the first match is that file\'s answer. Across files the strictest answer wins (deny, then require_approval, then auto_approve). If no file matches, default applies; with no default the result is require_approval. An old action key in action_aliases counts as its new key, so the pattern git.* matches code.branch.push.',
+      'Within each file, rules are checked in order and the first match is that file\'s answer. Across files the strictest answer wins (deny, then require_approval, then auto_approve). ' +
+      (policy.spec === '0.1'
+        ? 'If no file matches, default applies; with no default the result is require_approval.'
+        : 'The first file always answers: when none of its rules match, its answer is default, or require_approval with no default.') +
+      ' An old action key in action_aliases counts as its new key, so the pattern git.* matches code.branch.push.',
     action_aliases: { ...OLD_ACTION_KEYS },
     ...(c.default ? { default: c.default } : {}),
     rules: policy.rules.map((r, i) => {
       const rule = c.rules[i]!;
       return { ...rule, match: { ...rule.match, action: canonicalAction(rule.match.action) }, source: r.file, line: r.loc.line };
     }),
-    tests: policy.tests.map((t) => ({ ...(t.name ? { name: t.name } : {}), action: canonicalAction(t.action), args: t.args, env: t.env, expect: t.expect })),
+    tests: policy.tests.map((t) => ({ ...(t.name ? { name: t.name } : {}), action: canonicalAction(t.action), args: t.args, ...(t.env !== undefined ? { env: t.env } : {}), ...(t.context !== undefined ? { context: t.context } : {}), expect: t.expect })),
     sections: policy.sections.map((s) => ({
       heading: s.heading,
       level: s.level,

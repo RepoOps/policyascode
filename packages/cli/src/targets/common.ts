@@ -83,7 +83,8 @@ export function ruleLine(r: MergedRule, enforcedBy?: string): string {
   else text = `${what} needs approval${approvalDetails(r)}`;
   const risk = r.risk ? ` Risk: ${r.risk}.` : '';
   const enforced = enforcedBy ? ` Enforced by ${enforcedBy}.` : '';
-  return `- \`${r.id}\`: ${text}.${risk}${enforced}`;
+  const note = r.note ? ` ${r.note.trim().replace(/\s+/g, ' ').replace(/([^.!?])$/, '$1.')}` : '';
+  return `- \`${r.id}\`: ${text}.${risk}${note}${enforced}`;
 }
 
 export interface RenderOptions {
