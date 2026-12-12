@@ -376,7 +376,7 @@ policyascode say --write "agents may not read .env files"
 | Flag | Meaning |
 |---|---|
 | `--provider <name>` | `anthropic` or `openai`. Default: Anthropic when `ANTHROPIC_API_KEY` is set, else OpenAI when `OPENAI_API_KEY` is set. |
-| `--model <id>` | The model to ask. Default: `POLICYASCODE_MODEL` when set, else `claude-opus-5-5` for Anthropic and `gpt-5` for OpenAI. |
+| `--model <id>` | The model to ask. Default: `POLICYASCODE_MODEL` when set, else `claude-opus-5-5` for Anthropic. OpenAI has no default: pass `--model` or set `POLICYASCODE_MODEL`. |
 | `--write` | Add the rule and its tests to the end of `POLICY.md`, under a heading made from the sentence. Without it, `say` only prints. |
 
 `say` turns one sentence into a draft rule and tests, using your own model key. It sends

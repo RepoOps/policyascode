@@ -48,6 +48,10 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
     return 1;
   }
   const model = opts.model ?? env.POLICYASCODE_MODEL ?? DEFAULT_MODELS[provider];
+  if (!model) {
+    io.err(`error: --provider ${provider} has no default model; pass --model <id> or set POLICYASCODE_MODEL.`);
+    return 1;
+  }
 
   io.out(`asking ${provider} (${model}); sending your sentence and the rule field definitions, nothing else`);
   let draft;
