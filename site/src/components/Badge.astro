@@ -1,19 +1,21 @@
 ---
-// kind: coming (not in v0.1), pr (needs a PromptReports account, not live yet),
-// planned (not started), live (ships in v0.1)
-interface Props { kind?: 'coming' | 'pr' | 'planned' | 'live'; text?: string }
+// kind: coming (not built yet), next (built, ships in the next release), pr (needs a
+// PromptReports account, not live yet), planned (not started), live (released)
+interface Props { kind?: 'coming' | 'next' | 'pr' | 'planned' | 'live'; text?: string }
 const { kind = 'coming', text } = Astro.props;
 const labels = {
   coming: 'Coming',
+  next: 'Next release',
   pr: 'Coming with PromptReports',
   planned: 'Planned',
-  live: 'In v0.1',
+  live: 'Released',
 };
 const titles = {
-  coming: 'Not in v0.1. This is on the way and not released yet.',
+  coming: 'Not released yet. This is on the way.',
+  next: 'Built, and ships in the next release of the CLI.',
   pr: 'Not released yet. It will need a PromptReports account.',
   planned: 'Planned and not released yet.',
-  live: 'Ships in policyascode v0.1.',
+  live: 'In the released policyascode CLI.',
 };
 ---
 <span class={`badge badge-${kind}`} title={titles[kind]}>{text ?? labels[kind]}</span>

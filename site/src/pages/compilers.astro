@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import Badge from '../components/Badge.astro';
-import { GITHUB } from '../lib/site';
+import { GITHUB, source } from '../lib/site';
 import { targetRows, SAMPLE_PATH } from '../lib/targets-table';
 
 const targets = targetRows();
@@ -11,7 +11,7 @@ const targets = targetRows();
     <nav aria-label="Compiler sections" class="ref-nav">
       <a href="/docs" class="back">&#8592; Docs library</a>
       <strong>Compilers</strong>
-      <a href="#targets">Targets in v0.1</a>
+      <a href="#targets">Targets we ship</a>
       <a href="#permissions">What Claude Code enforces</a>
       <a href="#interface">The interface</a>
       <a href="#output">Output rules</a>
@@ -27,7 +27,7 @@ const targets = targetRows();
       </header>
 
       <section id="targets">
-        <h2 class="h2-ref">Targets in v0.1</h2>
+        <h2 class="h2-ref">Targets we ship</h2>
         <div class="table-wrap">
           <table class="table" style="min-width:680px" data-sortable>
             <thead><tr><th scope="col">Target</th><th scope="col">Files written</th><th scope="col">deny rules</th><th scope="col">require_approval</th><th scope="col">Prose</th></tr></thead>
@@ -50,17 +50,17 @@ const targets = targetRows();
 
       <section id="permissions">
         <h2 class="h2-ref">What Claude Code enforces</h2>
-        <p><code>policyascode build</code> adds a <code>PreToolUse</code> hook to <code>.claude/settings.json</code>. Before each tool call, Claude Code sends the call to <code>policyascode hook claude-code</code>, which maps it to POLICY.md actions and checks them. A <code>deny</code> rule blocks the call and a <code>require_approval</code> rule asks the person running the session. The hook never answers allow, so Claude Code's own settings decide everything else.</p>
+        <p><code>policyascode build</code> adds a <code>PreToolUse</code> hook to <code>.claude/settings.json</code>. Before each tool call, Claude Code sends the call to <code>policyascode hook claude-code</code>, which maps it to POLICY.md actions and checks them. A <code>deny</code> rule blocks the call and a <code>require_approval</code> rule asks the person running the session. The hook never answers allow, so Claude Code's own settings decide everything else. It also asks before an agent changes POLICY.md, the Claude Code settings or the hook's own code, even when no rule names them.</p>
         <div class="table-wrap">
           <table class="table" style="min-width:560px">
             <thead><tr><th scope="col">Claude Code tool</th><th scope="col">POLICY.md action</th><th scope="col">What the hook sees</th></tr></thead>
             <tbody>
-              <tr><td class="mono">Bash, PowerShell, Monitor</td><td class="mono">shell.exec, code.branch.push, and file.read or file.write for files the command names</td><td>Best effort: the commands in the line, after wrappers such as env, sudo and npx. Not values only known at run time, scripts in files, or programs that build commands from input.</td></tr>
-              <tr><td class="mono">Write, Edit, MultiEdit, NotebookEdit</td><td class="mono">file.write</td><td>The path, after links are resolved</td></tr>
-              <tr><td class="mono">Read, Grep, Glob</td><td class="mono">file.read</td><td>The file, or the folder searched and its filter</td></tr>
-              <tr><td class="mono">WebFetch, WebSearch</td><td class="mono">web.fetch, web.search</td><td>The URL and host, or the query</td></tr>
-              <tr><td class="mono">mcp__server__tool</td><td class="mono">mcp.server.tool</td><td>The server, tool and input</td></tr>
-              <tr><td>Rules that read env, or name another action such as code.deploy.*</td><td>No tool call maps to them</td><td>Advice</td></tr>
+              <tr data-href={source('packages/cli/src/hook/actions.ts')} title="Opens the source of Bash, PowerShell, Monitor"><td class="mono">Bash, PowerShell, Monitor</td><td class="mono">shell.exec, code.branch.push, and file.read or file.write for files the command names</td><td>Best effort: the commands in the line, after wrappers such as env, sudo and npx. Not values only known at run time, scripts in files, or programs that build commands from input.</td></tr>
+              <tr data-href={source('packages/cli/src/hook/actions.ts')} title="Opens the source of Write, Edit, MultiEdit, NotebookEdit"><td class="mono">Write, Edit, MultiEdit, NotebookEdit</td><td class="mono">file.write</td><td>The path, after links are resolved</td></tr>
+              <tr data-href={source('packages/cli/src/hook/actions.ts')} title="Opens the source of Read, Grep, Glob"><td class="mono">Read, Grep, Glob</td><td class="mono">file.read</td><td>The file, or the folder searched and its filter</td></tr>
+              <tr data-href={source('packages/cli/src/hook/actions.ts')} title="Opens the source of WebFetch, WebSearch"><td class="mono">WebFetch, WebSearch</td><td class="mono">web.fetch, web.search</td><td>The URL and host, or the query</td></tr>
+              <tr data-href={source('packages/cli/src/hook/actions.ts')} title="Opens the source of mcp__server__tool"><td class="mono">mcp__server__tool</td><td class="mono">mcp.server.tool</td><td>The server, tool and input</td></tr>
+              <tr data-href={source('docs/compilers.md#enforced-and-advice')} title="Opens the source of Rules that read env, or name another action such as code.deploy.*"><td>Rules that read env, or name another action such as code.deploy.*</td><td>No tool call maps to them</td><td>Advice</td></tr>
             </tbody>
           </table>
         </div>
@@ -103,7 +103,7 @@ interface Target &#123;
 
       <section id="publish">
         <h2 class="h2-ref">Publish a target <Badge kind="coming" /></h2>
-        <p>Targets installed as their own npm packages, and a conformance test that checks every output carries its header and that no rule ends up looser than the source, are not in v0.1. Until then, add a target with a pull request to <a href={GITHUB}>the repo</a>.</p>
+        <p>Targets installed as their own npm packages, and a conformance test that checks every output carries its header and that no rule ends up looser than the source, are not built yet. Until then, add a target with a pull request to <a href={GITHUB}>the repo</a>.</p>
       </section>
     </div>
   </div>

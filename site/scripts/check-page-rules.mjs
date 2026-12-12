@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// Page rules (2026-12-10), checked on the build: every table row opens the source of its
+// item (data-href) and every table has a heading row to sort by. tables.js adds the sorting
+// and the cell and code tooltips when the page loads.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dist = new URL('../dist/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const pages = [];
+const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) pages.push(p); } };
+walk(dist);
+const problems = [];
+for (const p of pages) {
+  const html = readFileSync(p, 'utf8');
+  for (const t of html.match(/<table[\s\S]*?<\/table>/g) ?? []) {
+    if (!/<thead/.test(t)) problems.push(`${p}: a table with no heading row`);
+    const body = t.match(/<tbody[\s\S]*?<\/tbody>/)?.[0] ?? '';
+    for (const tr of body.match(/<tr\b[^>]*>/g) ?? []) if (!/data-href=/.test(tr)) problems.push(`${p}: a row with no source: ${tr}`);
+  }
+}
+if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
+console.log(`page rules: every table row in ${pages.length} pages opens its source`);

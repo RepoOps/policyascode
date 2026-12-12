@@ -129,6 +129,7 @@ code { font-family: var(--mono); }
   border-radius: 999px; padding: 1px 9px; vertical-align: middle;
 }
 .badge-coming { color: var(--amber-ink); background: var(--amber-soft); border: 1px solid var(--amber-line); }
+.badge-next { color: var(--blue-ink); background: var(--blue-soft); border: 1px solid var(--blue-line); }
 .badge-planned { color: var(--amber-ink); background: var(--amber-soft); border: 1px solid var(--amber-line); }
 .badge-pr { color: var(--blue-ink); background: var(--blue-soft); border: 1px solid var(--blue-line); }
 .badge-live { color: var(--green); background: var(--green-soft); border: 1px solid var(--green-line); }

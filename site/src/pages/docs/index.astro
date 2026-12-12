@@ -2,7 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Badge from '../../components/Badge.astro';
 import { docSections, docHref } from '../../lib/docs';
-import { GITHUB } from '../../lib/site';
+import { GITHUB, commandSource } from '../../lib/site';
 
 const sections = await docSections();
 const reserved = new Set(['start', 'overviews', 'cli', 'mcp', 'examples', 'contributing', 'changelog']);
@@ -14,10 +14,11 @@ const cli = [
   ['test', 'Runs the tests blocks against the merged policy, exits 1 on a miss', 'live'],
   ['diff', 'Shows what each tool file would change, without writing', 'live'],
   ['validate', 'Prints errors as file:line:column code message', 'live'],
+  ['hook claude-code', 'The Claude Code PreToolUse hook build installs: checks each tool call against POLICY.md, then blocks it or asks', 'live'],
   ['mcp', 'Serves policy_explain and the merged policy to any MCP client over stdio', 'live'],
   ['learn', 'Suggests rules from your local agent sessions', 'coming'],
   ['say', 'Turns a sentence into a draft rule and a test, with your own model key', 'coming'],
-  ['watch', 'Rebuilds every file on save', 'coming'],
+  ['watch', 'Builds, then builds again each time POLICY.md or its extends chain changes', 'next'],
   ['preview', 'Replays 30 days of real decisions against a change', 'pr'],
 ] as const;
 ---
@@ -96,7 +97,7 @@ npx @policyascode/cli</pre>
         <h2 class="h2-md">Overviews</h2>
         <div class="grid grid-260">
           <a href="/spec" class="card" data-search="format spec rule fields blocks merge front matter tests"><strong class="card-title">Format spec</strong><span class="card-text sm">Every block, every rule field, how files merge.</span></a>
-          <a href="/compilers" class="card" data-search="compiler interface targets claude code codex cursor copilot json"><strong class="card-title">Compiler interface</strong><span class="card-text sm">The targets in v0.1, and what each one enforces.</span></a>
+          <a href="/compilers" class="card" data-search="compiler interface targets claude code codex cursor copilot json"><strong class="card-title">Compiler interface</strong><span class="card-text sm">The targets we ship, and what each one enforces.</span></a>
           <a href="/terraform" class="card" data-search="terraform provider opentofu"><strong class="card-title">Terraform provider <Badge kind="planned" /></strong><span class="card-text sm">Manage POLICY.md and its guardrails from Terraform.</span></a>
           <a href="/trust" class="card" data-search="trust security license data telemetry enforced advice"><strong class="card-title">Trust</strong><span class="card-text sm">What the CLI reads, what it sends, what is enforced.</span></a>
         </div>
@@ -109,7 +110,7 @@ npx @policyascode/cli</pre>
             <thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
             <tbody>
               {cli.map(([cmd, what, status]) => (
-                <tr>
+                <tr data-href={commandSource(cmd)} title={`Opens the source of ${cmd}`}>
                   <td class="mono">{cmd}</td>
                   <td>{what}</td>
                   <td><Badge kind={status} /></td>
@@ -118,7 +119,7 @@ npx @policyascode/cli</pre>
             </tbody>
           </table>
         </div>
-        <p class="muted sm">The v0.1 commands make no network calls and send no telemetry.</p>
+        <p class="muted sm">The CLI and the hook make no network calls and send no telemetry.</p>
       </section>
 
       <section id="mcp" class="callout-dark">
@@ -151,7 +152,10 @@ npx @policyascode/cli</pre>
       <section id="changelog">
         <h2 class="h2-md">Changelog</h2>
         <div class="card">
-          <div class="row"><code class="ver">v0.1</code><span>First public draft of the format, the CLI, compilers for Claude Code, Codex, Cursor and Copilot, policy.json and the local MCP server.</span></div>
+          <div class="row"><code class="ver">v0.2.0</code><span>A Claude Code PreToolUse hook that enforces deny and require_approval rules for the tool calls it maps, with built-in protections for POLICY.md, the Claude Code settings and the hook's own code. Both packages are one bundle with no runtime dependencies.</span></div>
+          <div class="row"><code class="ver">v0.1.1</code><span>Released from GitHub Actions with npm provenance and a software bill of materials. 0.1.2 put the full README on the npm page.</span></div>
+          <div class="row"><code class="ver">v0.1.0</code><span>First release: the format, the CLI, compilers for Claude Code, Codex, Cursor and Copilot, policy.json and the local MCP server.</span></div>
+          <a href={`${GITHUB}/blob/main/CHANGELOG.md`}>The full changelog</a>
         </div>
       </section>
     </div>
