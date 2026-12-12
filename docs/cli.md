@@ -54,6 +54,30 @@ policyascode init
 `.cursor/` and `.github/copilot-instructions.md`. It writes a starter `POLICY.md` that keeps
 the prose already in those files and adds two starter rules with tests.
 
+It also looks for the AI coding tools installed on this machine: Claude Code, Codex,
+Cursor, GitHub Copilot, Gemini CLI, goose, Aider, OpenCode, Continue and Cline. It checks
+for each tool's config folder under your home folder, its program on `PATH`, and its VS Code
+extension. The tools with a build target (`claude-code`, `codex`, `cursor`, `copilot`) found
+in the repo or on the machine go into `applies_to`. For the others it points to
+[Other agents](guides/other-agents.md). Everything is read on your machine and nothing is
+sent.
+
+`init` starts from what is already set. The `deny` and `ask` entries in
+`.claude/settings.json`, `.claude/settings.local.json` and `~/.claude/settings.json`, and
+the `allow` entries in the shared `.claude/settings.json`, become rules in a section named
+"From your Claude Code settings", each with a test. An entry becomes a rule only when the
+two mean exactly the same thing: the rule must compile back to the same entry (for example
+`Bash(npm publish:*)` and `args.command.startsWith('npm publish')`), and an
+`mcp__server__tool` entry becomes the `mcp.server.tool` action the hook sends. `init` lists
+the entries it left out and why. A `require_approval` rule needs approvers, so rules made
+from `ask` entries name `role:maintainer`; change it to your own. Allow entries from
+personal settings are left out: they collect one approval at a time, and the starter already
+allows what no rule covers.
+
+| Flag | Meaning |
+|---|---|
+| `--repo-only` | Look only in the repo: no tools, settings or extensions on this machine. |
+
 `init` never overwrites an existing `POLICY.md`. If one exists, it says so and stops.
 
 ## build

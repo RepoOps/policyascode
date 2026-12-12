@@ -133,7 +133,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 
 | Command | What it does |
 |---|---|
-| `policyascode` or `policyascode init` | Finds your AI tools and writes a starter POLICY.md. Never overwrites one. |
+| `policyascode` or `policyascode init` | Finds your AI tools in the repo and on your machine and writes a starter POLICY.md from what is already set. Never overwrites one. |
 | `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. |
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
