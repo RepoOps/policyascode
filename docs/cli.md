@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, validate, mcp and hook.
+description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp and hook, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -29,7 +29,7 @@ downloads a single package.
 | Flag | Meaning |
 |---|---|
 | `--cwd <dir>` | Run as if started in `<dir>`. The CLI reads `<dir>/POLICY.md` and follows its `extends` chain. |
-| `--file <path>` | Read this policy file instead of `POLICY.md`. |
+| `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts` (see [The policy as code](#the-policy-as-code-policyconfigts)). |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
 | `-h`, `--help` | Show the help. |
 | `-v`, `--version` | Show the version. |
@@ -117,6 +117,69 @@ policyascode diff --target cursor
 `diff` shows what `build` would change in each target file, without writing anything.
 Use it in review to see how a policy change reaches each tool.
 
+## watch
+
+```sh
+policyascode watch
+policyascode watch --target claude-code
+```
+
+`watch` runs `build`, then runs it again each time the policy source changes: `POLICY.md`
+(or the file `--file` names), every file in its `extends` chain, or `policy.config.ts`. It
+takes the same flags as `build`. A save with errors prints them and watching goes on, so the
+next save can fix them. It never rebuilds because of a file it wrote itself. Press Ctrl+C to
+stop.
+
+`watch` works offline. It reads and writes local files only and makes no network call.
+
+## The policy as code: policy.config.ts
+
+Teams that would rather write the policy in TypeScript can put a `policy.config.ts` next to
+where `POLICY.md` would be. It holds the same policy: the same front matter keys, sections
+with prose, rules and tests, in the same rule grammar.
+
+```ts
+import { definePolicy } from '@policyascode/cli';
+
+export default definePolicy({
+  policy: 'acme',
+  default: { effect: 'auto_approve' },
+  sections: [
+    {
+      heading: 'Git',
+      prose: 'Never force push to main.',
+      rules: [
+        { id: 'no-force-push-main', match: { action: 'git.push', when: "args.force && args.branch == 'main'" }, effect: 'deny' },
+      ],
+      tests: [{ action: 'git.push', args: { force: true, branch: 'main' }, expect: 'deny' }],
+    },
+  ],
+});
+```
+
+`definePolicy` returns what it is given; it is there so your editor checks the object
+against the types. The package also exports the types `PolicyConfig`, `ConfigSection`,
+`RuleInput` and `TestInput`. Install it as a dev dependency to get them:
+`npm install --save-dev @policyascode/cli`.
+
+`build`, `test`, `diff`, `validate` and `watch` read `policy.config.ts` (or `.mts`, `.js`,
+`.mjs`) when the folder has no hand-written `POLICY.md`. The CLI turns the config into the
+`POLICY.md` it stands for and merges that, so the result, digest included, is the same as
+writing the Markdown by hand. `build` writes that `POLICY.md` too, marked in its front
+matter as generated from the config, so the Claude Code hook, `mcp` and other tools that read
+`POLICY.md` keep working. Edit the config, not the generated file. `diff` shows changes to it
+like any other output.
+
+A hand-written `POLICY.md` next to a config is an error, because the two would disagree.
+Delete one, or pick one with `--file`. An error in a rule is reported against the config,
+with the line number in the generated `POLICY.md`.
+
+To read a `.ts` file, the CLI uses the project's own `typescript` (version 5 or earlier) or
+`esbuild` package when it has one, and otherwise Node's built-in type stripping (Node 22.13
+or later). On older Node with neither package, write `policy.config.mjs` instead. The config
+runs as code on your machine, like any other config file, so review changes to it as you
+would review code. The Claude Code hook asks before an agent edits it.
+
 ## validate
 
 ```sh
@@ -184,6 +247,5 @@ ships.
 
 - `learn`
 - `say`
-- `watch`
 
 Also planned: Cedar output, a preview mode, and the [Terraform provider](terraform.md).

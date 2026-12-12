@@ -17,11 +17,11 @@ export function runTests(policy: MergedPolicy): TestResult[] {
   });
 }
 
-export function testCommand(opts: CommandOptions): number {
-  const policy = loadOrReport(opts, true);
+export async function testCommand(opts: CommandOptions): Promise<number> {
+  const policy = await loadOrReport(opts, true);
   if (!policy) return 1;
   if (policy.tests.length === 0) {
-    opts.io.out(`${policy.file} has no tests blocks. Add one to check what the rules decide.`);
+    opts.io.out(`${policy.source} has no tests blocks. Add one to check what the rules decide.`);
     return 0;
   }
   const results = runTests(policy);

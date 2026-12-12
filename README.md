@@ -137,6 +137,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. |
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
+| `policyascode watch` | Rebuilds every file each time POLICY.md or a file it extends changes. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
 | `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks the tool calls it maps against POLICY.md before they run. |
@@ -190,12 +191,11 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 
 ## Roadmap
 
-Live in v0.1: the format, `init`, `build`, `test`, `diff`, `validate`, `mcp`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+Live: the format, `init`, `build`, `test`, `diff`, `watch`, `validate`, `mcp`, the Claude Code hook, `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
 - `policyascode learn`: suggest rules from what your agents already do.
 - `policyascode say "never let agents touch billing tables"`: a sentence in, a draft rule and test out.
-- `policyascode watch`: rebuild on save.
 - A Cedar target, parsers for Python and Go, and a Terraform provider.
 
 Ideas and votes go in [Discussions](https://github.com/RepoOps/policyascode/discussions).

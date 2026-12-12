@@ -7,3 +7,5 @@ export { TARGETS, getTarget, claudeCode, codex, cursor, copilot, json, permissio
 export type { Target, TargetContext, OutputFile } from './targets/index.js';
 export { runTests } from './commands/test.js';
 export { explain, createPolicyServer } from './mcp/server.js';
+export { definePolicy, renderConfig, loadConfigFile, CONFIG_FILES } from './config/index.js';
+export type { PolicyConfig, ConfigSection, RuleInput, TestInput } from './config/index.js';

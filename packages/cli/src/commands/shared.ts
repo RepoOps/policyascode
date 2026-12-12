@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
+import { ConfigError, findConfig, generatedFrom, isConfigFile, loadConfigFile, renderConfig } from '../config/index.js';
 import { loadPolicy, hasErrors } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
-import { DEFAULT_TARGETS, TARGETS, TargetError, getTarget, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
+import { DEFAULT_TARGETS, TARGETS, TargetError, getTarget, normPath, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
 import type { MergedPolicy } from '../types.js';
 
 export const POLICY_FILE = 'POLICY.md';
@@ -64,16 +65,79 @@ export function fsContext(cwd: string, opts: { hookCommand?: string; hookFailOpe
   };
 }
 
+/** Where the policy comes from: a POLICY.md, or a policy.config.ts that build renders to one. */
+export interface PolicySource {
+  /** The POLICY.md path, relative to cwd. For a config, the file build writes. */
+  entry: string;
+  /** The config file, relative to cwd, when the policy is written as code. */
+  config?: string;
+}
+
+/**
+ * --file wins. Without it, a policy.config.ts (or .mts, .js, .mjs) in cwd is the source when
+ * POLICY.md is missing or was generated from it; a hand-written POLICY.md next to a config is an
+ * error, because two sources would disagree.
+ */
+export function resolveSource(cwd: string, file?: string): PolicySource {
+  if (file) {
+    if (!isConfigFile(file)) return { entry: file };
+    return { entry: normPath(join(dirname(file), POLICY_FILE)), config: normPath(file) };
+  }
+  const config = findConfig(cwd);
+  if (!config) return { entry: POLICY_FILE };
+  const md = join(cwd, POLICY_FILE);
+  if (existsSync(md)) {
+    const from = generatedFrom(readFileSync(md, 'utf8'));
+    if (from === undefined) {
+      throw new UsageError(`both ${POLICY_FILE} and ${config} are here, and ${POLICY_FILE} was not generated from ${config}. Keep one source: delete one, or pick with --file.`);
+    }
+  }
+  return { entry: POLICY_FILE, config };
+}
+
+export interface LoadedPolicy extends MergedPolicy {
+  /** For a config: the POLICY.md build writes next to it. */
+  generated?: OutputFile;
+  /** The file a person edits: POLICY.md or the config. */
+  source: string;
+}
+
+/** Load the merged policy from POLICY.md or a config file. Diagnostics are returned, not printed. */
+export async function loadSource(cwd: string, file?: string): Promise<LoadedPolicy> {
+  const src = resolveSource(cwd, file);
+  if (!src.config) return { ...loadPolicy(src.entry, { cwd }), source: src.entry };
+  const cfg = await loadConfigFile(resolve(cwd, src.config));
+  const text = renderConfig(cfg, basename(src.config));
+  const mdAbs = resolve(cwd, src.entry);
+  const policy = loadPolicy(src.entry, {
+    cwd,
+    readFile: (abs) => (abs.toLowerCase() === mdAbs.toLowerCase() ? text : existsSync(abs) ? readFileSync(abs, 'utf8') : undefined),
+  });
+  const shown = `${src.config} (as ${src.entry})`;
+  const diagnostics = policy.diagnostics.map((d) => (d.file === src.entry ? { ...d, file: shown } : d));
+  return { ...policy, diagnostics, generated: { path: src.entry, content: text }, source: src.config };
+}
+
 /** Load and print diagnostics. Returns undefined when there are errors. */
-export function loadOrReport(opts: CommandOptions, quietWarnings = false): MergedPolicy | undefined {
-  const policy = loadPolicy(opts.file ?? POLICY_FILE, { cwd: opts.cwd });
+export async function loadOrReport(opts: CommandOptions, quietWarnings = false): Promise<LoadedPolicy | undefined> {
+  let policy: LoadedPolicy;
+  try {
+    policy = await loadSource(opts.cwd, opts.file);
+  } catch (e) {
+    if (e instanceof UsageError || e instanceof ConfigError) {
+      opts.io.err(`error: ${e.message}`);
+      return undefined;
+    }
+    throw e;
+  }
   for (const d of policy.diagnostics) {
     if (d.severity === 'warning' && quietWarnings) continue;
     opts.io.err(formatDiagnostic(d));
   }
   if (hasErrors(policy)) {
     const n = policy.diagnostics.filter((d) => d.severity === 'error').length;
-    opts.io.err(`${n} error${n === 1 ? '' : 's'}; fix ${n === 1 ? 'it' : 'them'} in POLICY.md and run the command again.`);
+    opts.io.err(`${n} error${n === 1 ? '' : 's'}; fix ${n === 1 ? 'it' : 'them'} in ${policy.source} and run the command again.`);
+    if (policy.generated) opts.io.err(`Line numbers for ${policy.source} are in the POLICY.md it renders to.`);
     return undefined;
   }
   return policy;

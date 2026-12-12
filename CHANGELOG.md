@@ -6,6 +6,19 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `policyascode watch` builds, then builds again each time POLICY.md, a file in its
+  `extends` chain or `policy.config.ts` changes. It takes the build flags, keeps watching
+  after a save with errors, and never rebuilds for a file it wrote. Offline.
+- `policy.config.ts` (or `.mts`, `.js`, `.mjs`): the same policy written as code, with
+  `definePolicy` and the types `PolicyConfig`, `ConfigSection`, `RuleInput` and `TestInput`
+  exported from `@policyascode/cli`. `build`, `test`, `diff`, `validate` and `watch` read it
+  when there is no hand-written POLICY.md, merge it to the same policy and digest as the
+  Markdown it stands for, and `build` writes that POLICY.md so the hook and `mcp` keep
+  working. A hand-written POLICY.md next to a config is an error. The hook asks before an
+  agent edits a config file.
+
 ### Changed
 
 - The action key for a branch push is now `code.branch.push`, the key the PromptReports action
