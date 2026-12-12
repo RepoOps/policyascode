@@ -10,6 +10,7 @@ import { consoleIo, type Io } from './commands/shared.js';
 import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
 import { validateCommand } from './commands/validate.js';
+import { CONNECTED_MCP_NEEDS_ACCOUNT, PREVIEW_NEEDS_ACCOUNT } from './paid.js';
 
 import { VERSION } from './version.js';
 
@@ -34,10 +35,13 @@ Commands:
               in the extends chain changes. Offline. Ctrl+C stops it.
   validate    Check POLICY.md. Problems print as file:line:column code message.
   mcp         Run a local MCP server on stdio with the policy_explain tool and the
-              policy://current resource. Read only.
+              policy://current resource. Read only. --connect (the live org policy)
+              needs PromptReports.
   hook claude-code
               Claude Code PreToolUse hook: reads one tool call as JSON on stdin and
               prints deny or ask when a POLICY.md rule says so. build installs it.
+  preview     Replay 30 days of your organization's decisions against POLICY.md.
+              Needs PromptReports; prints how to get it and exits 1.
 
 The policy can also be written as code in policy.config.ts (or .mts, .js, .mjs) with
 definePolicy from @policyascode/cli. build, test, diff, validate and watch read it when
@@ -54,13 +58,15 @@ Options:
                      hook that cannot run lets tool calls through unchecked
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
+  --connect          mcp: serve the live org policy from PromptReports (needs an account)
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
 
-policyascode makes no network calls and sends no telemetry.`;
+policyascode makes no network calls and sends no telemetry. Only preview and
+mcp --connect need a PromptReports account.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'validate', 'mcp', 'hook', 'help'];
+const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'validate', 'mcp', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -78,6 +84,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         'hook-command': { type: 'string' },
         'hook-fail-open': { type: 'boolean' },
         'repo-only': { type: 'boolean' },
+        connect: { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -117,6 +124,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values['repo-only'] && command !== 'init') {
     io.err('error: --repo-only works with init');
+    return 1;
+  }
+  if (values.connect && command !== 'mcp') {
+    io.err('error: --connect works with mcp');
     return 1;
   }
   if (values.target && !['build', 'diff', 'watch'].includes(command)) {
@@ -170,7 +181,14 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       if (out) io.out(out);
       return 0;
     }
+    case 'preview':
+      io.err(PREVIEW_NEEDS_ACCOUNT);
+      return 1;
     case 'mcp': {
+      if (values.connect) {
+        io.err(CONNECTED_MCP_NEEDS_ACCOUNT);
+        return 1;
+      }
       const { runStdioServer } = await import('./mcp/server.js');
       await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION });
       return -1; // keep running until stdin closes

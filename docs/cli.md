@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp and hook, and policy.config.ts.
+description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp, hook and preview, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -238,6 +238,10 @@ its `extends` chain. It makes no network calls.
 Register it with your MCP client the way that client adds a local stdio server. See
 [For tool builders](for-tool-builders.md).
 
+| Flag | Meaning |
+|---|---|
+| `--connect` | Serve your organization's live policy from PromptReports instead of the local file. This needs a PromptReports account: the command says so, links to sign-up, and exits with code 1. |
+
 ## hook
 
 ```sh
@@ -264,6 +268,21 @@ the way to a path, and, for a few commands, a folder's contents, a patch file or
 `git status`; it makes no network call. `--cwd` and `--file` work as
 for the other commands. The [Claude Code guide](guides/claude-code.md) has the full mapping.
 
+## preview
+
+```sh
+policyascode preview
+```
+
+`preview` replays the last 30 days of your organization's real agent decisions against your
+`POLICY.md`, so you see what a change would have allowed, asked about or denied before it
+merges. Those decisions live in PromptReports, so `preview` needs a PromptReports account.
+Today the command says so, links to sign-up and pricing, and exits with code 1. It makes no
+network call.
+
+`preview` and `mcp --connect` are the only steps that need an account. Every other command
+runs on your machine with none.
+
 ## Coming
 
 These commands are planned and not built yet. Each will get its own section here when it
@@ -272,4 +291,4 @@ ships.
 - `learn`
 - `say`
 
-Also planned: Cedar output, a preview mode, and the [Terraform provider](terraform.md).
+Also planned: Cedar output and the [Terraform provider](terraform.md).

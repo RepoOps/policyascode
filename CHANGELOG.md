@@ -37,6 +37,11 @@ All notable changes to this project are listed here. The format follows
 
 - `git.push`. A rule or test that names it, or the glob `git.*`, still matches a branch push,
   and `validate` warns with `action/old-key` and names the new key.
+- `policyascode preview` names the paid step: it says the 30-day replay needs a PromptReports
+  account, links to sign-up and pricing, and exits 1. It makes no network call.
+- `policyascode mcp --connect` says the same for the live org policy. `policyascode mcp`
+  without the flag still serves the local POLICY.md with no account. No other command asks
+  for an account.
 
 ## [0.2.0] - 2026-12-11
 
