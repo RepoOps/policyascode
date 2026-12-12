@@ -18,9 +18,57 @@
   --code-comment: #7c8590;
   --code-green: #7bc8a4;
   --code-orange: #f2a65a;
+  /* Colors that stay put in the dark theme: the dark bands and the green button. */
+  --band: #15171a;
+  --btn-green: #0b6e4f;
+  --btn-green-hover: #084d37;
+  --on-ink: #ffffff;
+  --ink-hover: #000000;
+  --code-inline: #efefe9;
+  --row-hover: #fafaf7;
+  --amber-ink: #8a4b00;
+  --amber-soft: #fff1de;
+  --amber-line: #f2c98b;
+  --amber-paper: #fff8ee;
+  --amber-text: #5c3600;
+  --blue-ink: #2447c7;
+  --blue-soft: #eef1ff;
+  --blue-line: #c3cdf7;
   --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: 'Space Grotesk', Inter, system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+
+/* The dark theme. Each color is the one the approved mockup's dark theme gives
+   (PromptReports docs/mockups/policyascode, scripts/policyascode-mockup.mjs, DARK). */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #eef0f2;
+    --ink-2: #c4c9d0;
+    --ink-3: #9aa3ad;
+    --line: #2a2f35;
+    --line-2: #22262b;
+    --line-strong: #3a4048;
+    --paper: #0f1113;
+    --white: #171a1e;
+    --green: #7bc8a4;
+    --green-dark: #a6dcc2;
+    --green-soft: #12241d;
+    --green-line: #2c5a46;
+    --on-ink: #15171a;
+    --ink-hover: #ffffff;
+    --code-inline: #22262b;
+    --row-hover: #1d2125;
+    --amber-ink: #f6c98a;
+    --amber-soft: #2a2116;
+    --amber-line: #6b4a1e;
+    --amber-paper: #2a2116;
+    --amber-text: #f6c98a;
+    --blue-ink: #b8c6ff;
+    --blue-soft: #1b2140;
+    --blue-line: #3a4a8a;
+  }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -46,13 +94,14 @@ code { font-family: var(--mono); }
 }
 .skip-link {
   position: absolute; left: -9999px; top: 0; z-index: 10;
-  background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 0 0 8px 0;
+  background: var(--ink); color: var(--on-ink); padding: 10px 14px; border-radius: 0 0 8px 0;
 }
-.skip-link:focus { left: 0; color: #fff; }
+.skip-link:focus { left: 0; color: var(--on-ink); }
 
-.wrap { max-width: 1200px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+/* 1200 pixels of content plus the 24 pixel gutters, as the mockup draws it. */
+.wrap { max-width: 1248px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
 .band-white { background: var(--white); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.band-dark { background: var(--ink); color: #f2f3f4; }
+.band-dark { background: var(--band); color: #f2f3f4; }
 .stack { display: flex; flex-direction: column; }
 
 /* Type */
@@ -79,9 +128,9 @@ code { font-family: var(--mono); }
   font-family: var(--sans); font-size: 12px; font-weight: 600; line-height: 1.5;
   border-radius: 999px; padding: 1px 9px; vertical-align: middle;
 }
-.badge-coming { color: #8a4b00; background: #fff1de; border: 1px solid #f2c98b; }
-.badge-planned { color: #8a4b00; background: #fff1de; border: 1px solid #f2c98b; }
-.badge-pr { color: #2447c7; background: #eef1ff; border: 1px solid #c3cdf7; }
+.badge-coming { color: var(--amber-ink); background: var(--amber-soft); border: 1px solid var(--amber-line); }
+.badge-planned { color: var(--amber-ink); background: var(--amber-soft); border: 1px solid var(--amber-line); }
+.badge-pr { color: var(--blue-ink); background: var(--blue-soft); border: 1px solid var(--blue-line); }
 .badge-live { color: var(--green); background: var(--green-soft); border: 1px solid var(--green-line); }
 .band-dark .badge-coming, .callout-dark .badge-coming { color: #f6c98a; background: #2a2116; border-color: #6b4a1e; }
 .band-dark .badge-pr, .callout-dark .badge-pr { color: #b8c6ff; background: #1b2140; border-color: #3a4a8a; }
@@ -92,10 +141,10 @@ code { font-family: var(--mono); }
   display: inline-block; padding: 14px 22px; border-radius: 8px; text-decoration: none;
   font-weight: 600; font-size: 16px; line-height: 1.25;
 }
-.btn-green { background: var(--green); color: #fff; }
-.btn-green:hover { background: var(--green-dark); color: #fff; }
-.btn-dark { background: var(--ink); color: #fff; padding: 12px 18px; font-size: 15px; }
-.btn-dark:hover { background: #000; color: #fff; }
+.btn-green { background: var(--btn-green); color: #fff; }
+.btn-green:hover { background: var(--btn-green-hover); color: #fff; }
+.btn-dark { background: var(--ink); color: var(--on-ink); padding: 12px 18px; font-size: 15px; }
+.btn-dark:hover { background: var(--ink-hover); color: var(--on-ink); }
 .btn-outline { border: 1px solid var(--line-strong); color: var(--ink); background: transparent; }
 .btn-outline:hover { color: var(--ink); border-color: var(--ink-3); }
 .btn-ghost { color: var(--ink); padding: 12px 16px; font-weight: 500; font-size: 15px; }
@@ -181,10 +230,10 @@ pre.code { background: var(--code-bg); border-radius: 10px; padding: 16px 18px; 
 
 /* Notice */
 .notice {
-  border: 1px solid #f2c98b; background: #fff8ee; color: #5c3600; border-radius: 10px; padding: 14px 16px;
+  border: 1px solid var(--amber-line); background: var(--amber-paper); color: var(--amber-text); border-radius: 10px; padding: 14px 16px;
   font-size: 15px; line-height: 1.5;
 }
-.notice strong { color: #5c3600; }
+.notice strong { color: var(--amber-text); }
 
 /* Rendered Markdown */
 .prose { font-size: 16px; line-height: 1.65; color: var(--ink-2); min-width: 0; }
@@ -197,7 +246,7 @@ pre.code { background: var(--code-bg); border-radius: 10px; padding: 16px 18px; 
 .prose ul, .prose ol { padding-left: 22px; }
 .prose li + li { margin-top: 6px; }
 .prose :not(pre) > code {
-  font-size: 0.88em; background: #efefe9; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+  font-size: 0.88em; background: var(--code-inline); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
   color: var(--ink); overflow-wrap: anywhere;
 }
 .prose pre {
@@ -211,3 +260,12 @@ pre.code { background: var(--code-bg); border-radius: 10px; padding: 16px 18px; 
 .prose td { padding: 10px 14px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
 .prose img { height: auto; }
+
+/* Sortable tables and rows that open their source (page rules, 2026-12-10) */
+table[data-sortable] th { cursor: pointer; user-select: none; }
+table[data-sortable] th[aria-sort='ascending']::after { content: ' \25B2'; font-size: 10px; }
+table[data-sortable] th[aria-sort='descending']::after { content: ' \25BC'; font-size: 10px; }
+tr[data-href] { cursor: pointer; }
+tr[data-href]:hover td { background: var(--row-hover); }
+
+.logo { color: var(--green); }

@@ -2,6 +2,9 @@
 import Layout from '../layouts/Layout.astro';
 import Badge from '../components/Badge.astro';
 import { GITHUB } from '../lib/site';
+import { targetRows, SAMPLE_PATH } from '../lib/targets-table';
+
+const targets = targetRows();
 ---
 <Layout title="Compiler interface" description="A compiler turns one merged POLICY.md into the files a tool reads. See the targets for Claude Code, Codex, Cursor, Copilot and JSON, and what each one enforces.">
   <div class="wrap ref">
@@ -26,17 +29,22 @@ import { GITHUB } from '../lib/site';
       <section id="targets">
         <h2 class="h2-ref">Targets in v0.1</h2>
         <div class="table-wrap">
-          <table class="table" style="min-width:680px">
-            <thead><tr><th scope="col">Target</th><th scope="col">Files written</th><th scope="col">Rules</th><th scope="col">Prose</th></tr></thead>
+          <table class="table" style="min-width:680px" data-sortable>
+            <thead><tr><th scope="col">Target</th><th scope="col">Files written</th><th scope="col">deny rules</th><th scope="col">require_approval</th><th scope="col">Prose</th></tr></thead>
             <tbody>
-              <tr><td><strong>claude-code</strong></td><td class="mono">CLAUDE.md (managed block), .claude/settings.json</td><td><span class="strong">Enforced</span> by a <code>PreToolUse</code> hook for the tool calls it maps: shell (best effort), git push, file, web and MCP rules; the rest as a summary</td><td>Advice</td></tr>
-              <tr><td><strong>codex</strong></td><td class="mono">AGENTS.md (managed block)</td><td>Rules summary, advice</td><td>Advice</td></tr>
-              <tr><td><strong>cursor</strong></td><td class="mono">.cursor/rules/policy.mdc</td><td>Rules summary, advice, with <code>alwaysApply: true</code></td><td>Advice</td></tr>
-              <tr><td><strong>copilot</strong></td><td class="mono">.github/copilot-instructions.md (managed block)</td><td>Rules summary, advice</td><td>Advice</td></tr>
-              <tr><td><strong>json</strong></td><td class="mono">.policyascode/policy.json</td><td>The full merged policy, for any agent or tool that checks it</td><td>Included</td></tr>
+              {targets.map((t) => (
+                <tr data-href={t.source} title={`Opens the source of the ${t.name} target`}>
+                  <td><a href={t.source} title={`The ${t.name} target's source in packages/cli/src/targets`}><strong>{t.name}</strong></a></td>
+                  <td class="mono" title={`The files the ${t.name} target writes`}>{t.files.join(', ')}</td>
+                  <td title={t.deny.tip}>{t.deny.strong ? <span class="strong">{t.deny.label}</span> : t.deny.label}</td>
+                  <td title={t.approval.tip}>{t.approval.strong ? <span class="strong">{t.approval.label}</span> : t.approval.label}</td>
+                  <td title={t.prose.tip}>{t.prose.label}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
+        <p>Each row comes from the target's own code when the site is built: the site compiles <a href={`${GITHUB}/blob/main/${SAMPLE_PATH}`} title="The sample policy the targets table is built from">a sample policy</a> with every target and asks each one which rules it enforces and which it only passes on as advice. Hover over a cell to see which rules.</p>
         <p>Any MCP client can also ask the local server, <code>policyascode mcp</code>, through the <code>policy_explain</code> tool. <code>policyascode build</code> prints, for each target, which rules it enforces and which are advice only.</p>
       </section>
 

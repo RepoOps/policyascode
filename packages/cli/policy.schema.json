@@ -21,27 +21,29 @@
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } }
   },
   "$defs": {
-    "effect": { "type": "string", "enum": ["auto_approve", "require_approval", "deny"] },
+    "effect": { "type": "string", "enum": ["auto_approve", "require_approval", "deny"], "description": "What happens when the rule matches." },
     "actionPattern": {
       "type": "string",
       "pattern": "^(\\*|[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*(\\.\\*)?)$",
+      "title": "action key, a final * allowed",
       "description": "Action key. A final \"*\" segment matches one or more segments, as in code.deploy.*"
     },
     "actionKey": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
     },
-    "duration": { "type": "string", "pattern": "^([0-9]+(s|m|h|d|w))+$", "description": "For example 30m, 4h, 1d." },
-    "approver": { "type": "string", "pattern": "^(group|role):\\S+$" },
+    "duration": { "type": "string", "pattern": "^([0-9]+(s|m|h|d|w))+$", "title": "duration, such as 30m, 4h or 1d", "description": "For example 30m, 4h, 1d." },
+    "approver": { "type": "string", "pattern": "^(group|role):\\S+$", "title": "group:<name> or role:<name>" },
     "ruleFields": {
       "type": "object",
       "properties": {
         "effect": { "$ref": "#/$defs/effect" },
-        "approvers": { "type": "array", "items": { "$ref": "#/$defs/approver" }, "minItems": 1 },
-        "required_approvals": { "type": "integer", "minimum": 1 },
-        "timeout": { "$ref": "#/$defs/duration" },
+        "approvers": { "type": "array", "items": { "$ref": "#/$defs/approver" }, "minItems": 1, "description": "Who may approve." },
+        "required_approvals": { "type": "integer", "minimum": 1, "description": "How many different approvers must say yes." },
+        "timeout": { "$ref": "#/$defs/duration", "description": "How long to wait for approvers." },
         "escalate": {
           "type": "array",
+          "description": "Who else gets the request, and when: after is a duration, to is one approver or a list of them.",
           "items": {
             "type": "object",
             "required": ["after", "to"],
@@ -57,8 +59,8 @@
             }
           }
         },
-        "on_expire": { "type": "string", "enum": ["reject", "deny"] },
-        "risk": { "type": "string", "enum": ["high", "critical"] }
+        "on_expire": { "type": "string", "enum": ["reject", "deny"], "description": "What happens when timeout runs out. An unanswered request never approves." },
+        "risk": { "type": "string", "enum": ["high", "critical"], "description": "Raises the risk floor of the action. It never lowers an action's own risk." }
       },
       "if": { "properties": { "effect": { "const": "require_approval" } }, "required": ["effect"] },
       "then": { "required": ["approvers"] }
@@ -68,14 +70,15 @@
       "type": "object",
       "required": ["id", "match", "effect"],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
+        "id": { "type": "string", "minLength": 1, "description": "The rule's name. Must be unique in the merged policy; it is shown on every decision." },
         "match": {
           "type": "object",
+          "description": "Which actions the rule covers.",
           "required": ["action"],
           "additionalProperties": false,
           "properties": {
-            "action": { "$ref": "#/$defs/actionPattern" },
-            "when": { "type": "string", "description": "CEL subset over args and env: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
+            "action": { "$ref": "#/$defs/actionPattern", "description": "Action key, such as git.push. A final * matches one or more dot-separated segments: code.deploy.* matches code.deploy.web but not code.deploy." },
+            "when": { "type": "string", "title": "expression", "description": "Optional condition over args and env, in a subset of CEL: == != < <= > >= && || ! in, list literals, size(x), glob(x, pattern), x.startsWith(s), x.endsWith(s), x.contains(s)." }
           }
         },
         "effect": true,
