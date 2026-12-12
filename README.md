@@ -58,7 +58,7 @@ Never edit a migration that has already shipped.
   match: { action: "code.branch.push", when: "args.force && args.branch == 'main'" }
   effect: deny
 - id: prod-deploy
-  match: { action: "code.deploy.*", when: "env == 'production'" }
+  match: { action: "code.deploy.*", when: "args.environment == 'production'" }
   effect: require_approval
   approvers: [group:platform-oncall]
   timeout: 30m

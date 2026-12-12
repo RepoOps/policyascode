@@ -6,6 +6,8 @@
  * prints it.
  */
 
+import { noRedirects, withoutKey } from './safe.js';
+
 export const PROMPTCOMPUTE_API_URL = 'https://api.promptcompute.ai';
 export const PROMPTREPORTS_MCP_URL = 'https://mcp.promptreports.ai/mcp';
 export const EXPORT_FORMAT = 'promptcompute-policy-export/v1';
@@ -45,7 +47,8 @@ export function mcpUrl(env: Record<string, string | undefined>): string {
  * the key's environment as a starter file. Throws ConnectError with a sentence a person can act on.
  */
 export async function fetchPolicyExport(o: { key: string; baseUrl: string; fetch?: typeof fetch; userAgent: string }): Promise<PolicyExport> {
-  const f = o.fetch ?? fetch;
+  const f = noRedirects(o.fetch);
+  const safe = (text: string) => withoutKey(text, o.key);
   const url = `${o.baseUrl}/v1/policies/export`;
   let res: Response;
   try {
@@ -54,17 +57,22 @@ export async function fetchPolicyExport(o: { key: string; baseUrl: string; fetch
       signal: AbortSignal.timeout(30_000),
     });
   } catch (e) {
-    throw new ConnectError(`could not reach ${o.baseUrl}: ${(e as Error).message}`);
+    throw new ConnectError(safe(`could not reach ${o.baseUrl}: ${(e as Error).message}`));
   }
   const body = await res.text();
-  if (!res.ok) throw new ConnectError(exportRefusal(res.status, body, o.baseUrl));
+  if (!res.ok) throw new ConnectError(safe(exportRefusal(res.status, body, o.baseUrl)));
   let data: unknown;
   try {
     data = JSON.parse(body);
   } catch {
     throw new ConnectError(`${url} answered ${res.status} with something that is not JSON`);
   }
-  return checkExport(data);
+  try {
+    return checkExport(data);
+  } catch (e) {
+    if (e instanceof ConnectError) throw new ConnectError(safe(e.message));
+    throw e;
+  }
 }
 
 function exportRefusal(status: number, body: string, base: string): string {

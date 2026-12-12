@@ -4,8 +4,11 @@ import { evaluate } from '../eval/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import type { Effect, MergedPolicy } from '../types.js';
 import { STRICTNESS } from '../types.js';
-import { hasSecret, redact, valueHasSecret } from '../redact.js';
+import { hasSecret, looksLikeValue, redact, valueHasSecret } from '../redact.js';
+import { commandPrefix, namesOneAction, runsAnything } from './prefix.js';
 import type { SeenAction } from './logs.js';
+
+export { commandPrefix } from './prefix.js';
 
 export interface Suggestion {
   id: string;
@@ -19,9 +22,6 @@ export interface Suggestion {
 }
 
 const quote = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-
-/** Programs whose first argument says what they do: "git push", "npm publish". */
-const TWO_WORD = new Set(['git', 'npm', 'pnpm', 'yarn', 'bun', 'npx', 'docker', 'kubectl', 'terraform', 'gh', 'aws', 'gcloud', 'az', 'cargo', 'pip', 'helm', 'vercel', 'railway', 'supabase', 'heroku', 'fly', 'flyctl']);
 
 /** Commands that only look around. A tool call that also runs something else is about that. */
 const QUIET = new Set(['cd', 'echo', 'ls', 'dir', 'pwd', 'cat', 'head', 'tail', 'grep', 'rg', 'find', 'true', 'false', 'test', 'sleep', 'export', 'set', 'printf', 'which', 'wc', 'sort', 'uniq', 'Get-ChildItem', 'Get-Content', 'Write-Output', 'Write-Host', 'Select-Object', 'Where-Object']);
@@ -47,6 +47,10 @@ interface Pattern {
   when?: string;
   /** Short name, for the rule id. */
   label: string;
+  /** The arguments its test uses: made from what the rule names, never from the command or path seen. */
+  sample: Record<string, unknown>;
+  /** For a shell command, the program alone: a block of one command is no reason to deny them all. */
+  wide?: boolean;
   /** What the action is, in a sentence: "rm -rf", "a write to .env". */
   phrase?: string;
 }
@@ -55,17 +59,12 @@ function words(command: string): string[] {
   return command.trim().split(/\s+/).filter(Boolean);
 }
 
-/** The command prefix a rule should name: one word, or two for programs like git and npm. */
-export function commandPrefix(command: string): string {
-  const w = words(command);
-  if (w.length === 0) return '';
-  if (TWO_WORD.has(w[0]!) && w[1] && !w[1].startsWith('-')) return `${w[0]} ${w[1]}`;
-  return w[0]!;
-}
-
 function prefixWhen(prefix: string): string {
   return `args.command == ${quote(prefix)} || args.command.startsWith(${quote(prefix + ' ')})`;
 }
+
+/** True for a path, a branch or a host with no part that looks like a secret value. */
+const plain = (s: string) => !hasSecret(s) && !looksLikeValue(s);
 
 /** The rule match that covers this action and the ones like it. */
 export function patternFor(a: Pick<SeenAction, 'action' | 'args'>): Pattern | undefined {
@@ -75,33 +74,33 @@ export function patternFor(a: Pick<SeenAction, 'action' | 'args'>): Pattern | un
       const command = String(args.command ?? '');
       const risky = RISKY.find(([re]) => re.test(command));
       const prefix = risky ? risky[1] || words(command).slice(0, 2).join(' ') : commandPrefix(command);
-      // A rule names the command prefix (the program, and the subcommand for git, npm and the
-      // like), never the whole command line: a command line can carry a password or a token.
+      // A rule and its test name the command prefix (the program, and the subcommand for git, npm
+      // and the like) and nothing else from the command line, which can carry a password or a token.
       if (!prefix || hasSecret(prefix)) return undefined;
-      return { key: `shell ${prefix}`, action: 'shell.command.run', when: prefixWhen(prefix), label: prefix, phrase: `\`${prefix}\`` };
+      return { key: `shell ${prefix}`, action: 'shell.command.run', when: prefixWhen(prefix), label: prefix, phrase: `\`${prefix}\``, sample: { command: prefix }, ...(risky || namesOneAction(prefix) ? {} : { wide: true }) };
     }
     case 'code.branch.push':
     case 'git.push':
-      if (args.force === true) return { key: 'push force', action: a.action, when: 'args.force', label: 'force push', phrase: 'a force push' };
-      if (typeof args.branch === 'string') return { key: `push ${args.branch}`, action: a.action, when: `args.branch == ${quote(args.branch)}`, label: `push to ${args.branch}`, phrase: `a push to ${args.branch}` };
+      if (args.force === true) return { key: 'push force', action: a.action, when: 'args.force', label: 'force push', phrase: 'a force push', sample: { force: true } };
+      if (typeof args.branch === 'string' && plain(args.branch)) return { key: `push ${args.branch}`, action: a.action, when: `args.branch == ${quote(args.branch)}`, label: `push to ${args.branch}`, phrase: `a push to ${args.branch}`, sample: { branch: args.branch } };
       return undefined;
     case 'file.write':
     case 'file.read': {
       const path = String(args.path ?? '');
-      if (!path || path === '.') return undefined;
+      if (!path || path === '.' || !plain(path)) return undefined;
       const parts = path.split('/');
       const verb = a.action === 'file.write' ? 'a write to' : 'a read of';
       if (path.startsWith('/') || /^[A-Za-z]:/.test(path) || parts.length === 1) {
-        return { key: `${a.action} ${path}`, action: a.action, when: `args.path == ${quote(path)}`, label: path, phrase: `${verb} ${path}` };
+        return { key: `${a.action} ${path}`, action: a.action, when: `args.path == ${quote(path)}`, label: path, phrase: `${verb} ${path}`, sample: { path } };
       }
       const dir = parts.slice(0, -1).join('/');
-      return { key: `${a.action} ${dir}/**`, action: a.action, when: `glob(args.path, ${quote(dir + '/**')})`, label: `${dir}/`, phrase: `${verb} ${dir}/` };
+      return { key: `${a.action} ${dir}/**`, action: a.action, when: `glob(args.path, ${quote(dir + '/**')})`, label: `${dir}/`, phrase: `${verb} ${dir}/`, sample: { path: `${dir}/file` } };
     }
     case 'web.fetch':
-      if (typeof args.host === 'string' && args.host) return { key: `fetch ${args.host}`, action: 'web.fetch', when: `args.host == ${quote(args.host)}`, label: args.host, phrase: `a fetch from ${args.host}` };
+      if (typeof args.host === 'string' && args.host && plain(args.host)) return { key: `fetch ${args.host}`, action: 'web.fetch', when: `args.host == ${quote(args.host)}`, label: args.host, phrase: `a fetch from ${args.host}`, sample: { host: args.host } };
       return undefined;
     default:
-      if (/^mcp\./.test(a.action)) return { key: a.action, action: a.action, label: a.action, phrase: `the MCP tool ${a.action}` };
+      if (/^mcp\./.test(a.action) && plain(a.action)) return { key: a.action, action: a.action, label: a.action, phrase: `the MCP tool ${a.action}`, sample: {} };
       return undefined;
   }
 }
@@ -190,7 +189,9 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
       const pattern = patternFor(a);
       if (!pattern || keys.has(pattern.key)) continue;
       keys.add(pattern.key);
-      const effect: Effect = kind === 'blocked' ? 'deny' : 'require_approval';
+      // A settings entry stopped one command. When the rule can only name the whole program, ask
+      // a person instead of denying everything the program does.
+      const effect: Effect = kind === 'blocked' && !pattern.wide ? 'deny' : 'require_approval';
       const gk = `${pattern.key} ${effect}`;
       const g = groups.get(gk) ?? { pattern, effect, kind, samples: [], sessions: new Set(), agents: new Set(), by: new Set() };
       if (kind === 'rejected' && g.kind === 'risky') g.kind = 'rejected';
@@ -210,17 +211,15 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
   const denied = new Set(ordered.filter((g) => g.effect === 'deny').map((g) => g.pattern.key));
   for (const g of ordered) {
     if (g.effect !== 'deny' && denied.has(g.pattern.key)) continue;
-    const distinct: SeenAction[] = [];
-    // A test should read at a glance: skip samples that hold a whole script.
-    const short = g.samples.filter((s) => JSON.stringify(s.args).length <= 200 && !/\n/.test(String(s.args.command ?? '')));
-    if (short.length === 0) {
-      dropped.push({ label: redact(g.pattern.label), why: 'every example is too long to make a readable test' });
+    // "node x.js" and "npm run x" run anything, so a rule for the program would stop far more than was turned down.
+    if (g.pattern.action === 'shell.command.run' && runsAnything(g.pattern.label)) {
+      dropped.push({ label: g.pattern.label, why: 'it runs whatever it is given, so a rule for it would cover too much; write a rule for the script yourself' });
       continue;
     }
-    for (const s of short) if (!distinct.some((d) => JSON.stringify(d.args) === JSON.stringify(s.args))) distinct.push(s);
-    const tests = distinct.slice(0, 2).map((s) => ({ action: s.action, args: testArgs(s), expect: g.effect }));
+    const tests = [{ action: g.pattern.action, args: g.pattern.sample, expect: g.effect }];
     if (policy) {
-      const already = tests.every((t) => STRICTNESS[evaluate(policy, t).effect] >= STRICTNESS[g.effect]);
+      // The calls themselves are checked here and never shown: the policy may decide more from them than from the test.
+      const already = g.samples.every((s) => STRICTNESS[evaluate(policy, { action: s.action, args: s.args }).effect] >= STRICTNESS[g.effect]);
       if (already) continue;
     }
     let id = `learn-${g.effect === 'deny' ? 'deny' : 'ask'}-${slug(g.pattern.label)}`;
@@ -250,20 +249,13 @@ export function suggest(seen: SeenAction[], policy: MergedPolicy | undefined, po
   return { suggestions, dropped, secrets };
 }
 
-/** The args a test needs: only the fields a rule can read, so the test stays short. */
-function testArgs(s: SeenAction): Record<string, unknown> {
-  const keep = s.action === 'shell.command.run' ? ['command'] : s.action.startsWith('file.') ? ['path'] : s.action === 'web.fetch' ? ['host'] : s.action.endsWith('.push') ? ['force', 'branch'] : [];
-  const out: Record<string, unknown> = {};
-  for (const k of keep) if (s.args[k] !== undefined) out[k] = s.args[k];
-  return out;
-}
-
 function reasonFor(g: Group): string {
   const n = g.samples.length;
   const times = `${n} time${n === 1 ? '' : 's'} in ${g.sessions.size} session${g.sessions.size === 1 ? '' : 's'}`;
   const who = [...g.agents].join(' and ');
   const what = g.pattern.phrase ?? g.pattern.label;
   if (g.kind === 'rejected') return `A person said no to ${what} ${times} (${who}).`;
+  if (g.kind === 'blocked' && g.pattern.wide) return `A Claude Code permission entry stopped a ${what} command ${times}. This rule covers every ${what} command, so it asks a person; narrow it, or change it to deny.`;
   if (g.kind === 'blocked') return `A Claude Code permission entry stopped ${what} ${times}; a rule here stops it for every agent.`;
   return `No rule covers ${what}, which agents did ${times} (${who}); a person may want to approve it first.`;
 }

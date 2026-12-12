@@ -13,11 +13,11 @@ The CLI and the hook have no telemetry. Three steps make a network call, and onl
 - `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
 - `mcp --connect` sends each `policy_explain` question (the action, its arguments, and the agent and workflow you name) to PromptReports' `policy_explain` with the token you give it.
 
-The key and the token come from an environment variable or a flag for that run. The CLI never writes them to disk and never prints them. Every other command, the hook, and `mcp` without `--connect` keep everything on your machine.
+The key and the token come from an environment variable or a flag for that run. The CLI never writes them to disk, and takes them out of any error or answer before it prints one. It sends them only over https, or to this machine, and follows no redirect. Every other command, the hook, and `mcp` without `--connect` keep everything on your machine.
 
 | Command | Reads | Writes | Sends |
 |---|---|---|---|
-| `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, and the VS Code extension folder names. Personal settings (`.claude/settings.local.json`, `~/.claude/settings.json`) are read for a count only, unless you pass `--include-personal`. Entries that look like secrets are never copied or printed. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
+| `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, and the VS Code extension folder names. Personal settings (`.claude/settings.local.json`, `~/.claude/settings.json`) are read for a count only, unless you pass `--include-personal`; then a command entry comes in only when it is a program, a subcommand and plain flags. Entries that match a known secret shape are left out and not printed. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
 | `init --from-org` | `PROMPTCOMPUTE_API_KEY` or `--key`, and the answer from PromptCompute. Nothing in the repo or on this machine. | `POLICY.md`, only if none exists | One `GET https://api.promptcompute.ai/v1/policies/export`, with the key as a bearer token |
 | `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
 | `build --managed` | `POLICY.md` and its `extends` chain | `.policyascode/managed/`, or `--out` | Nothing |
@@ -27,7 +27,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to the tool |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
-| `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. Actions that look like they hold a secret are dropped before anything is printed or written. | `POLICY.md`, only with `--write` | Nothing |
+| `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. From a command it prints and writes only what runs, such as `npm publish` or `rm -rf`, never a value. | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 | `mcp --connect` | The same, and `PROMPTREPORTS_TOKEN` or `--key` | Nothing | Each `policy_explain` question (action, arguments, agent, workflow) to `https://mcp.promptreports.ai/mcp`, with the token as a bearer token. The answers go back to the MCP client. |
 
@@ -44,7 +44,9 @@ when `--file` names it, or when the folder has no `POLICY.md` and you passed no 
 `POLICY.md`, including one `build` generated from a config, is read as Markdown and the config
 is not run. `--no-config` never loads a config. The hook and `mcp` never load one. In CI,
 pass `--file POLICY.md` to each command so a pull request that adds a config cannot run code
-there (see [GitHub Actions](guides/github-actions.md)). When the CLI does load a config, it
+there (see [GitHub Actions](guides/github-actions.md)). Add `--no-target-packages` to `build`,
+`diff` and `watch` there too: a compiler target package, `policyascode-target-<name>` in
+`node_modules`, is code that runs when the policy's `applies_to` or `--target` names it. When the CLI does load a config, it
 writes the compiled copy to the system temp folder and removes it after the import.
 
 ## Enforced and advice

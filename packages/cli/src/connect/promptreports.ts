@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { OrgPolicySource } from '../mcp/server.js';
+import { noRedirects, withoutKey } from './safe.js';
 
 /** The agent name sent when the caller gives none. A token with no agent gets agent_verified false either way. */
 export const DEFAULT_AGENT = 'policyascode-mcp';
@@ -20,6 +21,7 @@ export function promptReportsPolicySource(o: { url: string; token: string; versi
     const c = new Client({ name: 'policyascode', version: o.version });
     const transport = new StreamableHTTPClientTransport(new URL(o.url), {
       requestInit: { headers: { authorization: `Bearer ${o.token}`, 'user-agent': `policyascode/${o.version}` } },
+      fetch: noRedirects(),
     });
     try {
       await c.connect(transport, { timeout });
@@ -31,9 +33,9 @@ export function promptReportsPolicySource(o: { url: string; token: string; versi
     return c;
   };
 
-  return {
+  const source = {
     label: o.url,
-    async ask(input) {
+    async ask(input: Parameters<OrgPolicySource['ask']>[0]): Promise<Record<string, unknown>> {
       const c = await connect();
       let r;
       try {
@@ -79,9 +81,20 @@ export function promptReportsPolicySource(o: { url: string; token: string; versi
       }
       throw new Error('policy_explain answered something that is not a JSON object');
     },
-    async close() {
+    async close(): Promise<void> {
       await client?.close().catch(() => {});
       client = undefined;
+    },
+  };
+  // The answer and every error reach the MCP client, and so the model. Neither may hold the token.
+  return {
+    ...source,
+    async ask(input) {
+      try {
+        return JSON.parse(withoutKey(JSON.stringify(await source.ask(input)), o.token)) as Record<string, unknown>;
+      } catch (e) {
+        throw new Error(withoutKey((e as Error).message, o.token));
+      }
     },
   };
 }

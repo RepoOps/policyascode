@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ConnectError, ENV, apiUrl, fetchPolicyExport } from '../connect/promptcompute.js';
+import { cleanKey, hostProblem, withoutKey } from '../connect/safe.js';
 import { loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import { VERSION } from '../version.js';
@@ -28,15 +29,26 @@ export async function initFromOrgCommand(opts: InitFromOrgOptions): Promise<numb
     io.err(`${file} already exists, so init --from-org left it alone. Move it aside, or write the org starter to another file with --file.`);
     return 1;
   }
-  const key = opts.key ?? env[ENV.apiKey];
-  if (!key) {
+  const given = opts.key ?? env[ENV.apiKey];
+  if (!given) {
     io.err(`init --from-org reads your organization's policy from PromptCompute with one of its API keys, and none is set.`);
     io.err(`Set ${ENV.apiKey} in this shell (a key with approvals:read), or pass --key, then run it again.`);
     io.err('policyascode uses the key for this one call and never stores it.');
     io.err('Without a key, "policyascode init" writes a starter from this repository.');
     return 1;
   }
+  const clean = cleanKey(given, opts.key !== undefined ? '--key' : ENV.apiKey);
+  if ('problem' in clean) {
+    io.err(`error: ${clean.problem}`);
+    return 1;
+  }
+  const key = clean.key;
   const base = apiUrl(env);
+  const badHost = hostProblem(base, ENV.apiUrl);
+  if (badHost) {
+    io.err(`error: ${badHost}`);
+    return 1;
+  }
   io.out(`reading your organization's policy from ${base}/v1/policies/export (the key is used for this call only, never stored)`);
   let exp;
   try {
@@ -48,6 +60,8 @@ export async function initFromOrgCommand(opts: InitFromOrgOptions): Promise<numb
     }
     throw e;
   }
+  // The answer is printed and written, so a copy of the key in it would be too.
+  exp = JSON.parse(withoutKey(JSON.stringify(exp), key)) as typeof exp;
   const text = exp.policy_md.endsWith('\n') ? exp.policy_md : exp.policy_md + '\n';
   writeFileSync(target, text, { encoding: 'utf8', flag: 'wx' });
 

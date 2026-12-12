@@ -194,16 +194,121 @@ function copyModule(abs: string, temp: string, seen: Map<string, string>, files:
   const source = readFileSync(abs, 'utf8');
   const js = /\.m?ts$/i.test(abs) ? compileTs(source, abs) : source;
   const dir = dirname(abs);
-  const rewritten = js.replace(IMPORT_SPEC, (whole, lead: string, quote: string, spec: string) => {
-    const target = resolveSpecifier(spec, dir, temp, seen, files);
-    return target === undefined ? whole : `${lead}${quote}${target}${quote}`;
-  });
+  let rewritten = '';
+  let last = 0;
+  for (const im of importSpecifiers(js)) {
+    const target = resolveSpecifier(im.spec, dir, temp, seen, files);
+    if (target === undefined) continue;
+    rewritten += js.slice(last, im.start) + JSON.stringify(target);
+    last = im.end;
+  }
+  rewritten += js.slice(last);
   writeFileSync(out, rewritten, 'utf8');
   return url;
 }
 
-/** The specifier in a static import or export, a side-effect import, or a dynamic import(). */
-const IMPORT_SPEC = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\r\n]+)\2/g;
+/** A quoted string at this point: 'x' or "x" on one line. */
+const STRING = /'(?:[^'\\\r\n]|\\[\s\S])*'|"(?:[^"\\\r\n]|\\[\s\S])*"/y;
+/** Words a regular expression may follow. */
+const BEFORE_REGEX = /(?:^|[=(,:;!&|?{}[+\-*%<>~^]|\b(?:return|typeof|case|in|of|do|else|void|delete|throw|new|await|yield))\s*$/;
+
+/**
+ * The specifiers of static imports and exports, side-effect imports and dynamic import() in an
+ * ES module, with the place of each quoted string. The text is read token by token, so the
+ * words "import" and "from" inside a string, a template or a comment are left as they are.
+ */
+export function importSpecifiers(js: string): Array<{ spec: string; start: number; end: number }> {
+  const out: Array<{ spec: string; start: number; end: number }> = [];
+  /** Open braces; a template's ${ is marked, so its } goes back to the template text. */
+  const braces: boolean[] = [];
+  let i = 0;
+  /** The last word before this point when only spaces or "(" came after it. */
+  let word = '';
+  let code = '';
+  const template = () => {
+    while (i < js.length) {
+      if (js[i] === '\\') i += 2;
+      else if (js[i] === '`') {
+        i++;
+        return;
+      } else if (js.startsWith('${', i)) {
+        i += 2;
+        braces.push(true);
+        return;
+      } else i++;
+    }
+  };
+  while (i < js.length) {
+    const c = js[i]!;
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (js.startsWith('//', i)) {
+      const n = js.indexOf('\n', i);
+      i = n < 0 ? js.length : n;
+      continue;
+    }
+    if (js.startsWith('/*', i)) {
+      const n = js.indexOf('*/', i + 2);
+      i = n < 0 ? js.length : n + 2;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      STRING.lastIndex = i;
+      const m = STRING.exec(js);
+      if (!m) {
+        i++;
+        continue;
+      }
+      if (word === 'from' || word === 'import' || word === 'import(') out.push({ spec: m[0].slice(1, -1), start: i, end: i + m[0].length });
+      i += m[0].length;
+      word = '';
+      code = 'x';
+      continue;
+    }
+    if (c === '`') {
+      i++;
+      template();
+      word = '';
+      code = 'x';
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(c)) {
+      const m = /^[\w$]+/.exec(js.slice(i, i + 200))![0];
+      // ".from" and ".import" are property names.
+      word = code.endsWith('.') ? '' : m;
+      i += m.length;
+      code = `${code} ${m}`.slice(-20);
+      continue;
+    }
+    if (c === '/' && BEFORE_REGEX.test(code)) {
+      let inClass = false;
+      for (i++; i < js.length && js[i] !== '\n'; i++) {
+        if (js[i] === '\\') i++;
+        else if (js[i] === '[') inClass = true;
+        else if (js[i] === ']') inClass = false;
+        else if (js[i] === '/' && !inClass) break;
+      }
+      i++;
+      word = '';
+      code = 'x';
+      continue;
+    }
+    if (c === '{') braces.push(false);
+    if (c === '}' && braces.pop()) {
+      i++;
+      template();
+      word = '';
+      code = 'x';
+      continue;
+    }
+    word = c === '(' && word === 'import' ? 'import(' : '';
+    code = `${code}${c}`.slice(-20);
+    i++;
+  }
+  return out;
+}
 
 /** Where an import in the copied file must point so it reaches the same file it did in the project. */
 function resolveSpecifier(spec: string, dir: string, temp: string, seen: Map<string, string>, files: Set<string>): string | undefined {

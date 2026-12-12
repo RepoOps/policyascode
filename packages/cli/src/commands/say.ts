@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { cleanKey } from '../connect/safe.js';
 import { DEFAULT_MODELS, KEY_VARS, SayError, askModel, checkDraft, parseDraft, renderDraft, type Provider } from '../say/index.js';
 import { loadSource, resolveSource, type CommandOptions } from './shared.js';
 
@@ -42,11 +43,17 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
     io.err('Without a key, write the rule by hand: https://policyascode.com/docs/spec');
     return 1;
   }
-  const key = env[KEY_VARS[provider]];
-  if (!key) {
+  const given = env[KEY_VARS[provider]];
+  if (!given) {
     io.err(`error: --provider ${provider} needs ${KEY_VARS[provider]} set in this shell.`);
     return 1;
   }
+  const clean = cleanKey(given, KEY_VARS[provider]);
+  if ('problem' in clean) {
+    io.err(`error: ${clean.problem}`);
+    return 1;
+  }
+  const key = clean.key;
   const model = opts.model ?? env.POLICYASCODE_MODEL ?? DEFAULT_MODELS[provider];
   if (!model) {
     io.err(`error: --provider ${provider} has no default model; pass --model <id> or set POLICYASCODE_MODEL.`);

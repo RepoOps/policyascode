@@ -5,7 +5,8 @@ import { parse as parseJsonc } from 'jsonc-parser';
 import { evaluate, parseExpr } from '../eval/index.js';
 import { claudePermissions } from '../targets/permissions.js';
 import type { Effect, MergedRule } from '../types.js';
-import { hasSecret, redact } from '../redact.js';
+import { hasSecret, looksLikeValue, redact } from '../redact.js';
+import { commandPrefix, holdsNoValue } from '../learn/prefix.js';
 import { onPath } from './shared.js';
 
 /** An AI coding tool init looks for on this machine. */
@@ -166,6 +167,13 @@ export function matchForClaudeEntry(entry: string): { action: string; when?: str
   return { action, ...(when ? { when } : {}), sample: { action, args } };
 }
 
+/** True when a personal entry holds no value: see rulesFromSettings. */
+function plainEntry(entry: string): boolean {
+  const bash = /^Bash\(([\s\S]*)\)$/.exec(entry);
+  if (bash) return holdsNoValue(bash[1]!.replace(/:\*$/, ''));
+  return !looksLikeValue(entry);
+}
+
 function readJson(p: string): Record<string, unknown> | undefined {
   try {
     if (!statSync(p).isFile()) return undefined;
@@ -230,6 +238,13 @@ export function rulesFromSettings(cwd: string, home: string | undefined, opts: {
       for (const entry of entries) {
         if (hasSecret(entry)) {
           out.secrets++;
+          continue;
+        }
+        // A personal entry can hold a value no pattern knows. Copy a command only when it is a
+        // program, a subcommand and plain flags, and any other entry only when nothing in it looks random.
+        if (!f.shared && !plainEntry(entry)) {
+          const program = /^Bash\(/.test(entry) ? commandPrefix(entry.slice(5).replace(/\)$/, '')) : '';
+          out.skipped.push({ from: f.shown, entry: program ? `Bash(${program} ...)` : `a ${/^[A-Za-z]+/.exec(entry)?.[0] ?? 'permission'} entry`, why: 'it may hold a private value, and POLICY.md is shared' });
           continue;
         }
         if (seen.has(`${list} ${entry}`)) continue;

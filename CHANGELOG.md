@@ -114,6 +114,9 @@ All notable changes to this project are listed here. The format follows
   every hook ignores a UTF-8 byte order mark at the start of its input.
 - The Codex and Cursor guides, rewritten for the hooks, with the same statement of what a
   hook is for as the Claude Code guide.
+- `--no-target-packages` for `build`, `diff` and `watch`: fail when a target is not built in, and
+  load no package. The GitHub Actions recipe uses it, and runs a pinned CLI from outside the
+  checkout, so a pull request cannot bring its own.
 
 ### Changed
 
@@ -154,18 +157,27 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
-- `policyascode learn` no longer copies secrets from session logs. An action whose arguments
-  look like they hold an API key or token, a `Bearer` header, a password on the command line
-  or in a URL, a `NAME_TOKEN=` or `*SECRET*=` value, an npm `_authToken` or a private key is
-  dropped before any rule, test or output is made from it, and `learn` says how many it
-  dropped. A deny rule now names the command prefix (such as `mysql`), never the whole
-  command line, and so does its id.
+- `policyascode learn` no longer quotes commands from session logs. The rule, its id, its test
+  and the output name only the command prefix: the program and, for programs such as `git` and
+  `npm`, the subcommand. It stops at the first flag, path, `=`, `:`, `@` or quote, so a password
+  or a token in a command line is not shown or written. As a second layer it drops an action
+  that matches a known secret shape, or whose path, branch or host has a random looking part.
+- `policyascode learn` suggests nothing for a program that runs whatever it is given (`node`,
+  `python`, `bash`, `npx`, `npm run`, `docker exec` and the like), and `require_approval`, not
+  `deny`, when a blocked command's program has no subcommand. Before, a blocked
+  `node scripts/wipe.js` became a deny on every `node` command.
 - `policyascode learn` reads session logs line by line, so a log over 512 MB is no longer
   skipped without a word.
 - `policyascode init` no longer copies entries from personal settings
   (`.claude/settings.local.json`, `~/.claude/settings.json`) into the shared POLICY.md. It
-  counts what it left out; `--include-personal` adds their deny and ask entries. An entry that
-  looks like it holds a secret is never copied or printed, from any settings file.
+  counts what it left out. `--include-personal` adds their deny and ask entries, and a command
+  entry only when it is a program, a subcommand and plain flags. An entry that matches a known
+  secret shape is left out of every file and not printed.
+- `say`, `init --from-org` and `mcp --connect` check the key before they use it, take it out of
+  every error and answer they print, and follow no redirect. `PROMPTCOMPUTE_API_URL` and
+  `PROMPTREPORTS_MCP_URL` must be https, or this machine.
+- The config loader changed prose that held words such as `import from 'zod'` into a file path.
+  It now reads the file token by token and changes only real imports.
 - `policyascode init` maps a Windows path entry such as `Read(//c/Users/x/.env)` to
   `C:/Users/x/.env`, the form the hook sends, instead of `/c/Users/x/.env`, which never matched.
 

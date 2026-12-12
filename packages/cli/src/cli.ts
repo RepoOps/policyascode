@@ -73,6 +73,9 @@ Options:
   --target <names>   build, diff, watch or conformance only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
+  --no-target-packages
+                     build, diff, watch: fail when a target is not built in, so no
+                     policyascode-target package in node_modules runs (use it in CI)
   --hook-command <c> build, diff, watch: the command the claude-code hook entry
                      runs. Prefix codex= or cursor= to set that target's command
                      instead; repeat the option for more than one.
@@ -133,6 +136,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         cwd: { type: 'string' },
         file: { type: 'string' },
         'no-config': { type: 'boolean' },
+        'no-target-packages': { type: 'boolean' },
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
@@ -241,6 +245,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --module works with conformance');
     return 1;
   }
+  if (values['no-target-packages'] && !['build', 'diff', 'watch'].includes(command)) {
+    io.err('error: --no-target-packages works with build, diff and watch');
+    return 1;
+  }
   if (values['no-config'] && !['build', 'test', 'diff', 'validate', 'watch', 'learn', 'say'].includes(command)) {
     io.err('error: --no-config works with build, test, diff, validate, watch, learn and say');
     return 1;
@@ -261,6 +269,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     cwd: resolve(values.cwd ?? process.cwd()),
     ...(values.file ? { file: values.file } : {}),
     ...(values['no-config'] ? { noConfig: true } : {}),
+    ...(values['no-target-packages'] ? { noTargetPackages: true } : {}),
     ...(values.target ? { target: values.target } : {}),
     ...(hookCommand !== undefined ? { hookCommand } : {}),
     ...(Object.keys(hookCommands).length ? { hookCommands } : {}),
@@ -361,8 +370,15 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         }
         const { promptReportsPolicySource } = await import('./connect/promptreports.js');
         const url = mcpUrl(process.env);
+        const { cleanKey, hostProblem } = await import('./connect/safe.js');
+        const clean = cleanKey(token, values.key !== undefined ? '--key' : ENV.token);
+        const bad = 'problem' in clean ? clean.problem : hostProblem(url, ENV.mcpUrl);
+        if ('problem' in clean || bad) {
+          io.err(`error: ${bad}`);
+          return 1;
+        }
         io.err(`policyascode mcp: policy_explain asks the live org policy at ${url}; when it cannot answer, it answers from ${opts.file ?? 'POLICY.md'} and says so.`);
-        const connect = promptReportsPolicySource({ url, token, version: VERSION });
+        const connect = promptReportsPolicySource({ url, token: clean.key, version: VERSION });
         await runStdioServer({ cwd: opts.cwd, ...(opts.file ? { file: opts.file } : {}), version: VERSION, connect });
         return -1;
       }
