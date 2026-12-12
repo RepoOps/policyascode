@@ -9,7 +9,7 @@
  * key is refused here, and the reason never quotes it.
  */
 export function cleanKey(raw: string, name: string): { key: string } | { problem: string } {
-  const key = raw.replace(/^[\s﻿]+|[\s﻿]+$/g, '');
+  const key = raw.replace(/^[\s\uFEFF]+|[\s\uFEFF]+$/g, '');
   if (!key) return { problem: `${name} is empty.` };
   if (!/^[\x21-\x7e]+$/.test(key)) return { problem: `${name} holds a space, a line break or another character a key cannot have. Copy it again. It was not sent.` };
   return { key };

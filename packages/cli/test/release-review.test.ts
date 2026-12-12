@@ -195,8 +195,8 @@ async function fromOrg(env: Record<string, string>): Promise<{ code: number; out
 
 describe('S1 and S2: the key never shows, and goes only to https', () => {
   it('trims a key and refuses one with a line break inside, without quoting it', () => {
-    expect(cleanKey(`﻿${KEY}\r\n`, 'K')).toEqual({ key: KEY });
-    for (const bad of [`${KEY}\r\nfoo`, `${KEY} x`, `${KEY}’`]) {
+    expect(cleanKey(`\uFEFF${KEY}\r\n`, 'K')).toEqual({ key: KEY });
+    for (const bad of [`${KEY}\r\nfoo`, `${KEY} x`, `${KEY}\u2019`]) {
       const r = cleanKey(bad, 'K') as { problem: string };
       expect(r.problem).toContain('K holds a space, a line break');
       expect(r.problem).not.toContain('Zq7');
