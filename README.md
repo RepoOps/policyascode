@@ -140,9 +140,10 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode watch` | Rebuilds every file each time POLICY.md or a file it extends changes. |
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. |
+| `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `policyascode hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. Checks the tool calls it maps against POLICY.md before they run. |
 
-Every command runs on your machine. Nothing is sent anywhere, and there is no telemetry. Details are on the [trust page](https://policyascode.com/trust).
+Every command runs on your machine. Nothing is sent anywhere, and there is no telemetry. Only `preview` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
 
 ## Where POLICY.md fits
 

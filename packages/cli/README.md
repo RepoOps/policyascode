@@ -59,6 +59,7 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | `watch` | Rebuilds each time POLICY.md, a file it extends or `policy.config.ts` changes. |
 | `validate` | Checks the file. Errors read `file:line:column code message`. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. |
+| `preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks the tool calls it maps against POLICY.md and blocks or asks before they run. Install the package in the repo (`npm install --save-dev policyascode`) so the hook does not start npx on each call. |
 
 Add it to any MCP client:
@@ -67,7 +68,7 @@ Add it to any MCP client:
 claude mcp add policyascode -- npx policyascode mcp
 ```
 
-Everything runs on your machine. Nothing is sent anywhere, and there is no telemetry.
+Everything runs on your machine. Nothing is sent anywhere, and there is no telemetry. Only `preview` and `mcp --connect` need a PromptReports account.
 
 ## When advice is not enough
 
