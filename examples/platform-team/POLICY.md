@@ -21,7 +21,7 @@ Run tests and read Terraform plans without asking.
 ```rules
 - id: run-tests
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test'"
   effect: auto_approve
 - id: infra-plan
@@ -94,7 +94,7 @@ Access grants need two people from security. Migrations go to the DBA group.
 ```
 
 ```tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm test" }
   expect: auto_approve
 - action: infra.plan

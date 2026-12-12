@@ -19,7 +19,7 @@ Ask before deleting.
 \`\`\`rules
 - id: ask-rm
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('rm')"
   effect: require_approval
   approvers: [role:owner]
@@ -36,7 +36,7 @@ echo hi
 More prose after the block.
 
 \`\`\`tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: rm -rf / }
   expect: require_approval
 \`\`\`

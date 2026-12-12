@@ -19,7 +19,7 @@ customer data and are never read.
 ```rules
 - id: read-only-git
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'git status' || args.command == 'git diff'"
   effect: auto_approve
 - id: no-env-read
@@ -107,10 +107,10 @@ security.
 ```
 
 ```tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: "git status" }
   expect: auto_approve
-- action: shell.exec
+- action: shell.command.run
   args: { command: "curl https://example.com" }
   expect: deny
 - action: file.read

@@ -21,7 +21,7 @@ Contract version followed: main at 616a653.
 - Claude Code mapping: only `deny` and `require_approval` rules become `permissions.deny` and
   `permissions.ask`. An `auto_approve` rule never becomes `permissions.allow`, because Claude
   Code has no first-match order and an allow entry could loosen a later rule.
-  - `shell.exec` also maps `args.command in ['a', 'b']` and `||` chains of mapped forms, and a
+  - `shell.command.run` also maps `args.command in ['a', 'b']` and `||` chains of mapped forms, and a
     rule with no `when` maps to `Bash`.
   - `file.read` and `file.write` map `args.path == 'x'`, `glob(args.path, 'g')` and
     `args.path.startsWith('p')` (as `p**`).

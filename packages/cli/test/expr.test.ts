@@ -116,8 +116,8 @@ describe('action keys', () => {
     expect(matchAction('code.deploy.*', 'code.deploy.prod.eu')).toBe(true);
     expect(matchAction('code.deploy.*', 'code.deploy')).toBe(false);
     expect(matchAction('code.deploy.*', 'code.deployment.x')).toBe(false);
-    expect(matchAction('shell.exec', 'shell.exec')).toBe(true);
-    expect(matchAction('shell.exec', 'shell.exec.x')).toBe(false);
+    expect(matchAction('shell.command.run', 'shell.command.run')).toBe(true);
+    expect(matchAction('shell.command.run', 'shell.command.run.x')).toBe(false);
     expect(matchAction('*', 'anything.at.all')).toBe(true);
   });
 
@@ -134,9 +134,9 @@ describe('evaluate', () => {
     ({ id, match: { action, ...(when ? { when } : {}) }, effect, ...(approvers ? { approvers } : {}) }) as never;
 
   it('takes the first match in a file', () => {
-    const p = { rules: [rule('a', 'shell.exec', 'auto_approve', "args.command == 'ls'"), rule('b', 'shell.exec', 'deny')] };
-    expect(evaluate(p, { action: 'shell.exec', args: { command: 'ls' } }).rule).toBe('a');
-    expect(evaluate(p, { action: 'shell.exec', args: { command: 'rm' } }).rule).toBe('b');
+    const p = { rules: [rule('a', 'shell.command.run', 'auto_approve', "args.command == 'ls'"), rule('b', 'shell.command.run', 'deny')] };
+    expect(evaluate(p, { action: 'shell.command.run', args: { command: 'ls' } }).rule).toBe('a');
+    expect(evaluate(p, { action: 'shell.command.run', args: { command: 'rm' } }).rule).toBe('b');
   });
 
   it('falls back to default, then to require_approval with (no rule)', () => {

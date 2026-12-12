@@ -46,7 +46,7 @@ A maintainer approves each release.
 \`\`\`rules
 - id: release-needs-a-maintainer
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: require_approval
   approvers: [role:maintainer]
@@ -57,10 +57,10 @@ A maintainer approves each release.
   action: git.push
   args: { force: true, branch: main }
   expect: deny
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm publish" }
   expect: require_approval
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm test" }
   expect: auto_approve
 \`\`\`
@@ -86,15 +86,15 @@ const policy: PolicyConfig = {
       rules: [
         {
           id: 'release-needs-a-maintainer',
-          match: { action: 'shell.exec', when: "args.command.startsWith('npm publish')" },
+          match: { action: 'shell.command.run', when: "args.command.startsWith('npm publish')" },
           effect: 'require_approval',
           approvers: maintainers,
         },
       ],
       tests: [
         { name: 'force push to main is blocked', action: 'git.push', args: { force: true, branch: 'main' }, expect: 'deny' },
-        { action: 'shell.exec', args: { command: 'npm publish' }, expect: 'require_approval' },
-        { action: 'shell.exec', args: { command: 'npm test' }, expect: 'auto_approve' },
+        { action: 'shell.command.run', args: { command: 'npm publish' }, expect: 'require_approval' },
+        { action: 'shell.command.run', args: { command: 'npm test' }, expect: 'auto_approve' },
       ],
     },
   ],
@@ -193,7 +193,7 @@ describe('policy.config.ts', () => {
       expect(bad.code).toBe(1);
       expect(bad.err).toContain('policy.config.mjs: "sections" must be a list');
 
-      writeFileSync(join(dir, 'policy.config.mjs'), 'export default { policy: "x", sections: [{ heading: "A", rules: [{ id: "r", match: { action: "shell.exec" }, effect: "maybe" }] }] };\n');
+      writeFileSync(join(dir, 'policy.config.mjs'), 'export default { policy: "x", sections: [{ heading: "A", rules: [{ id: "r", match: { action: "shell.command.run" }, effect: "maybe" }] }] };\n');
       const rule = await cli(['validate', '--cwd', dir]);
       expect(rule.code).toBe(1);
       expect(rule.err).toContain('policy.config.mjs (as POLICY.md):');
@@ -221,11 +221,11 @@ describe('policy.config.ts', () => {
   });
 
   it('definePolicy returns its input, and render keeps values as JSON', () => {
-    const p = definePolicy({ policy: 'a: b', sections: [{ heading: 'S', rules: [{ id: 'r', match: { action: 'shell.exec', when: 'args.command == "x"' }, effect: 'deny' }] }] });
+    const p = definePolicy({ policy: 'a: b', sections: [{ heading: 'S', rules: [{ id: 'r', match: { action: 'shell.command.run', when: 'args.command == "x"' }, effect: 'deny' }] }] });
     expect(p.policy).toBe('a: b');
     const text = renderConfig(p, 'policy.config.ts');
     expect(text).toContain('policy: "a: b"');
-    expect(text).toContain('- {"id":"r","match":{"action":"shell.exec","when":"args.command == \\"x\\""},"effect":"deny"}');
+    expect(text).toContain('- {"id":"r","match":{"action":"shell.command.run","when":"args.command == \\"x\\""},"effect":"deny"}');
     expect(generatedFrom(text)).toBe('policy.config.ts');
   });
 

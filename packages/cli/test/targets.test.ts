@@ -465,15 +465,15 @@ describe('claude permission mapping', () => {
     claudePermissions({ id: 'x', match: { action, ...(when ? { when } : {}) }, effect } as MergedRule);
 
   it('maps the contract shapes', () => {
-    expect(r('shell.exec', 'deny', "args.command == 'make clean'")).toEqual({ list: 'deny', entries: ['Bash(make clean)'] });
-    expect(r('shell.exec', 'require_approval', "args.command.startsWith('terraform apply')")).toEqual({ list: 'ask', entries: ['Bash(terraform apply:*)'] });
+    expect(r('shell.command.run', 'deny', "args.command == 'make clean'")).toEqual({ list: 'deny', entries: ['Bash(make clean)'] });
+    expect(r('shell.command.run', 'require_approval', "args.command.startsWith('terraform apply')")).toEqual({ list: 'ask', entries: ['Bash(terraform apply:*)'] });
     // Paths are anchored at the project folder, so a pattern never matches at other depths.
     expect(r('file.read', 'deny', "glob(args.path, 'secrets/**')")).toEqual({ list: 'deny', entries: ['Read(/secrets/**)'] });
     expect(r('file.write', 'deny', "args.path == 'LICENSE'")).toEqual({ list: 'deny', entries: ['Edit(/LICENSE)'] });
     expect(r('file.write', 'deny', "args.path.startsWith('infra/')")).toEqual({ list: 'deny', entries: ['Edit(/infra/**)'] });
     expect(r('file.write', 'deny', "glob(args.path, '/etc/**')")).toEqual({ list: 'deny', entries: ['Edit(//etc/**)'] });
     expect(r('code.branch.push', 'deny', 'args.force')).toEqual({ list: 'deny', entries: ['Bash(git push --force*)'] });
-    expect(r('shell.exec', 'deny')).toEqual({ list: 'deny', entries: ['Bash'] });
+    expect(r('shell.command.run', 'deny')).toEqual({ list: 'deny', entries: ['Bash'] });
   });
 
   it('never writes an entry broader than the rule', () => {
@@ -489,9 +489,9 @@ describe('claude permission mapping', () => {
   });
 
   it('leaves anything it cannot express exactly as advice', () => {
-    expect(r('shell.exec', 'auto_approve', "args.command == 'ls'")).toBeUndefined();
-    expect(r('shell.exec', 'deny', "args.command == 'ls' && env.ci == true")).toBeUndefined();
-    expect(r('shell.exec', 'deny', "args.command.contains('sudo')")).toBeUndefined();
+    expect(r('shell.command.run', 'auto_approve', "args.command == 'ls'")).toBeUndefined();
+    expect(r('shell.command.run', 'deny', "args.command == 'ls' && env.ci == true")).toBeUndefined();
+    expect(r('shell.command.run', 'deny', "args.command.contains('sudo')")).toBeUndefined();
     expect(r('code.deploy.*', 'deny')).toBeUndefined();
     expect(r('code.branch.push', 'deny', "args.branch == 'main'")).toBeUndefined();
   });

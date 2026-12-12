@@ -193,7 +193,7 @@ the effect is <code>require_approval</code>, <code>approvers</code>. It may also
 <span class="line"><span style="color:#85E89D">  timeout</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">1d</span></span>
 <span class="line"><span style="color:#85E89D">  on_expire</span><span style="color:#E1E4E8">: </span><span style="color:#9ECBFF">reject</span></span></code></pre>
 <h3 id="action-keys">Action keys</h3>
-<p>An action key is a dot-separated name, such as <code>shell.exec</code> or <code>payment.refund</code>. v0.1 does
+<p>An action key is a dot-separated name, such as <code>shell.command.run</code> or <code>payment.refund</code>. v0.1 does
 not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
 sends them for Claude Code's tool calls:</p>
 <table>
@@ -205,7 +205,7 @@ sends them for Claude Code's tool calls:</p>
 </thead>
 <tbody>
 <tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L142" title="Opens line 142 of docs/spec.md on GitHub">
-<td><code>shell.exec</code></td>
+<td><code>shell.command.run</code></td>
 <td><code>args.command</code></td>
 </tr>
 <tr data-href="https://github.com/RepoOps/policyascode/blob/main/docs/spec.md?plain=1#L143" title="Opens line 143 of docs/spec.md on GitHub">

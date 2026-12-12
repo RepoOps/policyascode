@@ -140,13 +140,13 @@ default:
 
 ### Action keys
 
-An action key is a dot-separated name, such as `shell.exec` or `payment.refund`. v0.1 does
+An action key is a dot-separated name, such as `shell.command.run` or `payment.refund`. v0.1 does
 not fix a list of keys. These keys have a meaning for the Claude Code compiler, whose hook
 sends them for Claude Code's tool calls:
 
 | Action key | Arguments it reads |
 |---|---|
-| `shell.exec` | `args.command` |
+| `shell.command.run` | `args.command` |
 | `file.read` | `args.path` |
 | `file.write` | `args.path` |
 | `code.branch.push` | `args.force`, `args.branch`, `args.remote` |

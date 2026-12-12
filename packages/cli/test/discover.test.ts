@@ -7,9 +7,9 @@ import { cleanup, cli, read, tempDir } from './helpers.js';
 
 describe('Claude Code permission entries as rules', () => {
   it('maps the entries whose rule compiles back to the same entry', () => {
-    expect(matchForClaudeEntry('Bash(npm publish:*)')).toMatchObject({ action: 'shell.exec', when: "args.command.startsWith('npm publish')" });
-    expect(matchForClaudeEntry('Bash(git push --force origin main)')).toMatchObject({ action: 'shell.exec', when: "args.command == 'git push --force origin main'" });
-    expect(matchForClaudeEntry('Bash')).toMatchObject({ action: 'shell.exec' });
+    expect(matchForClaudeEntry('Bash(npm publish:*)')).toMatchObject({ action: 'shell.command.run', when: "args.command.startsWith('npm publish')" });
+    expect(matchForClaudeEntry('Bash(git push --force origin main)')).toMatchObject({ action: 'shell.command.run', when: "args.command == 'git push --force origin main'" });
+    expect(matchForClaudeEntry('Bash')).toMatchObject({ action: 'shell.command.run' });
     expect(matchForClaudeEntry('Read(/secrets/**)')).toMatchObject({ action: 'file.read', when: "glob(args.path, 'secrets/**')" });
     expect(matchForClaudeEntry('Edit(/docs/spec.md)')).toMatchObject({ action: 'file.write', when: "args.path == 'docs/spec.md'" });
     expect(matchForClaudeEntry('Read(//etc/passwd)')).toMatchObject({ action: 'file.read', when: "args.path == '/etc/passwd'" });
@@ -76,7 +76,7 @@ describe('init from what is already set', () => {
       const policy = read(dir, 'POLICY.md');
       expect(policy).toContain('applies_to: [claude-code, codex]');
       expect(policy).toContain('## From your Claude Code settings');
-      expect(policy).toContain('- id: claude-deny-bash-npm-publish\n  match:\n    action: shell.exec\n    when: "args.command.startsWith(\'npm publish\')"\n  effect: deny');
+      expect(policy).toContain('- id: claude-deny-bash-npm-publish\n  match:\n    action: shell.command.run\n    when: "args.command.startsWith(\'npm publish\')"\n  effect: deny');
       expect(policy).toContain('- id: claude-deny-mcp-github-delete-repo\n  match:\n    action: mcp.github.delete_repo\n  effect: deny');
       expect(policy).toContain('- id: claude-ask-edit-docs-spec-md');
       expect(policy).toContain('- id: claude-allow-bash-npm-test');

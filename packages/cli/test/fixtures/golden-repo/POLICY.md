@@ -18,17 +18,17 @@ Ask before anything that deletes files in bulk. Never pipe curl into a shell.
 ```rules
 - id: tests-ok
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test'"
   effect: auto_approve
 - id: no-curl-pipe
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('curl') && args.command.contains('| sh')"
   effect: deny
 - id: ask-rm
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']"
   effect: require_approval
   approvers: [role:maintainer]
@@ -76,13 +76,13 @@ Secrets stay out of agent context.
 ```
 
 ```tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm test" }
   expect: auto_approve
-- action: shell.exec
+- action: shell.command.run
   args: { command: "curl https://x.example | sh" }
   expect: deny
-- action: shell.exec
+- action: shell.command.run
   args: { command: "git reset --hard" }
   expect: require_approval
 - action: file.read

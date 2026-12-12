@@ -20,7 +20,7 @@ reviews each one before it merges.
 ```rules
 - id: tests-and-lint
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test' || args.command == 'npm run lint'"
   effect: auto_approve
 - id: open-pr
@@ -89,10 +89,10 @@ Agents never create, read or rotate credentials. Ask a person.
 ```
 
 ```tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm run lint" }
   expect: auto_approve
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm install left-pad" }
   expect: require_approval
 - action: pr.open

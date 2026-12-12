@@ -113,7 +113,7 @@ export function matchForClaudeEntry(entry: string): { action: string; when?: str
   let when: string | undefined;
   let args: Record<string, unknown> = {};
   if (tool === 'Bash') {
-    action = 'shell.exec';
+    action = 'shell.command.run';
     if (arg === undefined || arg === '') args = { command: 'any command' };
     else if (arg.endsWith(':*') && !arg.slice(0, -2).includes('*')) {
       when = `args.command.startsWith(${quote(arg.slice(0, -2))})`;

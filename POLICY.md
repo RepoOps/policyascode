@@ -45,7 +45,7 @@ workflows need a maintainer, because they decide what reaches npm.
 ```rules
 - id: no-local-publish
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: deny
 - id: workflows-need-a-maintainer
@@ -82,7 +82,7 @@ Agents never create, read or rotate credentials. Ask a person.
 ```
 
 ```tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm test" }
   expect: auto_approve
 - action: code.branch.push
@@ -91,7 +91,7 @@ Agents never create, read or rotate credentials. Ask a person.
 - action: code.branch.push
   args: { force: false, branch: "fix-parser" }
   expect: auto_approve
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm publish -w packages/cli" }
   expect: deny
 - action: file.write

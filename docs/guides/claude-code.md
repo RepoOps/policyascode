@@ -132,7 +132,7 @@ A `deny` rule that matches still wins.
 
 | Claude Code tool | POLICY.md action | `args` |
 |---|---|---|
-| `Bash`, `PowerShell`, `Monitor` | `shell.exec`, for the whole command line and for each command found in it | `command` |
+| `Bash`, `PowerShell`, `Monitor` | `shell.command.run`, for the whole command line and for each command found in it | `command` |
 | the same, for each `git push` found | `code.branch.push`, once per ref pushed | `force`, `branch`, `remote` |
 | the same, for files a command plainly writes or reads | `file.write`, `file.read` | `path` |
 | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | `file.write` | `path` |
@@ -292,8 +292,8 @@ than the rule.
 
 | Rule in POLICY.md | Entry in settings.json |
 |---|---|
-| `shell.exec`, `when: "args.command == 'npm publish'"`, effect `deny` | `permissions.deny`: `Bash(npm publish)` |
-| `shell.exec`, `when: "args.command.startsWith('terraform apply')"`, effect `require_approval` | `permissions.ask`: `Bash(terraform apply:*)` |
+| `shell.command.run`, `when: "args.command == 'npm publish'"`, effect `deny` | `permissions.deny`: `Bash(npm publish)` |
+| `shell.command.run`, `when: "args.command.startsWith('terraform apply')"`, effect `require_approval` | `permissions.ask`: `Bash(terraform apply:*)` |
 | `file.read`, `when: "glob(args.path, 'secrets/**')"`, effect `deny` | `permissions.deny`: `Read(/secrets/**)` |
 | `file.write`, `when: "args.path == 'package-lock.json'"`, effect `require_approval` | `permissions.ask`: `Edit(/package-lock.json)` |
 | `code.branch.push`, `when: "args.force"`, effect `deny` | `permissions.deny`: `Bash(git push --force*)` |

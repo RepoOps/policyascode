@@ -26,7 +26,7 @@ A maintainer approves each release.
 \`\`\`rules
 - id: release-needs-a-maintainer
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: require_approval
   approvers: [role:maintainer]
@@ -56,7 +56,7 @@ Never force push to main.
   effect: deny
 - id: ask-before-rm-rf
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command.startsWith('rm -rf')"
   effect: require_approval
   approvers: [role:maintainer]

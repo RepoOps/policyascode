@@ -19,7 +19,7 @@ to adding a new one.
 ```rules
 - id: run-tests
   match:
-    action: shell.exec
+    action: shell.command.run
     when: "args.command == 'npm test'"
   effect: auto_approve
 ```
@@ -63,10 +63,10 @@ day.
 ```
 
 ```tests
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm test" }
   expect: auto_approve
-- action: shell.exec
+- action: shell.command.run
   args: { command: "npm publish" }
   expect: require_approval
 - action: file.read

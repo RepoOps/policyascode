@@ -93,6 +93,10 @@ All notable changes to this project are listed here. The format follows
   catalog uses, so a rule means the same thing in the hook and in PromptCompute. The Claude
   Code hook sends `code.branch.push` with the same `force`, `branch` and `remote` args, and
   `init`, the docs and the examples use it.
+- The action key for a shell command is now `shell.command.run`, the catalog key, with the
+  same `command` arg. Every hook, `init`, `learn`, `discover`, the conformance suite, the docs
+  and the examples use it. `file.read`, `web.fetch` and `web.search` keep their names; the
+  PromptReports catalog added them as reads.
 - The hook code is split: `hook/core.ts` holds the mapping, the policy lookup and the built-in
   protections, and each tool has a small adapter for its input and output. The Claude Code
   hook's answers are unchanged apart from the new protections below.
@@ -111,6 +115,8 @@ All notable changes to this project are listed here. The format follows
 
 - `git.push`. A rule or test that names it, or the glob `git.*`, still matches a branch push,
   and `validate` warns with `action/old-key` and names the new key.
+- `shell.exec`, the same way: a rule or test that names it still matches a shell command, and
+  `validate` warns.
 
 ## [0.2.0] - 2026-12-11
 

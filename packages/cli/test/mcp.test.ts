@@ -38,7 +38,7 @@ describe('policyascode mcp', () => {
   });
 
   it('policy_explain returns verdict, rule, approvers, reason, policy and digest', async () => {
-    const r = await client.callTool({ name: 'policy_explain', arguments: { action: 'shell.exec', args: { command: 'rm -rf build' } } });
+    const r = await client.callTool({ name: 'policy_explain', arguments: { action: 'shell.command.run', args: { command: 'rm -rf build' } } });
     const policy = loadPolicy('POLICY.md', { cwd: dir });
     expect(r.structuredContent).toEqual({
       verdict: 'require_approval',
