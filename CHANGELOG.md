@@ -104,6 +104,17 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- A `policy.config.*` file is code, and loading it runs it. `build`, `test`, `diff`,
+  `validate`, `watch`, `learn` and `say` now load it only when `--file` names it, or when
+  there is no POLICY.md and no `--file`. A POLICY.md generated from a config is read as
+  Markdown; to write it again, run `build --file policy.config.ts`. The new `--no-config`
+  flag never loads a config and fails when there is no POLICY.md. Before this, a pull request
+  that added a `policy.config.mjs` next to a generated POLICY.md made CI run its code. The
+  GitHub Actions recipe now passes `--file POLICY.md`. A `.ts` config is compiled into the
+  system temp folder, not next to the config. `watch` also rebuilds when a local file the
+  config imports changes, and reads the new copy. The hook's ask for an edit to
+  `policy.config.ts` now names that file.
+
 - The action key for a branch push is now `code.branch.push`, the key the PromptReports action
   catalog uses, so a rule means the same thing in the hook and in PromptCompute. The Claude
   Code hook sends `code.branch.push` with the same `force`, `branch` and `remote` args, and

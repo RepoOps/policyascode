@@ -29,7 +29,8 @@ downloads a single package.
 | Flag | Meaning |
 |---|---|
 | `--cwd <dir>` | Run as if started in `<dir>`. The CLI reads `<dir>/POLICY.md` and follows its `extends` chain. |
-| `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts` (see [The policy as code](#the-policy-as-code-policyconfigts)). |
+| `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts`, which runs it as code (see [The policy as code](#the-policy-as-code-policyconfigts)). |
+| `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
 | `-h`, `--help` | Show the help. |
 | `-v`, `--version` | Show the version. |
@@ -184,7 +185,8 @@ policyascode watch --target claude-code
 ```
 
 `watch` runs `build`, then runs it again each time the policy source changes: `POLICY.md`
-(or the file `--file` names), every file in its `extends` chain, or `policy.config.ts`. It
+(or the file `--file` names), every file in its `extends` chain, or, when it builds from a
+`policy.config.ts`, the config and the local files it imports (`./rules.ts` and the like). It
 takes the same flags as `build`. A save with errors prints them and watching goes on, so the
 next save can fix them. It never rebuilds because of a file it wrote itself. Press Ctrl+C to
 stop.
@@ -268,23 +270,40 @@ against the types. The package also exports the types `PolicyConfig`, `ConfigSec
 `RuleInput` and `TestInput`. Install it as a dev dependency to get them:
 `npm install --save-dev @policyascode/cli`.
 
-`build`, `test`, `diff`, `validate` and `watch` read `policy.config.ts` (or `.mts`, `.js`,
-`.mjs`) when the folder has no hand-written `POLICY.md`. The CLI turns the config into the
-`POLICY.md` it stands for and merges that, so the result, digest included, is the same as
-writing the Markdown by hand. `build` writes that `POLICY.md` too, marked in its front
-matter as generated from the config, so the Claude Code hook, `mcp` and other tools that read
-`POLICY.md` keep working. Edit the config, not the generated file. `diff` shows changes to it
-like any other output.
+**A `policy.config.*` file is code.** Loading it runs it, with the permissions of whoever
+runs the CLI: it can read and write files and start programs. So the CLI loads it in two
+cases only:
+
+1. `--file` names it: `policyascode build --file policy.config.ts`.
+2. There is no `POLICY.md` in the folder and no `--file` or `--no-config` flag.
+
+In every other case the CLI reads `POLICY.md` as Markdown and does not run the config. That
+includes a `POLICY.md` that `build` generated from the config: the CLI reads it, prints a
+note that names the config, and leaves the config alone. With `--no-config` the CLI never
+loads a config, and fails when there is no `POLICY.md`. In CI, pass `--file POLICY.md` (see
+[GitHub Actions](guides/github-actions.md)), so a pull request that adds a config cannot run
+code in your pipeline.
+
+When the CLI loads a config, it turns it into the `POLICY.md` it stands for and merges that,
+so the result, digest included, is the same as writing the Markdown by hand. `build` writes
+that `POLICY.md` too, marked in its front matter as generated from the config, so the Claude
+Code hook, `mcp` and other tools that read `POLICY.md` keep working. Edit the config, not the
+generated file. After you change the config, run `policyascode build --file policy.config.ts`
+to write `POLICY.md` again; a plain `build` reads the `POLICY.md` that is there. `watch`
+started with no `POLICY.md`, or with `--file policy.config.ts`, keeps building from the
+config.
 
 A hand-written `POLICY.md` next to a config is an error, because the two would disagree.
-Delete one, or pick one with `--file`. An error in a rule is reported against the config,
-with the line number in the generated `POLICY.md`.
+Delete one, or pick one with `--file` or `--no-config`. An error in a rule is reported
+against the config, with the line number in the generated `POLICY.md`.
 
 To read a `.ts` file, the CLI uses the project's own `typescript` (version 5 or earlier) or
 `esbuild` package when it has one, and otherwise Node's built-in type stripping (Node 22.13
-or later). On older Node with neither package, write `policy.config.mjs` instead. The config
-runs as code on your machine, like any other config file, so review changes to it as you
-would review code. The Claude Code hook asks before an agent edits it.
+or later). On older Node with neither package, write `policy.config.mjs` instead. The CLI
+writes the compiled copy of the config, and of each local module it imports, to a new folder
+in the system temp folder and removes it after the import, so nothing is written next to
+the config. Review changes to the config, and to the files it imports, as you would review
+code. The Claude Code hook asks before an agent edits the config.
 
 ## conformance
 

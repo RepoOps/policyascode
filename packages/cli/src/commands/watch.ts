@@ -11,12 +11,22 @@ export interface WatchOptions {
 }
 
 /**
- * Build, then build again each time the policy source or a file in its extends chain changes.
+ * Build, then build again each time the policy source, a file in its extends chain or a local
+ * file a policy.config imports changes.
  * Runs offline: it reads and writes local files only. A build that fails prints its errors and
  * watching goes on, so the next save can fix them.
  */
-export async function watchCommand(opts: CommandOptions, wopts: WatchOptions = {}): Promise<number> {
-  const io = opts.io;
+export async function watchCommand(given: CommandOptions, wopts: WatchOptions = {}): Promise<number> {
+  const io = given.io;
+  // A watch that starts on a config keeps building from it: the POLICY.md the first build
+  // writes must not turn later builds into reads of that POLICY.md.
+  let opts = given;
+  try {
+    const first = resolveSource(given.cwd, given.file, given.noConfig);
+    if (first.config && !given.file) opts = { ...given, file: first.config };
+  } catch {
+    // buildCommand prints the error
+  }
   const delay = wopts.debounceMs ?? 150;
   const watchers = new Map<string, FSWatcher>();
   let files = new Set<string>();
@@ -29,15 +39,17 @@ export async function watchCommand(opts: CommandOptions, wopts: WatchOptions = {
     const out = new Set<string>();
     let generated: string | undefined;
     try {
-      const src = resolveSource(opts.cwd, opts.file);
+      const src = resolveSource(opts.cwd, opts.file, opts.noConfig);
       if (src.config) {
         out.add(resolve(opts.cwd, src.config));
         generated = resolve(opts.cwd, src.entry);
       } else {
         out.add(resolve(opts.cwd, src.entry));
       }
-      const policy = await loadSource(opts.cwd, opts.file);
+      const policy = await loadSource(opts.cwd, opts.file, opts.noConfig);
       for (const f of policy.chain) out.add(resolve(opts.cwd, f.replace(/ \(as .*\)$/, '')));
+      // The local files a config imports: a change to ./rules.ts changes the policy too.
+      for (const f of policy.configFiles ?? []) out.add(f);
     } catch {
       if (out.size === 0) out.add(resolve(opts.cwd, opts.file ?? 'POLICY.md'));
     }

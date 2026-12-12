@@ -43,8 +43,8 @@ jobs:
           npm install --no-audit --no-fund "$RUNNER_TEMP"/policyascode-*.tgz
           test "$(npm ls --all --parseable | wc -l)" -eq 2
           npx --no policyascode init
-          npx --no policyascode test
-          npx --no policyascode build
+          npx --no policyascode test --file POLICY.md
+          npx --no policyascode build --file POLICY.md
           echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push -f origin main"},"cwd":"'"$PWD"'"}' \
             | npx --no policyascode hook claude-code | grep '"permissionDecision":"deny"'
 
@@ -56,7 +56,7 @@ jobs:
       # This repo's own POLICY.md: its tests pass and the generated files are current.
       - name: Check this repo's POLICY.md
         run: |
-          node packages/cli/dist/cli.js test
+          node packages/cli/dist/cli.js test --file POLICY.md
           npm run policy:diff
 
       # Run each example's tests blocks with the CLI built above.
@@ -71,7 +71,7 @@ jobs:
             examples/support-agent
           do
             echo "== $dir"
-            node packages/cli/dist/cli.js test --cwd "$dir"
+            node packages/cli/dist/cli.js test --cwd "$dir" --file POLICY.md
           done
 
   # Compares the built site with the approved policyascode.com mockup at 1440 and 390

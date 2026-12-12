@@ -124,7 +124,7 @@ describe('policy.config.ts', () => {
     }
   });
 
-  it('build writes POLICY.md and the targets; test, diff and validate read the config', async () => {
+  it('build writes POLICY.md and the targets; then test, diff and validate read that POLICY.md', async () => {
     const dir = projectDir();
     try {
       writeFileSync(join(dir, 'policy.config.ts'), CONFIG_TS);
@@ -135,17 +135,21 @@ describe('policy.config.ts', () => {
       expect(generatedFrom(generated)).toBe('policy.config.ts');
       expect(read(dir, 'CLAUDE.md')).toContain('no-force-push-main');
 
-      const again = await cli(['build', '--cwd', dir, '--target', 'claude-code']);
+      const again = await cli(['build', '--cwd', dir, '--target', 'claude-code', '--file', 'policy.config.ts']);
       expect(again.out).toContain('unchanged POLICY.md (from policy.config.ts)');
 
       const t = await cli(['test', '--cwd', dir]);
       expect(t.code).toBe(0);
       expect(t.out).toContain('3 passed, 0 failed');
+      expect(t.err).toContain('note: POLICY.md says it was generated from policy.config.ts. It was read as Markdown and policy.config.ts was not run.');
+      expect(t.err).toContain('policyascode build --file policy.config.ts');
       const d = await cli(['diff', '--cwd', dir, '--target', 'claude-code', '--exit-code']);
       expect(d.code).toBe(0);
-      expect(d.out).toContain('every target file matches policy.config.ts');
+      expect(d.out).toContain('every target file matches POLICY.md');
       const v = await cli(['validate', '--cwd', dir]);
-      expect(v.out).toMatch(/^policy\.config\.ts is valid: 2 rules, 3 tests/);
+      expect(v.out).toMatch(/^POLICY\.md is valid: 2 rules, 3 tests/);
+      const vc = await cli(['validate', '--cwd', dir, '--file', 'policy.config.ts']);
+      expect(vc.out).toMatch(/^policy\.config\.ts is valid: 2 rules, 3 tests/);
 
       // The generated POLICY.md is a plain policy file: the hook and mcp read it as is.
       const direct = await cli(['test', '--cwd', dir, '--file', 'POLICY.md']);
@@ -161,7 +165,7 @@ describe('policy.config.ts', () => {
       writeFileSync(join(dir, 'policy.config.ts'), CONFIG_TS);
       await cli(['build', '--cwd', dir, '--target', 'json']);
       writeFileSync(join(dir, 'policy.config.ts'), CONFIG_TS.replace('Never force push to main.', 'Never force push to main or release.'));
-      const d = await cli(['diff', '--cwd', dir, '--target', 'json', '--exit-code']);
+      const d = await cli(['diff', '--cwd', dir, '--target', 'json', '--exit-code', '--file', 'policy.config.ts']);
       expect(d.code).toBe(1);
       expect(d.out).toContain('+++ b/POLICY.md');
       expect(d.out).toContain('+Never force push to main or release.');
@@ -180,6 +184,8 @@ describe('policy.config.ts', () => {
       expect(r.err).toContain('both POLICY.md and policy.config.ts are here');
       const pick = await cli(['test', '--cwd', dir, '--file', 'POLICY.md']);
       expect(pick.code).toBe(0);
+      const noConfig = await cli(['test', '--cwd', dir, '--no-config']);
+      expect(noConfig.code).toBe(0);
     } finally {
       cleanup(dir);
     }
@@ -237,6 +243,9 @@ describe('policy.config.ts', () => {
       writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
       const out = decide({ hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: join(dir, 'policy.config.ts'), content: 'x' }, cwd: dir });
       expect(out?.hookSpecificOutput.permissionDecision).toBe('ask');
+      const reason = out?.hookSpecificOutput.permissionDecisionReason ?? '';
+      expect(reason).toContain('changes policy.config.ts, the policy written as code');
+      expect(reason).not.toContain('a POLICY.md file');
     } finally {
       cleanup(dir);
     }

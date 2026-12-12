@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as nodeModule from 'node:module';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Effect, Escalation } from '../types.js';
 
 /** A rule as written in a rules block. */
@@ -116,33 +117,186 @@ export function renderConfig(cfg: PolicyConfig, source: string): string {
 }
 
 /**
- * Load a config file and return its default export. A .ts or .mts file is compiled first, with
- * the project's own typescript (5 or earlier) or esbuild package when it has one, else with
- * Node's built-in type stripping (Node 22.13 or later). The compiled copy sits next to the config for the length of
- * the import, so its imports resolve from the project, and is then removed.
+ * Load a config file and return its default export. This runs the file as code, with the
+ * permissions of the person or job that runs the CLI.
  */
 export async function loadConfigFile(abs: string): Promise<PolicyConfig> {
+  return (await loadConfig(abs)).config;
+}
+
+export interface LoadedConfig {
+  config: PolicyConfig;
+  /** The config and the local files it imports, as absolute paths. watch rebuilds when one changes. */
+  files: string[];
+}
+
+/**
+ * Load a config file and the local files it imports. A .ts or .mts file is compiled first, with
+ * the project's own typescript (5 or earlier) or esbuild package when it has one, else with
+ * Node's built-in type stripping (Node 22.13 or later). The config and each local ES module it
+ * imports are copied, compiled, into a fresh folder under the system temp folder, with their
+ * import paths pointed back at the project, so nothing is written next to the config and each
+ * load reads the files as they are now. The folder is removed after the import. A .js config in
+ * a CommonJS package is imported where it is.
+ */
+export async function loadConfig(abs: string): Promise<LoadedConfig> {
   const name = basename(abs);
   if (!existsSync(abs)) throw new ConfigError(`${name} does not exist`);
+  const files = new Set<string>([abs]);
   let url: string;
   let temp: string | undefined;
-  if (/\.m?ts$/i.test(abs)) {
-    const js = compileTs(readFileSync(abs, 'utf8'), abs);
-    temp = join(dirname(abs), `.${name}.${process.pid}-${randomBytes(4).toString('hex')}.mjs`);
-    writeFileSync(temp, js, 'utf8');
-    url = pathToFileURL(temp).href;
-  } else {
-    url = `${pathToFileURL(abs).href}?t=${Date.now()}-${randomBytes(4).toString('hex')}`;
-  }
   try {
+    if (copyable(abs)) {
+      temp = mkdtempSync(join(tmpdir(), 'policyascode-config-'));
+      url = copyModule(abs, temp, new Map(), files);
+    } else {
+      url = `${pathToFileURL(abs).href}?t=${Date.now()}-${randomBytes(4).toString('hex')}`;
+    }
     const mod = (await import(url)) as { default?: unknown };
-    return checkConfig(mod.default ?? mod, name);
+    return { config: checkConfig(mod.default ?? mod, name), files: [...files] };
   } catch (e) {
     if (e instanceof ConfigError) throw e;
     throw new ConfigError(`${name} could not be loaded: ${(e as Error).message}`);
   } finally {
-    if (temp) rmSync(temp, { force: true });
+    if (temp) rmSync(temp, { recursive: true, force: true });
   }
+}
+
+/** True for a file that is an ES module this loader can copy: TypeScript, .mjs, or .js in a "type": "module" package. */
+function copyable(abs: string): boolean {
+  if (/[\\/]node_modules[\\/]/.test(abs)) return false;
+  if (/\.m?ts$/i.test(abs) || /\.mjs$/i.test(abs)) return true;
+  return /\.js$/i.test(abs) && packageType(dirname(abs)) === 'module';
+}
+
+function packageType(dir: string): string | undefined {
+  for (let d = dir; ; d = dirname(d)) {
+    const p = join(d, 'package.json');
+    if (existsSync(p)) {
+      try {
+        return (JSON.parse(readFileSync(p, 'utf8')) as { type?: string }).type;
+      } catch {
+        return undefined;
+      }
+    }
+    if (dirname(d) === d) return undefined;
+  }
+}
+
+/** Write a compiled copy of one module into `temp` and return its URL. Local imports are copied too. */
+function copyModule(abs: string, temp: string, seen: Map<string, string>, files: Set<string>): string {
+  const known = seen.get(abs);
+  if (known) return known;
+  const out = join(temp, `${seen.size}-${basename(abs).replace(/\.[^.]+$/, '')}.mjs`);
+  const url = pathToFileURL(out).href;
+  seen.set(abs, url);
+  files.add(abs);
+  const source = readFileSync(abs, 'utf8');
+  const js = /\.m?ts$/i.test(abs) ? compileTs(source, abs) : source;
+  const dir = dirname(abs);
+  const rewritten = js.replace(IMPORT_SPEC, (whole, lead: string, quote: string, spec: string) => {
+    const target = resolveSpecifier(spec, dir, temp, seen, files);
+    return target === undefined ? whole : `${lead}${quote}${target}${quote}`;
+  });
+  writeFileSync(out, rewritten, 'utf8');
+  return url;
+}
+
+/** The specifier in a static import or export, a side-effect import, or a dynamic import(). */
+const IMPORT_SPEC = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\r\n]+)\2/g;
+
+/** Where an import in the copied file must point so it reaches the same file it did in the project. */
+function resolveSpecifier(spec: string, dir: string, temp: string, seen: Map<string, string>, files: Set<string>): string | undefined {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(spec) && !/^file:/i.test(spec)) return undefined;
+  if (nodeModule.isBuiltin(spec)) return undefined;
+  if (/^(\.{1,2}(\/|$)|\/|file:)/.test(spec)) {
+    const base = spec.startsWith('file:') ? fileURLToPath(spec) : resolve(dir, spec);
+    const abs = localFile(base);
+    if (!abs) return undefined;
+    if (copyable(abs)) return copyModule(abs, temp, seen, files);
+    if (!/[\\/]node_modules[\\/]/.test(abs)) files.add(abs);
+    return pathToFileURL(abs).href;
+  }
+  return resolvePackage(spec, dir);
+}
+
+/** The file a relative import names, trying the extensions TypeScript projects leave out or swap. */
+function localFile(base: string): string | undefined {
+  const tries = [base];
+  if (/\.m?js$/i.test(base)) tries.push(base.replace(/\.(m?)js$/i, '.$1ts'));
+  if (!/\.[a-z0-9]+$/i.test(base)) tries.push(...['.ts', '.mts', '.js', '.mjs'].map((e) => base + e), ...['index.ts', 'index.js'].map((f) => join(base, f)));
+  for (const t of tries) {
+    try {
+      if (statSync(t).isFile()) return t;
+    } catch {
+      // not this one
+    }
+  }
+  return undefined;
+}
+
+/** A package import, resolved from the project the way Node resolves an import (the import, node and default conditions). */
+function resolvePackage(spec: string, dir: string): string | undefined {
+  const parts = spec.split('/');
+  const pkg = spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!;
+  const sub = '.' + spec.slice(pkg.length);
+  for (let d = dir; ; d = dirname(d)) {
+    const root = join(d, 'node_modules', pkg);
+    const manifest = join(root, 'package.json');
+    if (existsSync(manifest)) {
+      let json: { exports?: unknown; main?: string };
+      try {
+        json = JSON.parse(readFileSync(manifest, 'utf8')) as { exports?: unknown; main?: string };
+      } catch {
+        return undefined;
+      }
+      let target: string | undefined;
+      if (json.exports !== undefined) target = exportTarget(json.exports, sub);
+      else target = sub === '.' ? (json.main ?? 'index.js') : sub;
+      if (!target) return undefined;
+      const file = localFile(resolve(root, target));
+      return file ? pathToFileURL(file).href : undefined;
+    }
+    if (dirname(d) === d) return undefined;
+  }
+}
+
+function exportTarget(exports: unknown, sub: string): string | undefined {
+  const isMap = exports && typeof exports === 'object' && !Array.isArray(exports) && Object.keys(exports).some((k) => k.startsWith('.'));
+  if (!isMap) return sub === '.' ? condition(exports) : undefined;
+  const map = exports as Record<string, unknown>;
+  if (sub in map) return condition(map[sub]);
+  for (const [key, value] of Object.entries(map)) {
+    const star = key.indexOf('*');
+    if (star < 0) continue;
+    const head = key.slice(0, star);
+    const tail = key.slice(star + 1);
+    if (sub.startsWith(head) && sub.endsWith(tail) && sub.length >= key.length - 1) {
+      const t = condition(value);
+      return t?.replace(/\*/g, sub.slice(head.length, sub.length - tail.length));
+    }
+  }
+  return undefined;
+}
+
+function condition(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    for (const v of value) {
+      const t = condition(v);
+      if (t) return t;
+    }
+    return undefined;
+  }
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === 'import' || k === 'node' || k === 'default') {
+        const t = condition(v);
+        if (t) return t;
+      }
+    }
+  }
+  return undefined;
 }
 
 function compileTs(source: string, abs: string): string {

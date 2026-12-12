@@ -30,6 +30,18 @@ The key and the token come from an environment variable or a flag for that run. 
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 | `mcp --connect` | The same, and `PROMPTREPORTS_TOKEN` or `--key` | Nothing | Each `policy_explain` question (action, arguments, agent, workflow) to `https://mcp.promptreports.ai/mcp`, with the token as a bearer token. The answers go back to the MCP client. |
 
+## policy.config files run as code
+
+A `policy.config.ts` (or `.mts`, `.js`, `.mjs`) is JavaScript or TypeScript, and loading it
+runs it with your permissions, or with your CI job's: it can read files, write files and
+start programs. `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say` load it only
+when `--file` names it, or when the folder has no `POLICY.md` and you passed no `--file`. A
+`POLICY.md`, including one `build` generated from a config, is read as Markdown and the config
+is not run. `--no-config` never loads a config. The hook and `mcp` never load one. In CI,
+pass `--file POLICY.md` to each command so a pull request that adds a config cannot run code
+there (see [GitHub Actions](guides/github-actions.md)). When the CLI does load a config, it
+writes the compiled copy to the system temp folder and removes it after the import.
+
 `npx policyascode` downloads the package from the npm registry the first time you run it.
 That is npm's network call, not ours. Install the package as a dev dependency if you want
 to pin the version.

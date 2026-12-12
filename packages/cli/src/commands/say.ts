@@ -88,13 +88,13 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
   }
   let src;
   try {
-    src = resolveSource(opts.cwd, opts.file);
+    src = resolveSource(opts.cwd, opts.file, opts.noConfig);
   } catch (e) {
     io.err(`error: ${(e as Error).message}`);
     return 1;
   }
-  if (src.config) {
-    io.err(`error: the policy is written in ${src.config}; copy the rule into it. say --write only edits a POLICY.md.`);
+  if (src.config || src.generatedFrom) {
+    io.err(`error: the policy is written in ${src.config ?? src.generatedFrom}; copy the rule into it. say --write only edits a POLICY.md.`);
     return 1;
   }
   const abs = resolve(opts.cwd, src.entry);
@@ -105,7 +105,7 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
   const text = readFileSync(abs, 'utf8');
   const next = `${text.replace(/\s*$/, '')}\n\n## ${sentence.replace(/\s+/g, ' ').replace(/^#+\s*/, '')}\n\nDrafted by policyascode say from the sentence above. Review it.\n\n${block}\n`;
   writeFileSync(abs, next, 'utf8');
-  const after = await loadSource(opts.cwd, opts.file);
+  const after = await loadSource(opts.cwd, opts.file, opts.noConfig);
   const errors = after.diagnostics.filter((d) => d.severity === 'error');
   if (errors.length) {
     writeFileSync(abs, text, 'utf8');
