@@ -23,7 +23,9 @@ Usage:
 
 Commands:
   init        Write a starter POLICY.md that keeps the prose of CLAUDE.md, AGENTS.md
-              and similar files. Never overwrites an existing POLICY.md. (default)
+              and similar files, targets the AI tools found in the repo and on this
+              machine, and turns Claude Code deny and ask entries into rules where they
+              map exactly. Never overwrites an existing POLICY.md. (default)
   build       Validate, merge and write each target's files, then print which rules
               each target enforces and which it can only pass on as advice.
   test        Run every tests block against the merged policy. Exits 1 on a miss.
@@ -50,6 +52,8 @@ Options:
   --hook-command <c> build, diff, watch: the command the claude-code hook entry runs
   --hook-fail-open   build, diff, watch: no "onFailure": "block" in the hook entry, so a
                      hook that cannot run lets tool calls through unchecked
+  --repo-only        init: look only in the repo, not at the tools and settings on
+                     this machine
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
@@ -73,6 +77,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         'exit-code': { type: 'boolean' },
         'hook-command': { type: 'string' },
         'hook-fail-open': { type: 'boolean' },
+        'repo-only': { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -110,6 +115,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --hook-command and --hook-fail-open work with build, diff and watch');
     return 1;
   }
+  if (values['repo-only'] && command !== 'init') {
+    io.err('error: --repo-only works with init');
+    return 1;
+  }
   if (values.target && !['build', 'diff', 'watch'].includes(command)) {
     io.err('error: --target works with build, diff and watch');
     return 1;
@@ -126,7 +135,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   switch (command) {
     case 'init':
     case 'build': {
-      const code = command === 'init' ? initCommand(opts) : await buildCommand(opts);
+      const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']) }) : await buildCommand(opts);
       if (code === 0) opts.io.out(DOCS_LINE);
       return code;
     }

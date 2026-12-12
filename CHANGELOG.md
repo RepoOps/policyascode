@@ -18,6 +18,13 @@ All notable changes to this project are listed here. The format follows
   Markdown it stands for, and `build` writes that POLICY.md so the hook and `mcp` keep
   working. A hand-written POLICY.md next to a config is an error. The hook asks before an
   agent edits a config file.
+- `init` finds the AI coding tools installed on this machine (Claude Code, Codex, Cursor,
+  GitHub Copilot, Gemini CLI, goose, Aider, OpenCode, Continue, Cline) from their config
+  folders, programs on PATH and VS Code extensions, and adds the ones with a build target to
+  `applies_to`. It turns Claude Code `deny` and `ask` entries, and `allow` entries in the
+  shared project settings, into starter rules with tests where the rule compiles back to the
+  same entry, and lists the entries it left out. `--repo-only` skips the machine. Nothing is
+  sent.
 
 ### Changed
 

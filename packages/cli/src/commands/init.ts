@@ -3,6 +3,7 @@ import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { stripBlock } from '../targets/common.js';
 import { TARGETS } from '../targets/index.js';
+import { findMachineTools, machineEnv, passingTests, rulesFromSettings, type FoundTool, type MachineEnv, type SettingsImport } from './discover.js';
 import { POLICY_FILE, fsContext, type CommandOptions } from './shared.js';
 
 interface Imported {
@@ -63,7 +64,12 @@ export function demoteHeadings(text: string, minLevel: number): string {
     .join('\n');
 }
 
-export function starterPolicy(name: string, detected: string[], imported: Imported[]): string {
+export interface StarterExtras {
+  /** Rules made from settings already in place, in order. */
+  settings?: SettingsImport;
+}
+
+export function starterPolicy(name: string, detected: string[], imported: Imported[], extras: StarterExtras = {}): string {
   const fm = ['---', `policy: ${yamlString(name)}`, 'spec: "0.1"'];
   if (detected.length) fm.push(`applies_to: [${detected.join(', ')}]`);
   fm.push(
@@ -86,6 +92,42 @@ export function starterPolicy(name: string, detected: string[], imported: Import
 
   for (const f of imported) {
     body.push('', `## From ${f.path}`, '', `<!-- policyascode:imported-from ${f.path} -->`, '', demoteHeadings(f.text, 3));
+  }
+
+  const fromSettings = extras.settings?.rules ?? [];
+  if (fromSettings.length) {
+    const sources = [...new Set(fromSettings.map((r) => r.from))];
+    body.push(
+      '',
+      '## From your Claude Code settings',
+      '',
+      `These rules come from permission entries already in ${sources.join(' and ')}. Each one means exactly what its entry means. Claude Code goes on enforcing the entries itself; here every agent gets them, and the tests check them.`,
+      '',
+      '```rules',
+      ...fromSettings.flatMap((r) => [
+        `- id: ${r.id}`,
+        '  match:',
+        `    action: ${r.action}`,
+        ...(r.when ? [`    when: ${JSON.stringify(r.when)}`] : []),
+        `  effect: ${r.effect}`,
+        ...(r.effect === 'require_approval' ? ['  approvers: [role:maintainer]'] : []),
+      ]),
+      '```',
+    );
+    const tested = passingTests(fromSettings, 'auto_approve');
+    if (tested.length) {
+      body.push(
+        '',
+        '```tests',
+        ...tested.flatMap((r) => [
+          `- name: ${JSON.stringify(`${r.entry} in ${r.from}`)}`,
+          `  action: ${r.test.action}`,
+          ...(Object.keys(r.test.args).length ? [`  args: ${JSON.stringify(r.test.args)}`] : []),
+          `  expect: ${r.effect}`,
+        ]),
+        '```',
+      );
+    }
   }
 
   body.push(
@@ -131,7 +173,14 @@ function yamlString(s: string): string {
   return /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(s) ? s : JSON.stringify(s);
 }
 
-export function initCommand(opts: CommandOptions): number {
+export interface InitOptions extends CommandOptions {
+  /** Look only in the repo: no tools on this machine, no user settings. */
+  repoOnly?: boolean;
+  /** Where to look on this machine. Default: the home folder and PATH. */
+  machine?: MachineEnv;
+}
+
+export function initCommand(opts: InitOptions): number {
   const file = opts.file ?? POLICY_FILE;
   const target = resolve(opts.cwd, file);
   if (existsSync(target)) {
@@ -146,14 +195,35 @@ export function initCommand(opts: CommandOptions): number {
     return 0;
   }
   const ctx = fsContext(opts.cwd);
-  const detected = TARGETS.filter((t) => t.name !== 'json' && t.detect(ctx)).map((t) => t.name);
+  const inRepo = TARGETS.filter((t) => t.name !== 'json' && t.detect(ctx)).map((t) => t.name);
+  const machine = opts.repoOnly ? undefined : (opts.machine ?? machineEnv());
+  const tools: FoundTool[] = machine ? findMachineTools(machine) : [];
+  // The targets to build: the tools the repo uses, and the ones installed here.
+  const detected = TARGETS.map((t) => t.name).filter((n) => inRepo.includes(n) || tools.some((t) => t.target === n));
   const imported = findAgentFiles(opts.cwd);
+  const settings = rulesFromSettings(opts.cwd, machine?.home);
   const name = basename(resolve(opts.cwd)) || 'repo';
-  writeFileSync(target, starterPolicy(name, detected, imported), { encoding: 'utf8', flag: 'wx' });
+  writeFileSync(target, starterPolicy(name, detected, imported, { settings }), { encoding: 'utf8', flag: 'wx' });
 
   opts.io.out(`wrote ${file}`);
-  opts.io.out(detected.length ? `found: ${detected.join(', ')}` : 'found no agent files; build will write all four (claude-code, codex, cursor, copilot)');
+  opts.io.out(inRepo.length ? `found in the repo: ${inRepo.join(', ')}` : 'found no agent files in the repo');
+  if (machine) {
+    opts.io.out(tools.length ? 'found on this machine (read here, nothing sent):' : 'found no AI coding tools on this machine');
+    for (const t of tools) opts.io.out(`  ${t.label}${t.target ? '' : ' (no build target yet; see https://policyascode.com/docs/guides/other-agents)'}: ${t.evidence.join(', ')}`);
+  }
+  if (!detected.length) opts.io.out('build will write all four: claude-code, codex, cursor, copilot');
+  else if (detected.some((n) => !inRepo.includes(n))) opts.io.out(`applies_to: ${detected.join(', ')}`);
   for (const f of imported) opts.io.out(`copied the prose of ${f.path} into ${file} (the original stays as it is)`);
+  const n = settings.rules.length;
+  if (n) opts.io.out(`turned ${n} permission entr${n === 1 ? 'y' : 'ies'} from ${settings.read.join(', ')} into rule${n === 1 ? '' : 's'}, with tests`);
+  if (settings.skipped.length) {
+    opts.io.out(`left out ${settings.skipped.length} entr${settings.skipped.length === 1 ? 'y' : 'ies'} no rule says exactly:`);
+    for (const s of settings.skipped.slice(0, 10)) opts.io.out(`  ${s.entry} (${s.from}): ${s.why}`);
+    if (settings.skipped.length > 10) opts.io.out(`  and ${settings.skipped.length - 10} more`);
+  }
+  if (settings.personalAllows) {
+    opts.io.out(`left out ${settings.personalAllows} allow entr${settings.personalAllows === 1 ? 'y' : 'ies'} from personal settings: the starter already allows what no rule covers`);
+  }
   opts.io.out('added 2 starter rules and 3 tests');
   opts.io.out('');
   opts.io.out('next: edit POLICY.md, then run "policyascode test" and "policyascode build"');

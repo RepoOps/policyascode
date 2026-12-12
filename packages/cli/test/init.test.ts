@@ -12,9 +12,9 @@ describe('init', () => {
       const agents = 'Run the tests before you push.\n\n```bash\n# not a heading\nnpm test\n```\n';
       writeFileSync(join(dir, 'CLAUDE.md'), claude);
       writeFileSync(join(dir, 'AGENTS.md'), agents);
-      const r = await cli(['init', '--cwd', dir]);
+      const r = await cli(['init', '--repo-only', '--cwd', dir]);
       expect(r.code).toBe(0);
-      expect(r.out).toContain('found: claude-code, codex');
+      expect(r.out).toContain('found in the repo: claude-code, codex');
       expect(r.out.trim().split('\n').pop()).toBe('Docs and the format spec: https://policyascode.com');
       const policy = read(dir, 'POLICY.md');
       expect(policy).toContain('applies_to: [claude-code, codex]');
@@ -39,7 +39,7 @@ describe('init', () => {
     const dir = tempDir();
     try {
       writeFileSync(join(dir, 'POLICY.md'), 'mine\n');
-      const r = await cli(['--cwd', dir]);
+      const r = await cli(['--repo-only', '--cwd', dir]);
       expect(r.code).toBe(0);
       expect(r.out).toMatch(/already exists/);
       expect(read(dir, 'POLICY.md')).toBe('mine\n');
@@ -55,7 +55,7 @@ describe('init', () => {
       mkdirSync(join(dir, '.github'));
       writeFileSync(join(dir, '.cursor', 'rules', 'style.mdc'), '---\nalwaysApply: true\n---\nUse tabs.\n');
       writeFileSync(join(dir, '.github', 'copilot-instructions.md'), 'Prefer named exports.\n\n<!-- policyascode:begin -->\nold\n<!-- policyascode:end -->\n');
-      await cli(['init', '--cwd', dir, '--quiet']);
+      await cli(['init', '--repo-only', '--cwd', dir, '--quiet']);
       const policy = read(dir, 'POLICY.md');
       expect(policy).toContain('applies_to: [cursor, copilot]');
       expect(policy).toContain('## From .cursor/rules/style.mdc');
@@ -73,7 +73,7 @@ describe('init', () => {
     try {
       writeFileSync(join(dir, 'CLAUDE.md'), '# Notes\n\nUse pnpm.\n');
       writeFileSync(join(dir, 'AGENTS.md'), 'Codex note.\n');
-      await cli(['init', '--cwd', dir]);
+      await cli(['init', '--repo-only', '--cwd', dir]);
       await cli(['build', '--cwd', dir]);
       const claude = read(dir, 'CLAUDE.md');
       expect(claude.match(/Use pnpm\./g)).toHaveLength(1);
@@ -89,7 +89,7 @@ describe('init', () => {
   it('writes to an empty folder and builds all four tool targets', async () => {
     const dir = tempDir();
     try {
-      await cli(['init', '--cwd', dir]);
+      await cli(['init', '--repo-only', '--cwd', dir]);
       expect(read(dir, 'POLICY.md')).not.toContain('applies_to');
       const b = await cli(['build', '--cwd', dir]);
       expect(b.code).toBe(0);

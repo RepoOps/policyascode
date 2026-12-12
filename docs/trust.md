@@ -11,7 +11,7 @@ In v0.1, nothing leaves your machine. The CLI makes no network calls and has no 
 
 | Command | Reads | Writes | Sends |
 |---|---|---|---|
-| `init` | `CLAUDE.md`, `.claude/`, `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md` | `POLICY.md`, only if none exists | Nothing |
+| `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, the VS Code extension folder names, and `~/.claude/settings.json`. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
 | `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
 | `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
