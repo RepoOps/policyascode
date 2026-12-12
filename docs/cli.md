@@ -163,7 +163,7 @@ nearest to the call's working folder and that file's `extends` chain, and prints
 as JSON:
 
 ```json
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Denied by POLICY.md rule \"no-force-push-main\" (POLICY.md, policy \"acme\") for git.push (force=true, branch=\"main\", remote=\"origin\"). Never force push to main."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Denied by POLICY.md rule \"no-force-push-main\" (POLICY.md, policy \"acme\") for code.branch.push (force=true, branch=\"main\", remote=\"origin\"). Never force push to main."}}
 ```
 
 It prints `deny` for a matching `deny` rule, `ask` for a matching `require_approval` rule or

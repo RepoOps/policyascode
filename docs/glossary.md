@@ -12,7 +12,7 @@ policy decides each action by its action key, its `args` and its `env`.
 
 ## Action key
 
-The dot-separated name of an action, such as `shell.exec`, `git.push` or `payment.refund`.
+The dot-separated name of an action, such as `shell.exec`, `code.branch.push` or `payment.refund`.
 `match.action` matches it, and a trailing `*` matches one or more segments. See
 [Action keys](spec.md#action-keys).
 

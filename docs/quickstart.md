@@ -34,7 +34,7 @@ Never force push to main.
 ```rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 ```
@@ -46,7 +46,7 @@ Add a `tests` block that says what should happen:
 
 ````md
 ```tests
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
 ```

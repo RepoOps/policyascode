@@ -25,10 +25,35 @@ export function checkActionPattern(pattern: string): string | undefined {
 }
 
 /**
+ * Old action keys and the key that replaced each one. A rule or test written with the old key
+ * still matches, and `validate` warns so the file can move to the new one. The new keys are the
+ * PromptReports action catalog's, so one rule means the same thing in the hook and in PromptCompute.
+ */
+export const OLD_ACTION_KEYS: Readonly<Record<string, string>> = {
+  'git.push': 'code.branch.push',
+};
+
+/** The current key for an action key: the replacement for an old key, else the key itself. */
+export function canonicalAction(action: string): string {
+  return OLD_ACTION_KEYS[action] ?? action;
+}
+
+/**
  * `code.deploy.*` matches `code.deploy.prod` and `code.deploy.prod.eu` but not `code.deploy`.
  * A pattern without `*` matches only the same key. `*` alone matches every action.
+ * Old keys count as their replacements on both sides, so `git.push` and `git.*` still match a
+ * `code.branch.push` call.
  */
 export function matchAction(pattern: string, action: string): boolean {
+  const current = canonicalAction(action);
+  if (keyMatches(canonicalAction(pattern), current)) return true;
+  for (const [old, now] of Object.entries(OLD_ACTION_KEYS)) {
+    if (now === current && keyMatches(pattern, old)) return true;
+  }
+  return false;
+}
+
+function keyMatches(pattern: string, action: string): boolean {
   if (!pattern.endsWith('*')) return pattern === action;
   const prefix = pattern.slice(0, -1); // keeps the trailing dot, or "" for "*"
   if (!action.startsWith(prefix)) return false;

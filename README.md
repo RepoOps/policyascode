@@ -55,7 +55,7 @@ Never edit a migration that has already shipped.
 
 ```rules
 - id: no-force-push-main
-  match: { action: "git.push", when: "args.force && args.branch == 'main'" }
+  match: { action: "code.branch.push", when: "args.force && args.branch == 'main'" }
   effect: deny
 - id: prod-deploy
   match: { action: "code.deploy.*", when: "env == 'production'" }
@@ -66,7 +66,7 @@ Never edit a migration that has already shipped.
 ```
 
 ```tests
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: main }
   expect: deny
 ```

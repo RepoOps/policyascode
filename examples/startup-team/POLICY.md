@@ -36,7 +36,7 @@ Never force push to main.
 ```rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 ```
@@ -97,7 +97,7 @@ Agents never create, read or rotate credentials. Ask a person.
   expect: require_approval
 - action: pr.open
   expect: auto_approve
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
 - action: code.deploy.web

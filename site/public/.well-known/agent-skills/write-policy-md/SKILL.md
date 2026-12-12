@@ -58,16 +58,16 @@ Never force push to main.
 ```rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 ```
 
 ```tests
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
-- action: git.push
+- action: code.branch.push
   args: { force: false, branch: "main" }
   expect: require_approval
 ```
@@ -86,7 +86,7 @@ Never force push to main.
 ## Rule fields
 
 - `id`: unique across the merged policy.
-- `match.action`: an action key such as `git.push`. A trailing `*` matches one or more
+- `match.action`: an action key such as `code.branch.push`. A trailing `*` matches one or more
   segments: `code.deploy.*` matches `code.deploy.web` but not `code.deploy`.
 - `match.when`: optional expression over `args` and `env`.
 - `effect`: `auto_approve`, `require_approval` or `deny`.
@@ -99,7 +99,7 @@ Within one file, the first matching rule decides, so put narrow rules before bro
 ## Action keys
 
 `shell.exec` (reads `args.command`), `file.read` and `file.write` (read `args.path`),
-`git.push` (reads `args.force`, `args.branch`, `args.remote`), `web.fetch` (reads `args.url`,
+`code.branch.push` (reads `args.force`, `args.branch`, `args.remote`), `web.fetch` (reads `args.url`,
 `args.host`), `web.search` (reads `args.query`) and `mcp.<server>.<tool>` (reads
 `args.server`, `args.tool`, `args.input`) have a meaning for the Claude Code compiler, whose
 hook checks rules on them for the tool calls it maps. Other keys are free
@@ -133,7 +133,7 @@ Giving one `auto_approve` is a validation warning. Use `require_approval` or `de
 `build` uses `applies_to`, then the tools it finds in the repo, then the four tool targets.
 For Claude Code, `build` adds a `PreToolUse` hook to `.claude/settings.json` that checks the
 tool calls it maps against POLICY.md: `deny` and `require_approval` rules on `shell.exec`,
-`git.push`, `file.read`, `file.write`, `web.fetch`, `web.search` and `mcp.<server>.<tool>`
+`code.branch.push`, `file.read`, `file.write`, `web.fetch`, `web.search` and `mcp.<server>.<tool>`
 are enforced for those calls. Shell commands are read best effort: the hook cannot see values
 only known at run time, scripts in files, or programs that build commands from input. File
 rules apply to the file tools and to commands whose words name the file (`>`, `>>`, `tee`,

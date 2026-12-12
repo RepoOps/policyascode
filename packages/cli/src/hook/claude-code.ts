@@ -50,7 +50,7 @@ export interface ToolAction {
   args: Record<string, unknown>;
   /** For file.read and file.write: the absolute path the tool touches. */
   file?: string;
-  /** git.push whose branch the command does not say: checked against every branch a rule names. */
+  /** code.branch.push whose branch the command does not say: checked against every branch a rule names. */
   uncertainBranch?: boolean;
   /** Found inside code another program runs (python -c and the like). */
   indirect?: boolean;
@@ -208,9 +208,9 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
         for (const t of push.targets) {
           const branch = t.current ? opts.currentBranch?.(dir) : t.branch;
           if (branch === undefined || t.uncertain) {
-            out.push({ action: 'git.push', args: { force: t.force, ...remote }, uncertainBranch: true, ...extra });
+            out.push({ action: 'code.branch.push', args: { force: t.force, ...remote }, uncertainBranch: true, ...extra });
           } else {
-            out.push({ action: 'git.push', args: { force: t.force, branch, ...remote }, ...extra });
+            out.push({ action: 'code.branch.push', args: { force: t.force, branch, ...remote }, ...extra });
           }
         }
       }
@@ -483,7 +483,7 @@ const ask = (reason: string): HookOutput => ({
   hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason },
 });
 
-/** Every string a git.push rule compares to, so an unknown branch is checked against each. */
+/** Every string a code.branch.push rule compares to, so an unknown branch is checked against each. */
 function branchCandidates(policy: MergedPolicy, current: string | undefined): Array<string | undefined> {
   const out = new Set<string | undefined>([undefined, 'main', 'master']);
   if (current) out.add(current);
@@ -501,7 +501,7 @@ function branchCandidates(policy: MergedPolicy, current: string | undefined): Ar
     }
   };
   for (const r of policy.rules) {
-    if (!r.match.when || !(r.match.action === 'git.push' || r.match.action === 'git.*' || r.match.action === '*')) continue;
+    if (!r.match.when || !matchAction(r.match.action, 'code.branch.push')) continue;
     try {
       walk(parseExpr(r.match.when));
     } catch {

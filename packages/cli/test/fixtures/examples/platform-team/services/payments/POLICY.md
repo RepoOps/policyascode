@@ -57,7 +57,7 @@ workspace from an agent session.
   expect: require_approval
 - action: infra.plan
   expect: auto_approve
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
 ```

@@ -48,7 +48,7 @@ describe('policyascode mcp', () => {
       policy: 'golden',
       digest: policy.digest,
     });
-    const deny = await client.callTool({ name: 'policy_explain', arguments: { action: 'git.push', args: { force: true, branch: 'main' } } });
+    const deny = await client.callTool({ name: 'policy_explain', arguments: { action: 'code.branch.push', args: { force: true, branch: 'main' } } });
     expect((deny.structuredContent as { verdict: string }).verdict).toBe('deny');
     const def = await client.callTool({ name: 'policy_explain', arguments: { action: 'thing.unknown' } });
     expect(def.structuredContent).toMatchObject({ verdict: 'require_approval', rule_id: '(default)', approvers: ['group:eng'] });

@@ -7,7 +7,7 @@ import type { Rule } from '../types.js';
  */
 export const HOOK_ACTIONS: Record<string, readonly string[]> = {
   'shell.exec': ['command'],
-  'git.push': ['force', 'branch', 'remote'],
+  'code.branch.push': ['force', 'branch', 'remote'],
   'file.read': ['path'],
   'file.write': ['path'],
   'web.fetch': ['url', 'host'],

@@ -35,13 +35,13 @@ Never force push to main.
 ```rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 ```
 
 ```tests
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
 ```
@@ -97,7 +97,7 @@ The fields follow the PromptCompute approval YAML grammar.
 | Field | Type | Notes |
 |---|---|---|
 | `id` | string | Must be unique in the merged policy. |
-| `match.action` | string | Action key, such as `git.push`. A `*` at the end matches one or more dot-separated segments: `code.deploy.*` matches `code.deploy.web` and `code.deploy.web.eu`, but not `code.deploy`. |
+| `match.action` | string | Action key, such as `code.branch.push`. A `*` at the end matches one or more dot-separated segments: `code.deploy.*` matches `code.deploy.web` and `code.deploy.web.eu`, but not `code.deploy`. |
 | `match.when` | string | Optional expression over `args` and `env`. See [When expressions](#when-expressions). |
 | `effect` | enum | `auto_approve`, `require_approval` or `deny`. |
 | `approvers` | list | Each item is `group:<name>` or `role:<name>`. Required when `effect` is `require_approval`. |
@@ -149,7 +149,7 @@ sends them for Claude Code's tool calls:
 | `shell.exec` | `args.command` |
 | `file.read` | `args.path` |
 | `file.write` | `args.path` |
-| `git.push` | `args.force`, `args.branch`, `args.remote` |
+| `code.branch.push` | `args.force`, `args.branch`, `args.remote` |
 | `web.fetch` | `args.url`, `args.host` |
 | `web.search` | `args.query` |
 | `mcp.<server>.<tool>` | `args.server`, `args.tool`, `args.input` |

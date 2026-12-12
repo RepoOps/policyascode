@@ -81,7 +81,7 @@ npx policyascode diff --exit-code
 ```
 
 Ask the policy before an action, over MCP: call `policy_explain` with
-`{ "action": "git.push", "args": { "force": true, "branch": "main" } }`. It returns the
+`{ "action": "code.branch.push", "args": { "force": true, "branch": "main" } }`. It returns the
 verdict (`auto_approve`, `require_approval` or `deny`), the rule that decided, the
 approvers, the prose of that rule's section, the policy name and its digest. The resource
 `policy://current` returns the merged policy as Markdown.

@@ -23,12 +23,12 @@ default:
 \`\`\`rules
 - id: no-force-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.force && args.branch == 'main'"
   effect: deny
 - id: no-push-main
   match:
-    action: git.push
+    action: code.branch.push
     when: "args.branch == 'main'"
   effect: require_approval
   approvers: [group:eng]
@@ -257,7 +257,7 @@ describe('review blocker 1: a folder POLICY.md cannot replace the root policy', 
 });
 
 describe('second review repros', () => {
-  const PLAIN = "---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n\n```rules\n- id: no-force-push-main\n  match:\n    action: git.push\n    when: \"args.force && args.branch == 'main'\"\n  effect: deny\n- id: no-publish\n  match:\n    action: shell.exec\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n- id: no-env-read\n  match:\n    action: file.read\n    when: \"glob(args.path, '**/.env*')\"\n  effect: deny\n- id: no-secrets-write\n  match:\n    action: file.write\n    when: \"glob(args.path, 'secrets/**')\"\n  effect: deny\n```\n";
+  const PLAIN = "---\npolicy: p\ndefault:\n  effect: auto_approve\n---\n\n```rules\n- id: no-force-push-main\n  match:\n    action: code.branch.push\n    when: \"args.force && args.branch == 'main'\"\n  effect: deny\n- id: no-publish\n  match:\n    action: shell.exec\n    when: \"args.command.startsWith('npm publish')\"\n  effect: deny\n- id: no-env-read\n  match:\n    action: file.read\n    when: \"glob(args.path, '**/.env*')\"\n  effect: deny\n- id: no-secrets-write\n  match:\n    action: file.write\n    when: \"glob(args.path, 'secrets/**')\"\n  effect: deny\n```\n";
   let R: string;
   beforeAll(() => {
     R = tempDir();

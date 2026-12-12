@@ -91,7 +91,7 @@ answer names this file's rule and keeps both approver lists.
 - action: code.deploy.payments
   args: { environment: "staging" }
   expect: require_approval
-- action: git.push
+- action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny
 ```

@@ -130,7 +130,7 @@ A `deny` rule that matches still wins.
 | Claude Code tool | POLICY.md action | `args` |
 |---|---|---|
 | `Bash`, `PowerShell`, `Monitor` | `shell.exec`, for the whole command line and for each command found in it | `command` |
-| the same, for each `git push` found | `git.push`, once per ref pushed | `force`, `branch`, `remote` |
+| the same, for each `git push` found | `code.branch.push`, once per ref pushed | `force`, `branch`, `remote` |
 | the same, for files a command plainly writes or reads | `file.write`, `file.read` | `path` |
 | `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | `file.write` | `path` |
 | `Read` | `file.read` | `path` |
@@ -293,8 +293,8 @@ than the rule.
 | `shell.exec`, `when: "args.command.startsWith('terraform apply')"`, effect `require_approval` | `permissions.ask`: `Bash(terraform apply:*)` |
 | `file.read`, `when: "glob(args.path, 'secrets/**')"`, effect `deny` | `permissions.deny`: `Read(/secrets/**)` |
 | `file.write`, `when: "args.path == 'package-lock.json'"`, effect `require_approval` | `permissions.ask`: `Edit(/package-lock.json)` |
-| `git.push`, `when: "args.force"`, effect `deny` | `permissions.deny`: `Bash(git push --force*)` |
-| `git.push`, `when: "args.force && args.branch == 'main'"`, effect `deny` | `permissions.deny`: `Bash(git push --force origin main)`, `Bash(git push -f origin main)`, `Bash(git push --force-with-lease origin main)`, `Bash(git push origin +main)` |
+| `code.branch.push`, `when: "args.force"`, effect `deny` | `permissions.deny`: `Bash(git push --force*)` |
+| `code.branch.push`, `when: "args.force && args.branch == 'main'"`, effect `deny` | `permissions.deny`: `Bash(git push --force origin main)`, `Bash(git push -f origin main)`, `Bash(git push --force-with-lease origin main)`, `Bash(git push origin +main)` |
 
 Path entries start with `/`, which Claude Code reads as the project folder, so `Edit(/LICENSE)`
 does not also match `docs/LICENSE`. The force push entries for one branch match only those
