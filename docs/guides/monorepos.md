@@ -28,6 +28,8 @@ extends: ../../POLICY.md
 `extends` is a path relative to the folder file. A folder file:
 
 - may add `deny` and `require_approval` rules;
+- in spec 0.2, may only ask people the org file's rule for the same action already names, at
+  least as many of them, and for no longer (a validation error names the org rule);
 - must not add `auto_approve` rules (that is a validation error naming the parent);
 - must not set `default` (it uses the org file's);
 - must use rule `id` values that the parent does not use.
@@ -36,18 +38,18 @@ extends: ../../POLICY.md
 
 Each file is checked on its own: within a file, the first matching rule gives that file's
 answer. Across the chain, the strictest answer wins (`deny`, then `require_approval`, then
-`auto_approve`). If no file has a matching rule, the org file's `default` applies.
+`auto_approve`). When no rule in the org file matches, its `default` is its answer. (In spec 0.1
+the `default` counts only when no file has a matching rule.)
 
 So a folder file can tighten any action, even one the org file already decides. In the
 [platform team example](../../examples/platform-team/), the org file auto-approves
-`infra.plan`. The payments folder asks for approval when the plan targets the production
-payments workspace:
+`infra.scale.update`. The payments folder asks for approval when the change is in production:
 
 ```rules
-- id: payments-prod-plan
+- id: scale-production
   match:
-    action: infra.plan
-    when: "args.workspace == 'payments-prod'"
+    action: infra.scale.update
+    when: "args.environment == 'production'"
   effect: require_approval
   approvers: [group:payments]
   timeout: 1h
@@ -57,17 +59,20 @@ payments workspace:
 Its tests prove both sides:
 
 ```tests
-- action: infra.plan
-  args: { workspace: "payments-prod" }
+- action: infra.scale.update
+  args: { environment: "production" }
   expect: require_approval
-- action: infra.plan
-  args: { workspace: "payments-staging" }
+- action: infra.scale.update
+  args: { environment: "staging" }
   expect: auto_approve
 ```
 
-When the org file and a folder file give the same effect, the result names the folder
-file's rule and keeps both approver lists. In the example, a deploy of the payments service
-needs the platform group (org file) and the payments group (folder file).
+When the org file and a folder file give the same effect, the result names the folder file's
+rule and uses its approvers. In the example, the org file lets one person from payments or
+finance approve a refund, and the folder file asks for two people from payments. It could not
+name another group: that would let someone approve whom the org file never asked. If a service
+needs its own approvers, name them in the org file's rule. (In spec 0.1 the two lists are joined,
+and people from each must approve.)
 
 A folder file can never loosen the org file. An `auto_approve` rule in a folder file is a
 validation error, because the strictest answer would win anyway.

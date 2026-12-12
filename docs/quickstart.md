@@ -21,6 +21,10 @@ read (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.cursor/`, `.github/copilot-instruc
 and writes a starter `POLICY.md` that keeps their existing prose and adds two starter rules
 with tests. If a `POLICY.md` already exists, `init` leaves it alone.
 
+`init` writes `spec: "0.1"`. The [spec](spec.md) describes 0.2, the newer version, and lists
+[what changed](spec.md#what-changed-in-02). Both work, and everything on this page is the same in
+each.
+
 ## 2. Read it and add a rule
 
 Open `POLICY.md`. Prose is guidance. A fenced `rules` block holds rules a program can

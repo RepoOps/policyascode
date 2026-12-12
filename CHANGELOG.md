@@ -6,6 +6,20 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+0.3.0 was never published on npm. 0.4.0 includes everything listed under it.
+
+### Security
+
+- The hooks ignored a folder `POLICY.md` that had an error, without a word. A typing mistake in
+  any rule, or a folder file on another spec version than the org file, turned every `deny` and
+  `require_approval` rule of that folder off, and only the org file's rules applied. The Claude
+  Code and Cursor hooks now ask before each call in that folder and say what to fix, and the Codex
+  hook denies it. A file with no policy front matter and no `rules` block is still ignored, and no
+  longer hides the folder rules above it. Version 0.2.0 on npm has both problems. If you use
+  folder files, run `policyascode validate` on each one.
+
 ### Added
 
 - Spec 0.2 ([RFC 0001](rfcs/0001-spec-0.2.md)). A file opts in with `spec: "0.2"`. `env` is a word
@@ -13,13 +27,25 @@ All notable changes to this project are listed here. The format follows
   of an action key; `risk` takes four levels; a rule may have a `note`; the org file's `default`
   counts in every merge, so a folder rule cannot loosen it; front matter may hold the hub's
   settings sections, checked for shape. docs/spec.md has a table of every difference.
+- In a 0.2 file, a folder rule that asks for approval may ask only people the org rule for the
+  same action names, at least as many, and for no longer. Anything less is a validation error
+  that names the org rule. On a tie the folder rule's own approvers apply.
+- In a 0.2 file, `glob()` reads `./`, `//` and `..` as the plain path, and a `deny` or
+  `require_approval` rule on `etc/**` also holds `/etc`. An `auto_approve` rule does not reach it.
+- In a 0.2 file, `business_hours()`, `matches()` and the names only PromptCompute fills in are
+  accepted with a warning, and are false or null here.
 - One list of critical action keys, `critical-classes.v1.json`, written by PromptCompute, served
   at https://policyascode.com/critical-classes/v1.json and shipped in both packages. In a 0.2 file
   a rule that can auto-approve a listed key is an error.
 - `policyascode validate --for-push` also fails on what PromptCompute refuses at push: a
   `default: auto_approve` that reaches a critical key, a role it does not know, a duration
-  outside 1 second to 90 days, and a few more. Without the flag those are warnings in a 0.2 file.
-- `--env <word>` for `test`, `mcp` and `hook`.
+  outside 1 second to 90 days, a key that starts with `*.`, a `glob()` pattern that is not written
+  out, and its size limits. Without the flag those are warnings in a 0.2 file. With it, an old
+  action key is an error too, and a rule that reads `context` or an `env` the hub never has gets a
+  warning, because the hub takes such a rule and it never works there.
+- In a 0.2 file, `validate` warns when an `auto_approve` rule puts `!` before `env`, `context` or a
+  name only the hub fills in. A missing value then approves.
+- `--env <word>` for `test`, `mcp` and `hook`. In `mcp` it wins over an `env` the caller sends.
 - The JSON Schema for 0.2, at https://policyascode.com/schema/v0.2.json. The package ships the
   0.1 schema as `policy.schema.v0.1.json`.
 
@@ -29,9 +55,22 @@ All notable changes to this project are listed here. The format follows
   `loadSchema('0.1')` returns the old one.
 - A policy with no `spec`, or with `spec: "0.1"`, is read as in 0.3.0. A test compares the digest,
   the diagnostics and every decision of seven 0.2.0-era files with what 0.3.0 gave.
-- The examples are spec 0.2 files.
+- The examples are spec 0.2 files, and the action keys in them and in the docs are in
+  the PromptCompute catalog, apart from the old names.
+
+### Fixed
+
+- `policyascode learn` could copy the rest of a word after `terraform apply` or `vercel --prod`,
+  such as the value in `vercel --prod=x`. Each risky command now has a fixed name.
+- `policyascode learn` suggested `rm -rf` for an `rm -fr` command, and the rule did not match it.
+  The rule now covers each order of the two flags.
+- The Trust page and docs/trust.md say that `learn` can name branches, hosts, folders and files
+  from the logs. The managed devices guide says that Cowork blocks writes, and does not ask, when
+  only managed permission rules count.
 
 ## [0.3.0] - 2026-12-12
+
+Not published on npm. 0.4.0 includes it.
 
 ### Added
 

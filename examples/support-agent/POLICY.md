@@ -1,6 +1,6 @@
 ---
 policy: support-agent
-spec: "0.1"
+spec: "0.2"
 applies_to: [json]
 default:
   effect: require_approval
@@ -21,9 +21,8 @@ server with `policy_explain`.
 
 Refunds over $1,000 are never issued by the agent; it hands the ticket to a person. Over
 $100, a support lead approves, and finance hears about it after two hours. Small refunds
-still need one click from the support lead on duty. `payment.` is a critical class in
-v0.1: a rule that let the agent refund on its own would get a warning from the CLI, and
-PromptReports would still hold the refund for a person.
+still need one click from the support lead on duty. The CLI warns when
+a rule lets a `payment.` action through on its own.
 
 ```rules
 - id: refund-over-limit
@@ -47,7 +46,7 @@ PromptReports would still hold the refund for a person.
   match:
     action: payment.refund
   effect: require_approval
-  approvers: [role:support-lead-on-duty]
+  approvers: [group:support-lead-on-duty]
   timeout: 30m
   on_expire: reject
 ```
@@ -79,13 +78,13 @@ support lead. The agent never posts public statements.
 ## Account changes
 
 The agent may update a shipping address. A change to the email or phone on an account
-can hand the account to someone else, so a lead approves it. The agent never closes an
+can hand the account to someone else, so a lead approves it. The agent never deletes an
 account.
 
 ```rules
 - id: account-contact-change
   match:
-    action: account.update
+    action: crm.contact.update
     when: "args.field in ['email', 'phone']"
   effect: require_approval
   approvers: [group:support-leads]
@@ -94,12 +93,12 @@ account.
   risk: high
 - id: account-address
   match:
-    action: account.update
+    action: crm.contact.update
     when: "args.field == 'shipping_address'"
   effect: auto_approve
-- id: no-account-close
+- id: no-account-delete
   match:
-    action: account.close
+    action: account.delete
   effect: deny
 ```
 
@@ -121,15 +120,15 @@ account.
   expect: require_approval
 - action: comms.public_statement.publish
   expect: deny
-- action: account.update
+- action: crm.contact.update
   args: { field: "email" }
   expect: require_approval
-- action: account.update
+- action: crm.contact.update
   args: { field: "shipping_address" }
   expect: auto_approve
-- action: account.update
+- action: crm.contact.update
   args: { field: "name" }
   expect: require_approval
-- action: account.close
+- action: account.delete
   expect: deny
 ```

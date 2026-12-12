@@ -154,6 +154,23 @@ describe('B1: init --include-personal', () => {
   });
 });
 
+describe('risky commands have fixed names', () => {
+  it('a value joined to a risky word is never part of the rule', async () => {
+    for (const command of ['vercel --prod=Zq7secret', 'vercel --prod-Zq7', 'terraform apply=Zq7', 'terraform destroy-Zq7 x', 'npm publish=Zq7']) {
+      const r = await learn([command], 'rejected');
+      expect(r.out + r.policy, command).not.toMatch(/Zq7/i);
+    }
+  });
+
+  it('a rule for rm -fr matches rm -fr, and every order of the flags', async () => {
+    for (const command of ['rm -fr dist', 'rm -rf dist', 'rm -fR dist']) {
+      const p = patternFor({ action: 'shell.command.run', args: { command } })!;
+      for (const flags of ['-rf', '-fr', '-Rf', '-fR']) expect(p.when).toContain(`startsWith('rm ${flags} ')`);
+      expect((await learn([command], 'blocked')).policy).toContain("args.command.startsWith('rm -fr ')");
+    }
+  });
+});
+
 describe('S5: learn does not deny a whole program for one blocked command', () => {
   it('suggests nothing for a program that runs anything', async () => {
     expect(runsAnything('npx')).toBe(true);

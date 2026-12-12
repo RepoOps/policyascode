@@ -28,6 +28,8 @@ export interface CommandOptions {
   noTargetPackages?: boolean;
   /** validate: report what the hub refuses at push as an error. */
   forPush?: boolean;
+  /** validate: also print that default: auto_approve reaches critical keys. Other commands leave it out. */
+  showDefault?: boolean;
   /** test, mcp and hook: the word a spec 0.2 policy reads as `env`. */
   envWord?: string;
   /** build and diff: the command the claude-code hook entry runs. */
@@ -188,6 +190,8 @@ export async function loadOrReport(
   const extra = await extraTargets(policy);
   for (const d of policy.diagnostics) {
     if (d.severity === 'warning' && quietWarnings) continue;
+    // Most coding agent files have this default, so validate says it and build does not repeat it.
+    if (d.severity === 'warning' && d.code === 'critical/default' && !opts.showDefault) continue;
     // applies_to may name a target from a policyascode-target-<name> package.
     if (d.code === 'front-matter/unknown-target' && extra.some((n) => d.message.startsWith(`unknown target "${n}"`))) continue;
     opts.io.err(formatDiagnostic(d));

@@ -150,19 +150,27 @@ export function scopeFor(spec: Spec, input: EvalInput): Scope {
 
 /** True when a spec 0.1 rule matches. `evaluate` reads the policy's own spec version. */
 export function ruleMatches(rule: Pick<MergedRule, 'match'>, action: string, args: Record<string, unknown>, env: Record<string, unknown>): boolean {
-  return matchesIn(rule, action, { args, env });
+  return matchesIn({ ...rule, effect: 'auto_approve' }, action, { args, env });
 }
 
-function matchesIn(rule: Pick<MergedRule, 'match'>, action: string, scope: Scope): boolean {
+function matchesIn(rule: Pick<MergedRule, 'match' | 'effect'>, action: string, scope: Scope): boolean {
   if (!matchAction(rule.match.action, action)) return false;
   if (rule.match.when === undefined || rule.match.when === null || String(rule.match.when).trim() === '') return true;
-  return evaluateExpr(compiled(String(rule.match.when)), scope);
+  const when = compiled(String(rule.match.when));
+  const kept = evaluateExpr(when, scope);
+  if (scope.spec !== '0.2') return kept;
+  // glob() reads an absolute path two ways, with its leading slash and without it. A rule that
+  // denies or asks matches on either, and one that approves only on both, also under a "!". So
+  // a slash is never a way around a hold and never a way into an approval.
+  const dropped = evaluateExpr(when, { ...scope, dropSlash: true });
+  return rule.effect === 'auto_approve' ? kept && dropped : kept || dropped;
 }
 
 /**
  * Each file is checked on its own and its first matching rule is that file's answer. Across the
- * extends chain the strictest answer wins; on a tie the deepest file's rule is reported and the
- * approver lists are combined.
+ * extends chain the strictest answer wins; on a tie the deepest file's rule is reported. In spec
+ * 0.1 the approver lists are then combined. In 0.2 the rule's own list is used, because validation
+ * holds a child rule to the approvers of every rule above it (see routeLoosening in merge/).
  *
  * The org file's `default` (or require_approval with rule "(no rule)" when it sets none) answers
  * when no rule does. In spec 0.1 that is only when no file has a matching rule. In spec 0.2 the
@@ -191,11 +199,11 @@ export function evaluate(
   for (const m of matches) if (STRICTNESS[m.effect] >= STRICTNESS[best.effect]) best = m;
   const orgDefault = spec !== '0.1' && !orgAnswered ? fallback : undefined;
   if (orgDefault && STRICTNESS[orgDefault.effect] > STRICTNESS[best.effect]) return { ...orgDefault, matches };
+  if (spec !== '0.1') return { effect: best.effect, rule: best.id, approvers: [...(best.approvers ?? [])], matched: best, matches };
   const approvers: string[] = [];
-  const add = (list: readonly string[] | undefined) => {
-    for (const a of list ?? []) if (!approvers.includes(a)) approvers.push(a);
-  };
-  for (const m of [...matches].reverse()) if (m.effect === best.effect) add(m.approvers);
-  if (orgDefault && orgDefault.effect === best.effect) add(orgDefault.approvers);
+  for (const m of [...matches].reverse()) {
+    if (m.effect !== best.effect) continue;
+    for (const a of m.approvers ?? []) if (!approvers.includes(a)) approvers.push(a);
+  }
   return { effect: best.effect, rule: best.id, approvers, matched: best, matches };
 }

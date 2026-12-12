@@ -1,24 +1,25 @@
 ---
 policy: acme-payments
-spec: "0.1"
+spec: "0.2"
 extends: ../../POLICY.md
 ---
 
 # Payments service
 
 This folder file extends the org file. The org file and this file are each checked on
-their own, and the stricter answer wins. Rules here can only deny or ask for approval, so
-they can tighten the org file and never loosen it.
+their own, and the stricter answer wins. A rule here may only deny, or ask for approval from
+people the org rule for the same action already names. So this file can tighten the org file
+and never loosen it.
 
 ## Money movement
 
-Agents never create payouts from this repo. Any change to payment settings needs two
-people from the payments group.
+Agents never create payouts from this repo. The org file lets one person from payments or
+finance approve a refund or a charge. Here it takes two people from payments.
 
 ```rules
 - id: no-payouts
   match:
-    action: payout.*
+    action: payment.payout.create
   effect: deny
 - id: payment-changes
   match:
@@ -33,64 +34,61 @@ people from the payments group.
 
 ## Infrastructure
 
-The org file lets agents run `infra.plan` without asking. Here, a plan against the
-production payments workspace reads live payment state, so it needs a person from the
-payments group. Never apply to that workspace from an agent session.
+The org file lets agents change the size of a service without asking. In production this
+service moves money, so a person from the payments group decides. Never create or change
+production infrastructure from an agent session.
 
 ```rules
-- id: payments-prod-plan
+- id: scale-production
   match:
-    action: infra.plan
-    when: "args.workspace == 'payments-prod'"
+    action: infra.scale.update
+    when: "args.environment == 'production'"
   effect: require_approval
   approvers: [group:payments]
   timeout: 1h
   on_expire: reject
-- id: no-prod-apply
+- id: no-production-infra
   match:
-    action: infra.apply
-    when: "args.workspace == 'payments-prod'"
+    action: infra.provision
+    when: "args.environment == 'production'"
   effect: deny
 ```
 
 ## Deploys
 
-The org file already asks the platform group about deploys. For this service, someone
-from the payments group must approve too. When both files give the same effect, the
-answer names this file's rule and keeps both approver lists.
+The org file asks the release group about a production deploy. Agents do not deploy this
+service to production at all; a person does it from the release page.
 
 ```rules
-- id: payments-deploy
+- id: no-production-deploy
   match:
     action: code.deploy.*
-  effect: require_approval
-  approvers: [group:payments]
-  timeout: 1h
-  on_expire: reject
-  risk: critical
+    when: "args.environment == 'production'"
+  effect: deny
 ```
 
 ```tests
-- action: payout.create
+- action: payment.payout.create
   args: { amount: 100 }
   expect: deny
-- action: payment.settings.update
+- action: payment.refund
+  args: { amount: 20 }
   expect: require_approval
-- action: infra.apply
-  args: { workspace: "payments-prod" }
+- action: infra.provision
+  args: { environment: "production" }
   expect: deny
-- action: infra.apply
-  args: { workspace: "payments-staging" }
-  expect: require_approval
-- action: infra.plan
-  args: { workspace: "payments-prod" }
-  expect: require_approval
-- action: infra.plan
-  args: { workspace: "payments-staging" }
-  expect: auto_approve
-- action: code.deploy.payments
+- action: infra.provision
   args: { environment: "staging" }
   expect: require_approval
+- action: infra.scale.update
+  args: { environment: "production" }
+  expect: require_approval
+- action: infra.scale.update
+  args: { environment: "staging" }
+  expect: auto_approve
+- action: code.deploy.production
+  args: { environment: "production" }
+  expect: deny
 - action: code.branch.push
   args: { force: true, branch: "main" }
   expect: deny

@@ -1,7 +1,7 @@
 {
  "format": "policyascode-vectors/v1",
  "spec": "0.2",
- "about": "Cases the PromptCompute hub and the policyascode CLI decide the same way. The source is packages/policy/schema in promptcompute.ai; the CLI copies it. A rule of \"default\" is the file's default. An overlay is a file under the first one. seconds null means the hub refuses the duration. push true marks a check the hub makes at push and the CLI only with validate --for-push.",
+ "about": "Cases the PromptCompute hub and the policyascode CLI decide the same way. The source is packages/policy/schema in promptcompute.ai; the CLI copies it. A rule of \"default\" is the file's default. An overlay is a file under the first one. seconds null means the hub refuses the duration. push true marks a check the hub makes at push and the CLI only with validate --for-push. A validate case with an overlay checks that overlay against the policy above it. expect.route is the route the answer asks on.",
  "decide": [
   {
    "name": "equals (1)",
@@ -3016,6 +3016,1563 @@
     "effect": "deny",
     "rule": "team"
    }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "//etc//passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (4)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (5)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/var/../etc/./passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (6)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a deny on a relative pattern also holds for the absolute path (7)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/var/etc/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a rule that asks reads the path as a deny does (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a rule that asks reads the path as a deny does (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "an auto_approve on a relative pattern never passes the absolute path (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "an auto_approve on a relative pattern never passes the absolute path (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "an auto_approve on a relative pattern never passes the absolute path (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "./etc//passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "an auto_approve on a relative pattern never passes the absolute path (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "var/../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "an auto_approve on a relative pattern never passes the absolute path (5)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "an auto_approve on a relative pattern never passes the absolute path (6)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, deny (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, deny (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, deny (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, require_approval (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, require_approval (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, require_approval (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ]
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, auto_approve (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, auto_approve (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a pattern with a leading slash is for absolute paths only, auto_approve (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '/etc/**')"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/../etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "an auto_approve outside a folder never passes that folder's absolute path (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'etc/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "an auto_approve outside a folder never passes that folder's absolute path (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'etc/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "an auto_approve outside a folder never passes that folder's absolute path (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'etc/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "src/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "an auto_approve outside a folder never passes that folder's absolute path (4)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'etc/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/src/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny outside a folder holds for that folder's absolute path (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'src/**'))"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/src/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a deny outside a folder holds for that folder's absolute path (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'src/**'))"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "src/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a deny outside a folder holds for that folder's absolute path (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "!(glob(args.path, 'src/**'))"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "docs/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "every glob() in a condition reads the path the same way, deny (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**') && !(glob(args.path, 'etc/public/**'))"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "every glob() in a condition reads the path the same way, deny (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**') && !(glob(args.path, 'etc/public/**'))"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/public/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "every glob() in a condition reads the path the same way, deny (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**') && !(glob(args.path, 'etc/public/**'))"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/public/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "every glob() in a condition reads the path the same way, auto_approve (1)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**') && !(glob(args.path, 'etc/public/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "every glob() in a condition reads the path the same way, auto_approve (2)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**') && !(glob(args.path, 'etc/public/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/passwd"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "every glob() in a condition reads the path the same way, auto_approve (3)",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'etc/**') && !(glob(args.path, 'etc/public/**'))"
+      },
+      "effect": "auto_approve"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "etc/public/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "the pattern is read as a plain path too (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, './a//b/../c/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/c/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "the pattern is read as a plain path too (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, './a//b/../c/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/b/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "the pattern is read as a plain path too (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, './a//b/../c/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/a/c/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a .. after a wildcard in a pattern stays as it is written (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'a/*/../c')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/c"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a .. after a wildcard in a pattern stays as it is written (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'a/*/../c')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/b/c"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a leading .. in a relative path stays (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '../x')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "../x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a leading .. in a relative path stays (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '../x')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "a leading .. in a relative path stays (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '../x')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/../../x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "backslashes and drive letters are ordinary characters (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'C:/x/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "C:/x/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "backslashes and drive letters are ordinary characters (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'C:/x/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "C:\\\\x\\\\a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "auto_approve",
+    "rule": "default"
+   }
+  },
+  {
+   "name": "backslashes and drive letters are ordinary characters (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, 'C:/x/**')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/C:/x/a"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a star can be an empty segment, so a deny on it holds for a file at the root (1)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '*/x')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/a/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a star can be an empty segment, so a deny on it holds for a file at the root (2)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '*/x')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "a star can be an empty segment, so a deny on it holds for a file at the root (3)",
+   "policy": {
+    "default": {
+     "effect": "auto_approve"
+    },
+    "rules": [
+     {
+      "id": "r",
+      "match": {
+       "action": "a.b",
+       "when": "glob(args.path, '*/x')"
+      },
+      "effect": "deny"
+     }
+    ]
+   },
+   "action": "a.b",
+   "args": {
+    "path": "a/x"
+   },
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "deny",
+    "rule": "r"
+   }
+  },
+  {
+   "name": "on a tie the overlay's route is used, and the lists are not joined",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner",
+       "role:admin"
+      ],
+      "required_approvals": 1,
+      "timeout": "4h"
+     }
+    ]
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "pay.refund"
+       },
+       "effect": "require_approval",
+       "approvers": [
+        "role:owner"
+       ],
+       "required_approvals": 1,
+       "timeout": "2h"
+      }
+     ]
+    }
+   ],
+   "action": "pay.refund",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "team",
+    "route": {
+     "approvers": [
+      "role:owner"
+     ],
+     "required_approvals": 1,
+     "timeout_seconds": 7200
+    }
+   }
+  },
+  {
+   "name": "on a tie the overlay may ask for more approvals",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner",
+       "role:admin"
+      ],
+      "required_approvals": 1,
+      "timeout": "4h"
+     }
+    ]
+   },
+   "overlays": [
+    {
+     "rules": [
+      {
+       "id": "team",
+       "match": {
+        "action": "pay.refund"
+       },
+       "effect": "require_approval",
+       "approvers": [
+        "role:owner",
+        "role:admin"
+       ],
+       "required_approvals": 2,
+       "timeout": "4h"
+      }
+     ]
+    }
+   ],
+   "action": "pay.refund",
+   "args": {},
+   "env": "production",
+   "context": {},
+   "expect": {
+    "effect": "require_approval",
+    "rule": "team",
+    "route": {
+     "approvers": [
+      "role:owner",
+      "role:admin"
+     ],
+     "required_approvals": 2,
+     "timeout_seconds": 14400
+    }
+   }
   }
  ],
  "validate": [
@@ -3390,6 +4947,375 @@
        "action": "code.deploy.staging"
       },
       "effect": "auto_approve"
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "an overlay that asks as much as the org",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "ok": true
+  },
+  {
+   "name": "an overlay with fewer approvals",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 1,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an overlay with an approver the org does not name",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:admin"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an overlay that waits longer",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "5h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an overlay that rejects where the org denies",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "reject"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an overlay that escalates to someone the org does not reach",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny",
+      "escalate": [
+       {
+        "after": "1h",
+        "to": [
+         "role:admin"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "an overlay looser than the org default",
+   "policy": {
+    "default": {
+     "effect": "require_approval",
+     "approvers": [
+      "role:owner"
+     ],
+     "required_approvals": 2,
+     "timeout": "4h",
+     "on_expire": "deny"
+    },
+    "rules": []
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "pay.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 1,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "two globs that meet are compared",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "*.refund"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 1,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "ok": false
+  },
+  {
+   "name": "two globs that do not meet are not compared",
+   "policy": {
+    "default": {
+     "effect": "deny"
+    },
+    "rules": [
+     {
+      "id": "org",
+      "match": {
+       "action": "pay.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 2,
+      "timeout": "4h",
+      "on_expire": "deny"
+     }
+    ]
+   },
+   "overlay": {
+    "rules": [
+     {
+      "id": "team",
+      "match": {
+       "action": "crm.*"
+      },
+      "effect": "require_approval",
+      "approvers": [
+       "role:owner"
+      ],
+      "required_approvals": 1,
+      "timeout": "4h",
+      "on_expire": "deny"
      }
     ]
    },

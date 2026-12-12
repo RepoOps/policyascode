@@ -38,7 +38,11 @@ export function createPolicyServer(opts: ServerOptions): McpServer {
   const answerLocal = (input: { action: string; args?: Record<string, unknown>; env?: Record<string, unknown> | string; context?: Record<string, unknown> }): Local => {
     const policy = load();
     if (hasErrors(policy)) return { ok: false, error: `POLICY.md has errors:\n${problems(policy)}` };
-    const env = input.env ?? opts.env;
+    // --env names the environment this server runs in, so a caller cannot change it.
+    const env = opts.env ?? input.env;
+    if (policy.spec !== '0.1' && env !== undefined && typeof env !== 'string') {
+      return { ok: false, error: 'env is a word in this spec 0.2 POLICY.md, such as production. Send the map as context.' };
+    }
     return { ok: true, result: explain(policy, { action: input.action, args: input.args ?? {}, ...(env !== undefined ? { env } : {}), ...(input.context ? { context: input.context } : {}) }) as unknown as Record<string, unknown> };
   };
   const answer = (value: Record<string, unknown>) => ({

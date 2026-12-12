@@ -26,19 +26,25 @@ const quote = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'
 /** Commands that only look around. A tool call that also runs something else is about that. */
 const QUIET = new Set(['cd', 'echo', 'ls', 'dir', 'pwd', 'cat', 'head', 'tail', 'grep', 'rg', 'find', 'true', 'false', 'test', 'sleep', 'export', 'set', 'printf', 'which', 'wc', 'sort', 'uniq', 'Get-ChildItem', 'Get-Content', 'Write-Output', 'Write-Host', 'Select-Object', 'Where-Object']);
 
-/** Commands that change or remove things outside the edit loop, and the prefix a rule names. */
-const RISKY: Array<[RegExp, string]> = [
-  [/^npm publish\b/, 'npm publish'],
-  [/^pnpm publish\b/, 'pnpm publish'],
-  [/^yarn npm publish\b/, 'yarn npm publish'],
-  [/^rm -(rf|fr|Rf)\b/, 'rm -rf'],
-  [/^git reset --hard\b/, 'git reset --hard'],
-  [/^git clean -[a-z]*f/, 'git clean'],
-  [/^terraform (apply|destroy)\b/, ''],
-  [/^kubectl delete\b/, 'kubectl delete'],
-  [/^vercel (deploy )?--prod\b/, ''],
-  [/^gh release create\b/, 'gh release create'],
-  [/^gh repo delete\b/, 'gh repo delete'],
+/**
+ * Commands that change or remove things outside the edit loop, and the prefixes a rule names.
+ * Each prefix is written here, never cut from the command, which may hold a value.
+ */
+const RISKY: Array<[RegExp, string[]]> = [
+  [/^npm publish(\s|$)/, ['npm publish']],
+  [/^pnpm publish(\s|$)/, ['pnpm publish']],
+  [/^yarn npm publish(\s|$)/, ['yarn npm publish']],
+  // The four ways to write it, so the rule covers the one that ran.
+  [/^rm -(rf|fr|Rf|fR)(\s|$)/, ['rm -rf', 'rm -fr', 'rm -Rf', 'rm -fR']],
+  [/^git reset --hard(\s|$)/, ['git reset --hard']],
+  [/^git clean -[a-z]*f/, ['git clean']],
+  [/^terraform apply(\s|$)/, ['terraform apply']],
+  [/^terraform destroy(\s|$)/, ['terraform destroy']],
+  [/^kubectl delete(\s|$)/, ['kubectl delete']],
+  [/^vercel --prod(\s|$)/, ['vercel --prod']],
+  [/^vercel deploy --prod(\s|$)/, ['vercel deploy --prod']],
+  [/^gh release create(\s|$)/, ['gh release create']],
+  [/^gh repo delete(\s|$)/, ['gh repo delete']],
 ];
 
 interface Pattern {
@@ -73,11 +79,12 @@ export function patternFor(a: Pick<SeenAction, 'action' | 'args'>): Pattern | un
     case 'shell.command.run': {
       const command = String(args.command ?? '');
       const risky = RISKY.find(([re]) => re.test(command));
-      const prefix = risky ? risky[1] || words(command).slice(0, 2).join(' ') : commandPrefix(command);
+      const prefixes = risky ? risky[1] : [commandPrefix(command)];
+      const prefix = prefixes[0]!;
       // A rule and its test name the command prefix (the program, and the subcommand for git, npm
       // and the like) and nothing else from the command line, which can carry a password or a token.
       if (!prefix || hasSecret(prefix)) return undefined;
-      return { key: `shell ${prefix}`, action: 'shell.command.run', when: prefixWhen(prefix), label: prefix, phrase: `\`${prefix}\``, sample: { command: prefix }, ...(risky || namesOneAction(prefix) ? {} : { wide: true }) };
+      return { key: `shell ${prefix}`, action: 'shell.command.run', when: prefixes.map(prefixWhen).join(' || '), label: prefix, phrase: `\`${prefix}\``, sample: { command: prefix }, ...(risky || namesOneAction(prefix) ? {} : { wide: true }) };
     }
     case 'code.branch.push':
     case 'git.push':

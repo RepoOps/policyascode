@@ -1,4 +1,4 @@
-import { matchAction, parseExpr, patternsOverlap, type Expr } from '../eval/index.js';
+import { HOSTED_FUNCTIONS, matchAction, parseExpr, patternsOverlap, type Expr } from '../eval/index.js';
 import type { Rule } from '../types.js';
 
 /**
@@ -96,6 +96,8 @@ function fieldsRead(e: Expr): { args: Set<string>; env: boolean } {
         walk(n.index);
         return;
       case 'call':
+        // A function only the hub runs decides nothing here.
+        if ((HOSTED_FUNCTIONS as readonly string[]).includes(n.name)) out.env = true;
         if (n.target) walk(n.target);
         n.args.forEach(walk);
         return;

@@ -1,6 +1,6 @@
 ---
 policy: regulated-bank-eng
-spec: "0.1"
+spec: "0.2"
 default:
   effect: deny
 ---
@@ -55,7 +55,7 @@ one of them from compliance, and expire as a denial.
   timeout: 1d
   escalate:
     - after: 4h
-      to: [role:cto, group:compliance]
+      to: [group:cto, group:compliance]
   on_expire: deny
   risk: critical
 - id: deploys
@@ -90,7 +90,7 @@ security.
   on_expire: deny
 - id: no-credentials
   match:
-    action: credentials.*
+    action: infra.secret.*
   effect: deny
 - id: access-requests
   match:
@@ -127,7 +127,7 @@ security.
   expect: require_approval
 - action: database.migration.run
   expect: require_approval
-- action: code.deploy.core
+- action: code.deploy.production
   expect: require_approval
 - action: data.export.bulk
   args: { pii: true }
@@ -135,7 +135,7 @@ security.
 - action: data.export.bulk
   args: { pii: false }
   expect: require_approval
-- action: credentials.read
+- action: infra.secret.rotate
   expect: deny
 - action: comms.public_statement.publish
   expect: deny

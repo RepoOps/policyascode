@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { parsePolicy } from '../parse/index.js';
-import { specOf, validateParsed } from '../schema/index.js';
+import { canonicalAction, matchAction, patternsOverlap } from '../eval/index.js';
+import { durationSeconds, specOf, validateParsed } from '../schema/index.js';
 import type {
   Diagnostic,
   Effect,
+  Loc,
   MergedPolicy,
   MergedRule,
   MergedTest,
@@ -68,12 +70,17 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
       diagnostics.push({ ...(p.frontMatterKeyLocs['spec#value'] ?? { file: p.file, line: 1, column: 1 }), severity: 'error', code: 'extends/spec', message: `this file is spec "${own}" and ${rootParsed.file} is spec "${spec}"; every file in an extends chain must use the same spec (a file with no "spec" is 0.1)` });
     }
   }
+  if (opts.forPush && chain.length > 2) {
+    const p = chain[2]!;
+    diagnostics.push({ ...(p.frontMatterKeyLocs['extends#value'] ?? { file: p.file, line: 1, column: 1 }), severity: 'error', code: 'push/overlays', message: `the hub takes an org file and one file that extends it, and this chain has ${chain.length} files` });
+  }
   const nameOf = (p: ParsedPolicy) => (typeof p.frontMatter.policy === 'string' ? p.frontMatter.policy : p.file);
 
   const rules: MergedRule[] = [];
   const sections: Array<Section & { file: string }> = [];
   const ids = new Map<string, string>();
   const layers: MergedPolicy['layers'] = [];
+  const children: Array<{ rule: MergedRule; depth: number; loc: Loc }> = [];
   chain.forEach((p, depth) => {
     const parentName = depth > 0 ? nameOf(chain[depth - 1]!) : undefined;
     if (depth > 0 && p.frontMatter.default !== undefined) {
@@ -105,6 +112,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
       };
       rules.push(rule);
       layer.rules.push(rule);
+      if (depth > 0 && rule.effect === 'require_approval') children.push({ rule, depth, loc: r.keyLocs['approvers'] ?? r.loc });
     }
   });
 
@@ -130,6 +138,13 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
     def = { ...pickRule({ ...rootDefault, id: '(default)', match: { action: '*' } } as Rule), file: rootParsed.file, policy: nameOf(rootParsed) };
   }
 
+  if (spec !== '0.1') {
+    for (const { rule, depth, loc } of children) {
+      const found = routeLoosening(rule, layers.slice(0, depth), def);
+      if (found) diagnostics.push({ ...loc, severity: 'error', code: 'merge/loosen', message: `rule "${rule.id}" asks less than ${found.over}: ${found.why}. A folder file may only deny, or ask the same people at least as often` });
+    }
+  }
+
   let appliesTo: string[] | undefined;
   for (const p of chain) if (Array.isArray(p.frontMatter.applies_to)) appliesTo = p.frontMatter.applies_to as string[];
 
@@ -148,6 +163,56 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
     diagnostics: sortDiagnostics(diagnostics),
   };
   return { ...merged, digest: digestOf(merged) };
+}
+
+/** The hub's values for a rule that leaves these out. */
+const DEFAULT_WAIT = '24h';
+const DEFAULT_APPROVERS = ['role:owner', 'role:admin', 'role:approver'];
+
+/** True when a pattern matches every key another one does. It reads only what it can prove. */
+function covers(rule: string, pattern: string): boolean {
+  if (!pattern.includes('*')) return matchAction(rule, pattern);
+  return rule === '*' || (rule.endsWith('.*') && pattern.startsWith(rule.slice(0, -1)));
+}
+
+/**
+ * Why a folder file's require_approval rule asks less than a rule above it for some of the same
+ * actions, or undefined (spec 0.2). On a tie the folder rule's route is the one used, so it must
+ * ask the same people, as often, with no more time, and escalate to no one else. In each file
+ * above, the rules that count are those that overlap it, up to the first with no `when` that
+ * covers it, and then the org default. The hub checks an overlay the same way.
+ */
+function routeLoosening(rule: MergedRule, above: MergedPolicy['layers'], def: MergedPolicy['default']): { over: string; why: string } | undefined {
+  type Route = Pick<Rule, 'effect' | 'approvers' | 'required_approvals' | 'timeout' | 'escalate' | 'on_expire'>;
+  const people = (r: Route) => r.approvers ?? DEFAULT_APPROVERS;
+  const everyone = (r: Route) => [...people(r), ...(r.escalate ?? []).flatMap((e) => e.to)];
+  const wait = (r: Route) => durationSeconds(r.timeout ?? DEFAULT_WAIT);
+  const extra = (a: string[], b: string[]) => a.filter((x) => !b.includes(x));
+  const why = (up: Route): string | undefined => {
+    const who = extra(people(rule), people(up));
+    if (who.length) return `it names ${who.join(', ')}, and the approvers there are ${people(up).join(', ')}`;
+    if ((rule.required_approvals ?? 1) < (up.required_approvals ?? 1)) return `it needs ${rule.required_approvals ?? 1} approval${(rule.required_approvals ?? 1) === 1 ? '' : 's'}, not ${up.required_approvals}`;
+    const later = extra(everyone(rule), everyone(up));
+    if (later.length) return `it escalates to ${later.join(', ')}, who are not asked there`;
+    if (up.on_expire === 'deny' && rule.on_expire !== 'deny') return 'it does not deny when the time runs out';
+    if (wait(rule) > wait(up)) return `it waits ${rule.timeout ?? DEFAULT_WAIT}, longer than ${up.timeout ?? DEFAULT_WAIT}`;
+    return undefined;
+  };
+  for (const [i, layer] of above.entries()) {
+    let settled = false;
+    for (const up of layer.rules) {
+      if (!patternsOverlap(canonicalAction(up.match.action), canonicalAction(rule.match.action))) continue;
+      const w = up.effect === 'require_approval' ? why(up) : undefined;
+      if (w) return { over: `rule "${up.id}" in ${up.file}`, why: w };
+      settled = !up.match.when && covers(up.match.action, rule.match.action);
+      if (settled) break;
+    }
+    if (i === 0 && !settled && def?.effect === 'require_approval') {
+      const w = why(def);
+      if (w) return { over: `the default in ${def.file}`, why: w };
+    }
+  }
+  return undefined;
 }
 
 function pickRule(b: Rule): Rule {
