@@ -36,7 +36,7 @@ const ARGS = [
 /** Digest, diagnostics and every decision for one file. `api` is the package's exports. */
 export function record(api, file) {
   const p = api.loadPolicy(file, { cwd: here });
-  const actions = [...new Set([...p.rules.map((r) => r.match.action.replace('*', 'x')), ...p.tests.map((t) => t.action), 'git.push', 'code.branch.push', 'shell.exec', 'shell.command.run', 'thing.unknown', 'code.deploy.production', 'mcp.github.create_issue'])].sort();
+  const actions = [...new Set([...p.rules.map((r) => r.match.action.replaceAll('*', 'x')), ...p.tests.map((t) => t.action), 'git.push', 'code.branch.push', 'shell.exec', 'shell.command.run', 'thing.unknown', 'code.deploy.production', 'mcp.github.create_issue'])].sort();
   const decisions = {};
   for (const action of actions) {
     const seen = {};

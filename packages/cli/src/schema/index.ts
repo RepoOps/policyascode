@@ -58,9 +58,16 @@ export function specOf(p: ParsedPolicy): Spec | undefined {
 /** Seconds in a duration such as 1h30m. */
 export function durationSeconds(d: string): number {
   const unit: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86_400, w: 604_800 };
-  let n = 0;
-  for (const m of d.matchAll(/([0-9]+)([smhdw])/g)) n += Number(m[1]) * unit[m[2]!]!;
-  return n;
+  let total = 0;
+  let digits = 0;
+  for (const c of d) {
+    if (c >= '0' && c <= '9') digits = digits * 10 + Number(c);
+    else {
+      total += digits * (unit[c] ?? 0);
+      digits = 0;
+    }
+  }
+  return total;
 }
 
 /** Validate one parsed file. Merge checks (extends, duplicate ids across files) live in merge/. */
