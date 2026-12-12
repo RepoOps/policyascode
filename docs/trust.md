@@ -19,6 +19,7 @@ The CLI and the hook have no telemetry. Only `say` makes a network call: it send
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code` | One tool call from Claude Code on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to Claude Code |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
+| `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 
 `npx policyascode` downloads the package from the npm registry the first time you run it.

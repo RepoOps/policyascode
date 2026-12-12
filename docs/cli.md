@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, validate, mcp, hook and preview, and policy.config.ts.
+description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, learn, validate, mcp, hook and preview, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -155,6 +155,53 @@ next save can fix them. It never rebuilds because of a file it wrote itself. Pre
 stop.
 
 `watch` works offline. It reads and writes local files only and makes no network call.
+
+## learn
+
+```sh
+policyascode learn
+policyascode learn --days 7
+policyascode learn --write
+```
+
+| Flag | Meaning |
+|---|---|
+| `--days <n>` | Read sessions from the last `n` days. Default 14. A busy machine can hold gigabytes of logs a week, so a longer window takes longer. |
+| `--write` | Add the suggested rules and tests to `POLICY.md` in a section named "Suggested by policyascode learn". Without it, `learn` only prints. |
+
+`learn` reads the session logs your agents already keep on this machine and suggests rules
+from what they did in this repository. It reads:
+
+- Claude Code: `~/.claude/projects/<folder>/*.jsonl`, only the folders for this repository
+  and the folders inside it. For each tool call the log records who decided it: a person who
+  said yes or no, a settings entry or hook that stopped it, or nothing at all.
+- Codex: `~/.codex/sessions/**/rollout-*.jsonl` whose working folder is inside this
+  repository. These logs hold the commands Codex ran and the files it changed, but no
+  approvals, so every Codex action counts as one an agent took.
+
+It suggests three kinds of rule:
+
+| Seen in the logs | Suggested rule |
+|---|---|
+| A person said no to a call | `require_approval` for that command, push or folder |
+| A Claude Code permission entry stopped a call | `deny`, so every agent gets the same rule |
+| A risky command ran with no rule (`npm publish`, `rm -rf`, `git reset --hard`, `git clean`, `terraform apply`, `kubectl delete`, a force push, a write to `.env` or `.github/workflows/`) | `require_approval` |
+
+Calls the Claude Code auto mode classifier or a built-in safety check stopped do not become
+rules: those checks judge each call on its own, so a block says nothing general. Hook
+blocks do not either, because a hook often blocks for a reason outside the call. When a
+person or a rule turns down a whole command line, `learn` names one action from it: the push
+when there is one, else the first command. Commands
+that only look around (`ls`, `cat`, `grep` and the like) are skipped. Each suggestion has
+tests made from the actions seen, and `learn` keeps it only when the current policy does
+not already decide those actions as strictly, and when the rule, added at the end of the
+policy, passes its own tests. A `require_approval` suggestion names `role:maintainer`;
+change it to your own approvers.
+
+Everything happens on this machine. `learn` reads local files, sends nothing, and writes
+only with `--write`. The suggestions can quote commands from your sessions, so read them
+before you commit them. With a `policy.config.ts`, copy the rules you want into it;
+`--write` only edits a `POLICY.md`.
 
 ## The policy as code: policy.config.ts
 
