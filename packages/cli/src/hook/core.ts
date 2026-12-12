@@ -544,6 +544,22 @@ export const CLAUDE_HOST: HookHost = { hookFile: '.claude/settings.json' };
 
 const ask = (reason: string): HookVerdict => ({ effect: 'ask', reason });
 
+/**
+ * True when a POLICY.md that does not load is meant for policyascode: its front matter names a
+ * policy, a parent or a spec, or it has a rules block. Another document with the same name, such
+ * as a privacy policy, is left alone. A file that cannot be read counts, because it could be one.
+ */
+function looksLikePolicy(abs: string): boolean {
+  let text: string;
+  try {
+    text = readFileSync(abs, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  } catch {
+    return true;
+  }
+  const front = text.startsWith('---\n') ? (text.slice(4).split(/^---\s*$/m)[0] ?? '') : '';
+  return /^\s*["']?(policy|extends|spec)["']?\s*:/m.test(front) || /^\s*(`{3,}|~{3,})\s*rules\b/m.test(text);
+}
+
 /** Every string a code.branch.push rule compares to, so an unknown branch is checked against each. */
 function branchCandidates(policy: MergedPolicy, current: string | undefined): Array<string | undefined> {
   const out = new Set<string | undefined>([undefined, 'main', 'master']);
@@ -606,6 +622,9 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
 
   // A folder POLICY.md counts only when its extends chain reaches the session's org file, so a
   // file dropped into a folder can add rules but never replace the policy.
+  // One that cannot be loaded may hold a rule for this call, so the call asks first, as it does
+  // when the session's own file is broken. Its reason is kept here.
+  let broken: string | undefined;
   const nearCache = new Map<string, string>();
   const policyFor = (dir: string | undefined): Loaded => {
     if (!dir || relativeInside(dir, session.root) === undefined) return session;
@@ -616,7 +635,10 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     }
     if (!near || samePath(near, entry, ci)) return session;
     const l = load(near, cache);
-    if (typeof l === 'string') return session;
+    if (typeof l === 'string') {
+      if (looksLikePolicy(near)) broken ??= `policyascode: ${l} Until then every tool call in that folder asks first.`;
+      return session;
+    }
     return l.files.some((f) => samePath(f, sessionOrg, ci)) ? l : session;
   };
 
@@ -750,6 +772,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
   }
 
   if (best?.decision.effect === 'deny') return output(best);
+  if (broken) return ask(broken);
   if (builtIn) return ask(builtIn.reason);
   return best ? output(best) : undefined;
 }

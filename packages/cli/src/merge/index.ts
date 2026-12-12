@@ -70,6 +70,10 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
       diagnostics.push({ ...(p.frontMatterKeyLocs['spec#value'] ?? { file: p.file, line: 1, column: 1 }), severity: 'error', code: 'extends/spec', message: `this file is spec "${own}" and ${rootParsed.file} is spec "${spec}"; every file in an extends chain must use the same spec (a file with no "spec" is 0.1)` });
     }
   }
+  if (opts.forPush && chain.length > 2) {
+    const p = chain[2]!;
+    diagnostics.push({ ...(p.frontMatterKeyLocs['extends#value'] ?? { file: p.file, line: 1, column: 1 }), severity: 'error', code: 'push/overlays', message: `the hub takes an org file and one file that extends it, and this chain has ${chain.length} files` });
+  }
   const nameOf = (p: ParsedPolicy) => (typeof p.frontMatter.policy === 'string' ? p.frontMatter.policy : p.file);
 
   const rules: MergedRule[] = [];

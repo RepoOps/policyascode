@@ -4,7 +4,7 @@ import { packageRoot } from '../version.js';
 import type { Diagnostic, Effect, Loc, ParsedPolicy, ParsedRule, RuleBody, Spec } from '../types.js';
 import { EFFECTS, SPECS } from '../types.js';
 import { checkActionPattern, oldKeysIn, OLD_ACTION_KEYS } from '../eval/index.js';
-import { checkExpr, hostedIn, parseExpr, rootNames, ExprError } from '../eval/expr.js';
+import { checkExpr, hostedIn, parseExpr, rootNames, ExprError, HOSTED_NAMES, type Expr } from '../eval/expr.js';
 import { criticalClasses, listedKeysDecided, someKeys, touchesCritical } from './critical.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
 
@@ -35,6 +35,15 @@ export const HUB_ROLES = ['owner', 'admin', 'policy_editor', 'approver', 'audito
 const MAX_WAIT_S = 90 * 86_400;
 const MAX_APPROVALS = 10;
 const MAX_NOTE = 200;
+const MAX_RULES = 200;
+const MAX_STEPS = 5;
+const MAX_WHEN = 2000;
+const MAX_GLOB = 200;
+const MAX_GLOB_WILDCARDS = 8;
+/** The approver form the hub takes. */
+const HUB_APPROVER = /^(group|role|member|user):[A-Za-z0-9_.@+-]{1,120}$/;
+/** The words the hub gives `env`: the environment of the API key. */
+const HUB_ENVS = ['production', 'test'];
 
 /**
  * How `default: auto_approve` is reported when it leaves critical keys to the default (spec 0.2).
@@ -86,7 +95,11 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
     if (opts.forPush) err(loc, code, message);
     else if (v02) warn(loc, code, message);
   };
-  const ctx: Ctx = { spec, err, warn, push };
+  /** Said only before a push: the hub takes the file, but the rule does not work there. */
+  const note: Report = (loc, code, message) => {
+    if (opts.forPush) warn(loc, code, message);
+  };
+  const ctx: Ctx = { spec, forPush: opts.forPush === true, err, warn, push, note };
 
   if (fm.policy === undefined) {
     err(top, 'front-matter/policy', 'front matter needs "policy: <name>"');
@@ -144,6 +157,8 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
     err(top, 'push/default', 'the hub needs "default:" in the org file, with at least "effect"');
   }
 
+  if (p.rules.length > MAX_RULES) push(p.rules[MAX_RULES]!.loc, 'push/rules', `the hub takes at most ${MAX_RULES} rules in a file, and this one has ${p.rules.length}`);
+
   const listed = v02 || opts.forPush ? checkListedKeys(p, ctx, fmLoc('default'), opts) : new Set<ParsedRule>();
   const seen = new Map<string, Loc>();
   for (const rule of p.rules) {
@@ -166,7 +181,7 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
     } else if (b.action.includes('*') || checkActionPattern(b.action, spec)) {
       err(at('action'), 'test/action', `"${b.action}" is not a concrete action key (${b.action.includes('*') ? 'no "*" in tests' : checkActionPattern(b.action, spec)})`);
     } else if (OLD_ACTION_KEYS[b.action]) {
-      warn(at('action'), 'action/old-key', oldKeyMessage(b.action));
+      (opts.forPush ? err : warn)(at('action'), 'action/old-key', oldKeyMessage(b.action, opts.forPush));
     }
     if (b.args !== undefined && !isObject(b.args)) err(at('args'), 'test/args', '"args" must be a map');
     if (b.env !== undefined && !v02 && !isObject(b.env)) err(at('env'), 'test/env', '"env" must be a map');
@@ -190,9 +205,11 @@ type Report = (loc: Loc, code: string, message: string) => void;
 
 interface Ctx {
   spec: Spec;
+  forPush: boolean;
   err: Report;
   warn: Report;
   push: Report;
+  note: Report;
 }
 
 /**
@@ -234,7 +251,9 @@ function sameClasses(v: Record<string, unknown>): boolean {
 }
 
 function validateRule(rule: ParsedRule, seen: Map<string, Loc>, ctx: Ctx, listed: boolean): void {
-  const { spec, err, warn, push } = ctx;
+  const { spec, err, warn, push, forPush } = ctx;
+  // The hub knows only the new names, so a rule with an old key never matches there.
+  const oldKey = forPush ? err : warn;
   const v02 = spec !== '0.1';
   const allowed = v02 ? [...RULE_KEYS, 'note'] : RULE_KEYS;
   const b = rule.body;
@@ -268,8 +287,9 @@ function validateRule(rule: ParsedRule, seen: Map<string, Loc>, ctx: Ctx, listed
     } else {
       const problem = checkActionPattern(action, spec);
       if (problem) err(at('match.action'), 'rule/action', problem);
-      else if (OLD_ACTION_KEYS[action]) warn(at('match.action'), 'action/old-key', oldKeyMessage(action));
-      else for (const k of oldKeysIn(action)) warn(at('match.action'), 'action/old-key', `${action} matches ${k.now} only through its old name ${k.old}; it still matches, but name ${k.now} (or a pattern such as ${k.now.split('.').slice(0, -1).join('.')}.*) instead`);
+      else if (action.startsWith('*.')) push(at('match.action'), 'push/action', `the hub refuses a key that starts with "*.", such as ${action}; name the first part, or use "*" alone`);
+      else if (OLD_ACTION_KEYS[action]) oldKey(at('match.action'), 'action/old-key', oldKeyMessage(action, forPush));
+      else for (const k of oldKeysIn(action)) oldKey(at('match.action'), 'action/old-key', `${action} matches ${k.now} only through its old name ${k.old}; ${forPush ? 'the hub has no old names, so there it never matches:' : 'it still matches, but'} name ${k.now} (or a pattern such as ${k.now.split('.').slice(0, -1).join('.')}.*) instead`);
     }
     const when = b.match.when;
     if (when !== undefined && when !== null) {
@@ -282,6 +302,8 @@ function validateRule(rule: ParsedRule, seen: Map<string, Loc>, ctx: Ctx, listed
         try {
           const expr = parseExpr(when);
           for (const e of checkExpr(expr, spec)) err(locAt(e.pos), e.code, e.message);
+          if (when.length > MAX_WHEN) push(at('match.when'), 'push/when', `the hub takes a condition of up to ${MAX_WHEN} characters, and this one has ${when.length}`);
+          checkForHub(expr, (pos) => locAt(pos), ctx, b.effect === 'auto_approve');
           if (v02) {
             const names = rootNames(expr);
             const hosted = hostedIn(expr);
@@ -311,9 +333,70 @@ function validateRule(rule: ParsedRule, seen: Map<string, Loc>, ctx: Ctx, listed
   }
 }
 
+/** What in a condition the hub refuses, or reads so that the rule does not do what it says. */
+function checkForHub(expr: Expr, at: (pos: number) => Loc, ctx: Ctx, approves: boolean): void {
+  const v02 = ctx.spec !== '0.1';
+  const missing = (n: Expr): string[] => [
+    ...rootNames(n).map((x) => x.name).filter((x) => x === 'env' || x === 'context' || (HOSTED_NAMES as readonly string[]).includes(x)),
+    ...hostedIn(n).map((x) => x.name).filter((x) => x.endsWith('()')),
+  ];
+  const isEnv = (n: Expr) => n.kind === 'ident' && n.name === 'env';
+  const words = (n: Expr): Array<{ value: string; pos: number }> =>
+    n.kind === 'lit' && typeof n.value === 'string' ? [{ value: n.value, pos: n.pos }] : n.kind === 'list' ? n.items.flatMap(words) : [];
+  const contexts = rootNames(expr).filter((n) => n.name === 'context');
+  if (v02 && contexts.length) ctx.note(at(contexts[0]!.pos), 'push/context', 'context is always empty on the hub, so there a comparison with it is false');
+  const walk = (n: Expr): void => {
+    switch (n.kind) {
+      case 'list':
+        n.items.forEach(walk);
+        return;
+      case 'member':
+        walk(n.object);
+        return;
+      case 'index':
+        walk(n.object);
+        walk(n.index);
+        return;
+      case 'unary': {
+        const names = n.op === '!' && approves && v02 ? [...new Set(missing(n.arg))] : [];
+        if (names.length) ctx.warn(at(n.pos), 'when/negated-missing', `this rule approves when ${names.join(', ')} is missing, because "!" of a comparison with a missing value is true. Write the case you mean without "!", such as env == 'test'`);
+        walk(n.arg);
+        return;
+      }
+      case 'binary':
+        if (v02 && ['==', '!=', 'in'].includes(n.op)) {
+          for (const w of [...(isEnv(n.left) ? words(n.right) : []), ...(isEnv(n.right) ? words(n.left) : [])]) {
+            if (!HUB_ENVS.includes(w.value)) ctx.note(at(w.pos), 'push/env', `env is only ${HUB_ENVS.join(' or ')} on the hub, never "${w.value}", so there this comparison is always the same`);
+          }
+        }
+        for (const [a, b] of [[n.left, n.right], [n.right, n.left]] as const) {
+          if (a.kind === 'ident' && a.name === 'now' && words(b).length) ctx.push(at(n.pos), 'push/now', 'the hub refuses now compared with text; compare it with timestamp values there');
+        }
+        walk(n.left);
+        walk(n.right);
+        return;
+      case 'call': {
+        const pattern = n.name === 'glob' && !n.target ? n.args[1] : undefined;
+        if (pattern) {
+          if (pattern.kind !== 'lit' || typeof pattern.value !== 'string') ctx.push(at(pattern.pos), 'push/glob', 'the hub refuses a glob() pattern that is not written out in quotes');
+          else {
+            if (pattern.value.length > MAX_GLOB) ctx.push(at(pattern.pos), 'push/glob', `the hub takes a glob() pattern of up to ${MAX_GLOB} characters`);
+            if ((pattern.value.match(/\*+|\?/g) ?? []).length > MAX_GLOB_WILDCARDS) ctx.push(at(pattern.pos), 'push/glob', `the hub takes at most ${MAX_GLOB_WILDCARDS} wildcards in a glob() pattern`);
+          }
+        }
+        if (n.target) walk(n.target);
+        n.args.forEach(walk);
+        return;
+      }
+      default:
+    }
+  };
+  walk(expr);
+}
+
 /** The warning for an old action key: it still matches, and names the key to use. */
-function oldKeyMessage(key: string): string {
-  return `${key} is the old name for ${OLD_ACTION_KEYS[key]}; it still matches, but use ${OLD_ACTION_KEYS[key]}, the PromptReports catalog key`;
+function oldKeyMessage(key: string, forPush = false): string {
+  return `${key} is the old name for ${OLD_ACTION_KEYS[key]}; ${forPush ? 'the hub has no old names, so there it never matches:' : 'it still matches, but'} use ${OLD_ACTION_KEYS[key]}, the PromptReports catalog key`;
 }
 
 function checkRuleFields(b: RuleBody, at: (k: string) => Loc, ctx: Ctx, label: string): void {
@@ -338,6 +421,7 @@ function checkRuleFields(b: RuleBody, at: (k: string) => Loc, ctx: Ctx, label: s
     } else {
       for (const a of b.approvers) {
         if (typeof a !== 'string' || !(v02 ? APPROVER_V02 : APPROVER).test(a)) err(at('approvers'), 'rule/approvers', `approver "${String(a)}" must look like ${forms}`);
+        else if (!HUB_APPROVER.test(a)) push(at('approvers'), 'push/approver', `the hub refuses approver "${a}" at push; after the ":" use letters, digits and _ . @ + -, up to 120 characters`);
         else checkRole(a, at('approvers'));
       }
     }
@@ -369,12 +453,23 @@ function checkRuleFields(b: RuleBody, at: (k: string) => Loc, ctx: Ctx, label: s
         if (!okTo) err(at('escalate'), 'rule/escalate', 'escalate.to must be a name or a list of names');
         else {
           for (const a of Array.isArray(to) ? to : [to]) {
-            if (!APPROVER_V02.test(a)) push(at('escalate'), 'push/escalate', `the hub refuses escalate.to "${a}" at push; it must look like group:<name>, role:<name>, member:<id> or user:<email>`);
+            if (!HUB_APPROVER.test(a)) push(at('escalate'), 'push/escalate', `the hub refuses escalate.to "${a}" at push; it must look like group:<name>, role:<name>, member:<id> or user:<email>`);
             else checkRole(a, at('escalate'));
           }
         }
         for (const key of Object.keys(step)) if (key !== 'after' && key !== 'to') err(at('escalate'), 'rule/escalate', `unknown field "${key}" in escalate`);
       }
+    }
+  }
+  if (Array.isArray(b.escalate) && b.escalate.length) {
+    if (b.escalate.length > MAX_STEPS) push(at('escalate'), 'push/escalate', `the hub takes at most ${MAX_STEPS} escalation steps, and this rule has ${b.escalate.length}`);
+    const wait = typeof b.timeout === 'string' && DURATION.test(b.timeout) ? durationSeconds(b.timeout) : 86_400;
+    let last = 0;
+    for (const step of b.escalate) {
+      if (!isObject(step) || typeof step.after !== 'string' || !DURATION.test(step.after)) continue;
+      const s = durationSeconds(step.after);
+      if (s <= last || s >= wait) push(at('escalate'), 'push/escalate', `the hub takes escalation steps in order of time, each before the timeout (${typeof b.timeout === 'string' ? b.timeout : '24h'}); ${step.after} is not`);
+      last = Math.max(last, s);
     }
   }
   if (b.on_expire !== undefined && b.on_expire !== 'reject' && b.on_expire !== 'deny') {
