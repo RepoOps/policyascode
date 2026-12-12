@@ -91,8 +91,8 @@ policyascode build --target json
 | Flag | Meaning |
 |---|---|
 | `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. |
-| `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. See [The hook command](guides/claude-code.md#the-hook-command). |
-| `--hook-fail-open` | Leave `"onFailure": "block"` out of the Claude Code hook entry, so a hook that cannot run lets tool calls through unchecked. |
+| `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=` or `cursor=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
+| `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
 
 `build` validates the policy, merges the `extends` chain, and writes the files for each
 target. Without `--target`, it builds the targets named in `applies_to`. When a file has no
@@ -102,9 +102,10 @@ target is built when `--target` or `applies_to` names it, or, with neither, when
 `.policyascode/policy.json` already exists.
 
 When it finishes, `build` prints a table with one row per rule and one column per target,
-marking each cell enforced or advice. For `claude-code`, enforced means the hook checks the
-rule on the tool calls it maps; see the [Claude Code guide](guides/claude-code.md) for what
-the hook can and cannot see. Under the table, `build` prints notes: a hook that would run
+marking each cell enforced or advice. For `claude-code`, `codex` and `cursor`, enforced means
+the tool's hook checks the rule on the calls it maps; see the guides for
+[Claude Code](guides/claude-code.md), [Codex](guides/codex.md) and [Cursor](guides/cursor.md)
+for what each hook can and cannot see. Under the table, `build` prints notes: a hook that would run
 through npx (and the install command that avoids it), a hook entry without
 `"onFailure": "block"`, each permission entry it removed, and each one it kept because it
 could not confirm an earlier build added it. Read it after every change; a rule that you expected
@@ -313,9 +314,11 @@ Register it with your MCP client the way that client adds a local stdio server. 
 
 ```sh
 policyascode hook claude-code
+policyascode hook codex
+policyascode hook cursor
 ```
 
-Claude Code runs this before each tool call; `build` adds it to `.claude/settings.json`. It
+Claude Code runs `hook claude-code` before each tool call; `build` adds it to `.claude/settings.json`. It
 reads one `PreToolUse` call as JSON on standard input, checks it against the `POLICY.md`
 nearest to the call's working folder and that file's `extends` chain, and prints a decision
 as JSON:
@@ -326,7 +329,7 @@ as JSON:
 
 It prints `deny` for a matching `deny` rule, `ask` for a matching `require_approval` rule or
 for one of the [built-in protections](guides/claude-code.md#built-in-protections) (changes
-to policy files, Claude Code settings or the hook's own code, `policyascode build`, and
+to policy files, the settings files that run agent hooks, or the hook's own code, `policyascode build`, and
 paths it cannot expand), and nothing otherwise, so Claude Code's own settings decide. It
 never prints `allow`. When `POLICY.md` is missing or has errors, it prints `ask` with the
 reason. In a `bypassPermissions` session it answers `deny` wherever it would answer `ask`, because no
@@ -334,6 +337,17 @@ one can approve there. It always exits with code 0. It reads the policy files, `
 the way to a path, and, for a few commands, a folder's contents, a patch file or
 `git status`; it makes no network call. `--cwd` and `--file` work as
 for the other commands. The [Claude Code guide](guides/claude-code.md) has the full mapping.
+
+`hook codex` reads Codex's `PreToolUse` input, which has the same shape, and runs the same
+checks. Codex hooks cannot ask, so it prints `deny` where `hook claude-code` would print
+`ask`, with the approvers in the reason, and nothing otherwise. See the
+[Codex guide](guides/codex.md).
+
+`hook cursor` reads Cursor's `beforeShellExecution`, `beforeMCPExecution` and
+`beforeReadFile` input and prints `{"permission": "deny" | "ask", ...}`, or nothing when the
+policy does not stop the call, so Cursor's own settings decide. It never prints `allow`. It
+prints `deny` where a read would need approval, since Cursor cannot ask before a file read.
+It reads `CURSOR_PROJECT_DIR`. See the [Cursor guide](guides/cursor.md).
 
 ## preview
 

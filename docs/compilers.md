@@ -13,8 +13,8 @@ A compiler, also called a target, turns the merged policy into the files one too
 | Target | Files it writes | What the tool gets |
 |---|---|---|
 | `claude-code` | `CLAUDE.md` (managed block), `.claude/settings.json` (a `PreToolUse` hook entry, and `permissions.deny` and `permissions.ask` entries) | Prose and a rules summary in `CLAUDE.md`; a hook that checks the tool calls it maps against POLICY.md; `Bash(...)`, `Read(...)` and `Edit(...)` patterns where a pattern means exactly what the rule means |
-| `codex` | `AGENTS.md` (managed block) | Prose and a rules summary |
-| `cursor` | `.cursor/rules/policy.mdc` | Prose and a rules summary, with `alwaysApply: true` |
+| `codex` | `AGENTS.md` (managed block), `.codex/hooks.json` (a `PreToolUse` hook entry) | Prose and a rules summary in `AGENTS.md`; a hook that checks shell commands, `apply_patch` edits and MCP calls against POLICY.md and denies what the policy stops |
+| `cursor` | `.cursor/rules/policy.mdc`, `.cursor/hooks.json` (`beforeShellExecution`, `beforeMCPExecution` and `beforeReadFile` entries) | Prose and a rules summary, with `alwaysApply: true`; hooks that check shell commands, MCP calls and file reads against POLICY.md |
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
 | `json` | `.policyascode/policy.json` | The policy as JSON with a `$schema` link, for agents and frameworks that check actions themselves |
 
@@ -42,44 +42,45 @@ rules in other files in `.cursor/rules/`.
 A rule is enforced for a target only when the tool itself checks it before the agent acts.
 Everything else reaches the tool as text in the rules summary.
 
-For `claude-code`, `build` installs a `PreToolUse` hook that runs `policyascode hook
-claude-code` before each tool call. The hook maps shell commands, git pushes, file tools,
-web fetches and searches, and MCP tool calls to POLICY.md actions and checks them against the
-merged policy. Shell commands are read best effort: the hook cannot see values only known at
-run time, scripts in files, or programs that build commands from their input, and file rules
-reach shell commands only where the command's words name the file. See the
-[Claude Code guide](guides/claude-code.md) for exactly what it maps and what it cannot see.
+For `claude-code`, `codex` and `cursor`, `build` installs hooks that run `policyascode hook
+<tool>` before a tool call. Each hook maps the call to POLICY.md actions and checks them
+against the merged policy with the same code. Shell commands are read best effort: a hook
+cannot see values only known at run time, scripts in files, or programs that build commands
+from their input, and file rules reach shell commands only where the command's words name
+the file. A hook stops an agent from breaking a rule by mistake or because injected
+instructions told it to; it is not a sandbox against an agent that sets out to get around
+it. The guides say exactly what each hook maps and cannot see:
+[Claude Code](guides/claude-code.md), [Codex](guides/codex.md), [Cursor](guides/cursor.md).
 
 | Rule | claude-code | codex | cursor | copilot | json |
 |---|---|---|---|---|---|
-| `deny` or `require_approval` on `shell.exec`, `code.branch.push`, `file.read`, `file.write`, `web.fetch`, `web.search` or `mcp.<server>.<tool>`, reading only the `args` the hook fills in | Enforced by the hook, for the tool calls it maps | Advice | Advice | Advice | Data |
+| `deny` or `require_approval` on `shell.exec` or `code.branch.push`, reading only the `args` the hook fills in | Enforced | Enforced | Enforced | Advice | Data |
+| The same on `file.read` | Enforced | Enforced (the files a shell command names) | Enforced | Advice | Data |
+| The same on `file.write` | Enforced | Enforced | Advice (Cursor's edit tool runs no hook the target can use, so agent edits to `POLICY.md` and `.cursor/hooks.json` through it are not checked: protect them with code review or branch protection) | Advice | Data |
+| The same on `mcp.<server>.<tool>` | Enforced | Enforced | Enforced | Advice | Data |
+| The same on `web.fetch` or `web.search` | Enforced | Advice (hosted tool, no hook) | Advice | Advice | Data |
 | A rule that reads `env` | Advice | Advice | Advice | Advice | Data |
 | A rule on any other action, such as `code.deploy.*` or `payment.refund` | Advice | Advice | Advice | Advice | Data |
-| `auto_approve` | Claude Code's own settings decide | Advice | Advice | Advice | Data |
+| `auto_approve` | The tool's own settings decide | The tool's own settings decide | The tool's own settings decide | Advice | Data |
 
-For `claude-code`, a `deny` rule becomes "deny" from the hook and a `require_approval` rule
-becomes "ask". The hook never answers "allow": an `auto_approve` rule, or a call no rule
-matches, leaves the decision to Claude Code's permission settings. Where a permission pattern
-means exactly what a rule means, `build` also writes it to `permissions.deny` or
-`permissions.ask` as a second check, and never a pattern broader than the rule.
+What a match becomes differs by tool, because the tools' hooks can say different things:
+
+| | claude-code | codex | cursor |
+|---|---|---|---|
+| `deny` rule | "deny" | "deny" | "deny" |
+| `require_approval` rule | "ask" | "deny", naming the approvers (a Codex hook cannot ask) | "ask" for shell and MCP calls; "deny", naming the approvers, for file reads |
+| No rule, or `auto_approve` | no answer | no answer | no answer |
+| Hook cannot run | blocks (`"onFailure": "block"`) | blocks when the command fails (`\|\| exit 2`); runs the call on a timeout | runs the call unchecked (no `failClosed`, which would block every call the hook has no answer for) |
+
+For `claude-code`, where a permission pattern means exactly what a rule means, `build` also
+writes it to `permissions.deny` or `permissions.ask` as a second check, and never a pattern
+broader than the rule.
 
 "Data" means the `json` target writes the rule in full. Whether it is enforced depends on
 the program that reads the file. See [For tool builders](for-tool-builders.md).
 
 `build` prints this split for your own policy, rule by rule. It asks each target's
 `enforces` and `advises` functions.
-
-### Next: Codex and Cursor hooks
-
-Both tools now document a hook that runs before a tool call and can block it. The `codex` and
-`cursor` targets do not use them yet, so every rule is still advice for them.
-
-- **Codex** runs `PreToolUse` hooks from `.codex/hooks.json` or `.codex/config.toml`, for
-  shell commands, `apply_patch` and MCP tools. A hook can deny a call; Codex does not support
-  "ask" from a hook. See [Codex hooks](https://developers.openai.com/codex/hooks).
-- **Cursor** runs hooks from `.cursor/hooks.json`, such as `beforeShellExecution`,
-  `beforeMCPExecution` and `beforeReadFile`, which can answer allow, deny or ask. See
-  [Cursor hooks](https://cursor.com/docs/agent/hooks).
 
 ## The target interface
 

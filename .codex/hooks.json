@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/packages/cli/dist/cli.js\" hook codex",
+            "timeout": 60,
+            "statusMessage": "Checking POLICY.md"
+          }
+        ]
+      }
+    ]
+  }
+}

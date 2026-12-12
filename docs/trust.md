@@ -17,7 +17,7 @@ The CLI and the hook have no telemetry. Only `say` makes a network call: it send
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
 | `validate` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
-| `hook claude-code` | One tool call from Claude Code on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to Claude Code |
+| `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to the tool |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
 | `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
@@ -48,7 +48,12 @@ Today:
   `build` writes by default, and runs it unchecked otherwise. The hook reads the policy
   files, `.git/HEAD` and the folders on the way to a path, and makes no network call. If the
   hook entry runs `npx`, npm may download the package; that is npm's network call.
-- Codex, Cursor and Copilot get every rule as text. They are advice for those tools.
+- Codex runs the `PreToolUse` hook that `build` adds to `.codex/hooks.json`, for shell
+  commands, `apply_patch` edits and MCP tool calls, once someone trusts the project and
+  reviews the hook in Codex. It can only deny, so a `require_approval` rule denies there.
+- Cursor runs the hooks that `build` adds to `.cursor/hooks.json`, for shell commands, MCP
+  tool calls and file reads. Edits by Cursor's file edit tool are not checked.
+- Copilot gets every rule as text. They are advice there.
 - The `json` target and the MCP server give the full rules to any program that checks them.
 - Coming: PromptReports will enforce these rules for actions routed through it, and will hold
   critical actions for a person even when a rule says `auto_approve`.

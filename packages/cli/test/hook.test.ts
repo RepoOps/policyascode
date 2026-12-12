@@ -447,7 +447,7 @@ describe('hook command, end to end with the built binary', () => {
   });
 
   it('rejects an unknown hook name', () => {
-    const r = spawnSync(process.execPath, [BIN, 'hook', 'cursor'], { input: '{}', encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [BIN, 'hook', 'copilot'], { input: '{}', encoding: 'utf8' });
     expect(r.status).toBe(1);
   });
 });

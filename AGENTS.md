@@ -26,7 +26,7 @@ maintainer reviews each one before it merges.
 
 Never force push to main. Work on a branch.
 
-- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`.
+- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`. Enforced by the policyascode PreToolUse hook in .codex/hooks.json.
 
 ## Releases
 
@@ -34,15 +34,15 @@ Releases ship from CI when a maintainer pushes a version tag, so every package c
 provenance. Agents never publish to npm from a laptop. Changes to the CI and release
 workflows need a maintainer, because they decide what reaches npm.
 
-- `no-local-publish`: deny `shell.exec` when `args.command.startsWith('npm publish')`.
-- `workflows-need-a-maintainer`: `file.write` when `glob(args.path, '.github/workflows/**')` needs approval from role:maintainer.
+- `no-local-publish`: deny `shell.exec` when `args.command.startsWith('npm publish')`. Enforced by the policyascode PreToolUse hook in .codex/hooks.json.
+- `workflows-need-a-maintainer`: `file.write` when `glob(args.path, '.github/workflows/**')` needs approval from role:maintainer. Enforced by the policyascode PreToolUse hook in .codex/hooks.json (Codex hooks cannot ask, so it denies the call and names the approvers).
 
 ## The format
 
 The format spec is a public contract that other tools build on. Changes to it go through an
 RFC in `rfcs/` and need a maintainer.
 
-- `spec-needs-a-maintainer`: `file.write` when `args.path == 'docs/spec.md'` needs approval from role:maintainer.
+- `spec-needs-a-maintainer`: `file.write` when `args.path == 'docs/spec.md'` needs approval from role:maintainer. Enforced by the policyascode PreToolUse hook in .codex/hooks.json (Codex hooks cannot ask, so it denies the call and names the approvers).
 
 ## Secrets
 
@@ -51,4 +51,6 @@ Agents never create, read or rotate credentials. Ask a person.
 - `no-credentials`: deny `credentials.*`.
 
 If no rule matches: allow, no approval needed.
+
+<!-- policyascode:codex-hooks {"hook":"node \"$(git rev-parse --show-toplevel)/packages/cli/dist/cli.js\" hook codex"} -->
 <!-- policyascode:end -->

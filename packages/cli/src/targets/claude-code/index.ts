@@ -1,9 +1,9 @@
-import { applyEdits, findNodeAtLocation, parseTree, type Edit, type Node } from 'jsonc-parser';
 import { hookChecks } from '../../hook/actions.js';
 import type { MergedPolicy, MergedRule } from '../../types.js';
 import { VERSION } from '../../version.js';
 import { claudePermissions } from '../permissions.js';
 import { BEGIN, GENERATED_LINE, TargetError, renderBody, upsertBlock, type OutputFile, type Target, type TargetContext } from '../common.js';
+import { JsonDoc, handlerLine, updateNestedHook, type HookHandler } from '../hook-files.js';
 
 export const CLAUDE_MD = 'CLAUDE.md';
 export const SETTINGS = '.claude/settings.json';
@@ -268,7 +268,7 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new TargetError(`${SETTINGS} must hold a JSON object`);
 
-  const doc = new JsonDoc(text);
+  const doc = new JsonDoc(text, SETTINGS);
   const kept: string[] = [];
   for (const key of ['deny', 'ask'] as const) {
     const wanted = want[key];
@@ -320,203 +320,29 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
  * "hooks" key exists because this target created it.
  */
 function updateHook(doc: JsonDoc, want: Wanted, removable: Removable): boolean {
-  const spec = want.spec;
-  const isOurs = (h: unknown) => {
-    if (!h || typeof h !== 'object') return false;
-    const line = handlerLine(h as HookHandler);
-    return line !== undefined && isOurHook(line, want.custom);
-  };
-  const hooksValue = doc.value.hooks;
-  if (hooksValue !== undefined && (hooksValue === null || typeof hooksValue !== 'object' || Array.isArray(hooksValue))) {
-    throw new TargetError(`${SETTINGS} has a "hooks" value that is not an object; fix it and run build again`);
-  }
-  if (hooksValue === undefined) {
-    if (!spec) return false;
-    doc.set(['hooks'], { PreToolUse: [hookGroup(spec, want.failOpen)] });
-    return true;
-  }
-  let created = removable.createdHooks;
-  const groups = (hooksValue as Record<string, unknown>).PreToolUse;
-  const found: Array<[number, number]> = [];
-  if (Array.isArray(groups)) {
-    groups.forEach((g, gi) => {
-      const list = g && typeof g === 'object' ? (g as Record<string, unknown>).hooks : undefined;
-      if (Array.isArray(list)) list.forEach((h, hi) => isOurs(h) && found.push([gi, hi]));
-    });
-  }
-  const groupList = groups as Array<{ matcher?: unknown; hooks: HookHandler[] }>;
-  // Keep the first entry whose group matches every tool and holds nothing else, if any.
-  let keep: [number, number] | undefined;
-  let carried: HookHandler | undefined;
-  if (spec && found.length) {
-    keep = found.find(([gi]) => isAllMatcher(groupList[gi]!.matcher) && groupList[gi]!.hooks.length === 1);
-    if (!keep) {
-      // Our entry sits in a group with a narrower matcher or other hooks: move it to its own group.
-      const [gi, hi] = found[0]!;
-      carried = groupList[gi]!.hooks[hi]!;
-    }
-  }
-  if (keep) {
-    const path = ['hooks', 'PreToolUse', keep[0], 'hooks', keep[1]];
-    const h = groupList[keep[0]]!.hooks[keep[1]]!;
-    if (h.command !== spec!.command) doc.set([...path, 'command'], spec!.command);
-    if (JSON.stringify(h.args) !== JSON.stringify(spec!.args)) doc.set([...path, 'args'], spec!.args);
-    if (want.failOpen && h.onFailure === 'block') doc.set([...path, 'onFailure'], undefined);
-    if (!want.failOpen && h.onFailure !== 'block') doc.set([...path, 'onFailure'], 'block');
-    if (groupList[keep[0]]!.matcher !== '*') doc.set(['hooks', 'PreToolUse', keep[0], 'matcher'], '*');
-  }
-  // Remove the rest, last first, so earlier indexes stay valid.
-  const drop = found.filter((f) => f !== keep).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
-  for (const [gi, hi] of drop) {
-    doc.set(['hooks', 'PreToolUse', gi, 'hooks', hi], undefined);
-    const g = (doc.value.hooks as { PreToolUse: Array<{ hooks: unknown[] }> }).PreToolUse[gi]!;
-    if (g.hooks.length === 0) doc.set(['hooks', 'PreToolUse', gi], undefined);
-  }
-  if (spec && !keep) {
-    const group = hookGroup(spec, want.failOpen);
-    if (carried) {
-      const { command: _c, args: _a, onFailure: _o, ...extra } = carried;
-      (group.hooks as HookHandler[])[0] = { ...extra, ...(group.hooks as HookHandler[])[0] };
-    }
-    const now = (doc.value.hooks as Record<string, unknown>).PreToolUse;
-    if (Array.isArray(now)) doc.push(['hooks', 'PreToolUse'], group);
-    else doc.set(['hooks', 'PreToolUse'], [group]);
-  }
-  const after = doc.value.hooks as Record<string, unknown>;
-  if (drop.length && Array.isArray(after.PreToolUse) && after.PreToolUse.length === 0) doc.set(['hooks', 'PreToolUse'], undefined);
-  if (created && Object.keys(doc.value.hooks as object).length === 0) {
-    doc.set(['hooks'], undefined);
-    created = false;
-  }
-  return created;
-}
-
-function isAllMatcher(m: unknown): boolean {
-  return m === undefined || m === '*' || m === '';
-}
-
-type HookHandler = Record<string, unknown> & { command?: unknown; args?: unknown };
-
-/** The handler's command and args as one line, or undefined when it is not a command hook. */
-function handlerLine(h: HookHandler): string | undefined {
-  if (typeof h.command !== 'string') return undefined;
-  return [h.command, ...(Array.isArray(h.args) ? h.args.map(String) : [])].join(' ');
+  return updateNestedHook(doc, {
+    file: SETTINGS,
+    event: 'PreToolUse',
+    handler: want.spec ? hookHandler(want.spec, want.failOpen) : undefined,
+    managed: ['command', 'args', 'onFailure'],
+    isOurs: (h) => {
+      const line = handlerLine(h);
+      return line !== undefined && isOurHook(line, want.custom);
+    },
+    createdHooks: removable.createdHooks,
+  });
 }
 
 function specLine(spec: HookSpec): string {
   return [spec.command, ...(spec.args ?? [])].join(' ');
 }
 
-function hookGroup(spec: HookSpec, failOpen: boolean): Record<string, unknown> {
-  return {
-    matcher: '*',
-    hooks: [{ type: 'command', command: spec.command, ...(spec.args ? { args: spec.args } : {}), timeout: HOOK_TIMEOUT, ...(failOpen ? {} : { onFailure: 'block' }) }],
-  };
+function hookHandler(spec: HookSpec, failOpen: boolean): HookHandler {
+  return { type: 'command', command: spec.command, ...(spec.args ? { args: spec.args } : {}), timeout: HOOK_TIMEOUT, ...(failOpen ? {} : { onFailure: 'block' }) };
 }
 
-/**
- * settings.json text with edits that touch only the bytes they must. A new property or list
- * entry copies the indent of its neighbors, a list written on one line stays on one line, and
- * every other byte (order, blank lines, spacing) stays as it was. `value` is the parsed text
- * after each edit.
- */
-class JsonDoc {
-  value: Record<string, any>;
-  private unit: string;
-  private eol: string;
-  constructor(public text: string) {
-    this.value = JSON.parse(text);
-    this.unit = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
-    this.eol = text.includes('\r\n') ? '\r\n' : '\n';
-  }
-
-  /** Set the value at `path`, or remove it when `value` is undefined. Missing parents are created. */
-  set(path: Array<string | number>, value: unknown): void {
-    const root = parseTree(this.text)!;
-    const node = findNodeAtLocation(root, path);
-    if (node) {
-      if (value === undefined) this.remove(node.parent?.type === 'property' ? node.parent : node);
-      else this.splice(node.offset, node.length, this.render(value, this.indentAt(node.parent?.type === 'property' ? node.parent.offset : node.offset), this.isInline(node.parent?.parent)));
-      return;
-    }
-    if (value === undefined) return;
-    const key = path[path.length - 1]!;
-    const parentPath = path.slice(0, -1);
-    const parent = parentPath.length ? findNodeAtLocation(root, parentPath) : root;
-    if (!parent) {
-      this.set(parentPath, { [key]: value });
-      return;
-    }
-    if (parent.type !== 'object' || typeof key !== 'string') throw new TargetError(`${SETTINGS}: cannot set ${path.join('.')}`);
-    this.addChild(parent, `${JSON.stringify(key)}: `, value);
-  }
-
-  /** Take out a property or list element, with the comma that joins it to a neighbor. */
-  private remove(node: Node): void {
-    const siblings = node.parent?.children ?? [];
-    const i = siblings.indexOf(node);
-    const end = node.offset + node.length;
-    if (i > 0) {
-      const prev = siblings[i - 1]!;
-      this.splice(prev.offset + prev.length, end - (prev.offset + prev.length), '');
-    } else if (i === 0 && siblings.length > 1) {
-      this.splice(node.offset, siblings[1]!.offset - node.offset, '');
-    } else {
-      // The only child: drop it and the space around it, keeping the brackets.
-      const container = node.parent!;
-      this.splice(container.offset + 1, container.length - 2, '');
-    }
-  }
-
-  /** Append `value` to the list at `path`. */
-  push(path: Array<string | number>, value: unknown): void {
-    const node = findNodeAtLocation(parseTree(this.text)!, path);
-    if (!node || node.type !== 'array') throw new TargetError(`${SETTINGS}: ${path.join('.')} is not a list`);
-    this.addChild(node, '', value);
-  }
-
-  private addChild(container: Node, prefix: string, value: unknown): void {
-    const kids = container.children ?? [];
-    const close = container.offset + container.length - 1;
-    const containerIndent = this.indentAt(container.parent?.type === 'property' ? container.parent.offset : container.offset);
-    if (kids.length === 0) {
-      const inner = containerIndent + this.unit;
-      const body = `${this.eol}${inner}${prefix}${this.render(value, inner, false)}${this.eol}${containerIndent}`;
-      this.splice(container.offset + 1, close - container.offset - 1, body);
-      return;
-    }
-    const last = kids[kids.length - 1]!;
-    const end = last.offset + last.length;
-    if (this.isInline(container)) {
-      this.splice(end, 0, `, ${prefix}${JSON.stringify(value)}`);
-    } else {
-      const indent = this.indentAt(last.offset);
-      this.splice(end, 0, `,${this.eol}${indent}${prefix}${this.render(value, indent, false)}`);
-    }
-  }
-
-  private isInline(node: Node | undefined): boolean {
-    return node !== undefined && !this.text.slice(node.offset, node.offset + node.length).includes('\n');
-  }
-
-  private indentAt(offset: number): string {
-    const lineStart = this.text.lastIndexOf('\n', offset - 1) + 1;
-    return /^[ \t]*/.exec(this.text.slice(lineStart, offset))![0];
-  }
-
-  private render(value: unknown, indent: string, inline: boolean): string {
-    if (inline || value === null || typeof value !== 'object') return JSON.stringify(value);
-    return JSON.stringify(value, null, this.unit).split('\n').join(this.eol + indent);
-  }
-
-  private splice(offset: number, length: number, content: string): void {
-    this.apply([{ offset, length, content }]);
-  }
-
-  private apply(edits: Edit[]): void {
-    this.text = applyEdits(this.text, edits);
-    this.value = JSON.parse(this.text);
-  }
+function hookGroup(spec: HookSpec, failOpen: boolean): Record<string, unknown> {
+  return { matcher: '*', hooks: [hookHandler(spec, failOpen)] };
 }
 
 /** The hook decides the rule, or a permission entry in settings.json enforces it. */

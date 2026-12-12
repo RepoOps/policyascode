@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "node ./packages/cli/dist/cli.js hook cursor",
+        "timeout": 60
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "node ./packages/cli/dist/cli.js hook cursor",
+        "timeout": 60
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "node ./packages/cli/dist/cli.js hook cursor",
+        "timeout": 60
+      }
+    ]
+  }
+}

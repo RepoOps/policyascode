@@ -39,8 +39,16 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
     for (const line of table([header, ...rows])) opts.io.out(line);
     opts.io.out('');
     opts.io.out('enforced: the tool blocks or asks on its own. advice: the agent gets the rule as text and is trusted to follow it.');
-    if (compiled.some((c) => c.target.name === 'claude-code')) {
+    const names = new Set(compiled.map((c) => c.target.name));
+    const hooked = (name: string) => names.has(name) && compiled.find((c) => c.target.name === name)!.target.enforces(policy).length > 0;
+    if (names.has('claude-code')) {
       opts.io.out('claude-code: a PreToolUse hook in .claude/settings.json checks each tool call against POLICY.md before it runs.');
+    }
+    if (hooked('codex')) {
+      opts.io.out('codex: a PreToolUse hook in .codex/hooks.json checks shell commands, apply_patch edits and MCP calls. It can only deny, so require_approval rules deny and name the approvers.');
+    }
+    if (hooked('cursor')) {
+      opts.io.out('cursor: hooks in .cursor/hooks.json check shell commands, MCP calls and file reads. Edits by Cursor\'s file edit tool are not checked, and a hook that cannot run lets the call through.');
     }
   }
   opts.io.out(`Policy "${policy.policy}" ${policy.digest}`);
