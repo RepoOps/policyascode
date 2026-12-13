@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://policyascode.com/schema/gtm-v1.json",
+  "title": "Sales as Code rule set, gtm/v1",
+  "description": "The gtm section of a POLICY.md as the salesascode target writes it to .policyascode/salesascode-rules.json. The router checks rules in order; the first that matches decides the item, and an item a rule decides makes no model call.",
+  "type": "object",
+  "required": [
+    "schema",
+    "policy",
+    "digest",
+    "gtm_digest",
+    "lists",
+    "rules"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema": {
+      "const": "gtm/v1"
+    },
+    "policy": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the policy the rule set came from."
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Digest of the whole merged policy."
+    },
+    "gtm_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Digest of the gtm section alone: lists and rules."
+    },
+    "generated_by": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "evaluation": {
+      "type": "string"
+    },
+    "lists": {
+      "type": "object",
+      "maxProperties": 50,
+      "propertyNames": {
+        "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "maxItems": 5000,
+        "items": {
+          "type": "string",
+          "pattern": "^[^\\s]{1,253}$"
+        }
+      },
+      "description": "Named lists of values, such as competitor domains, that a when reads as lists.<name>. Defined once in an extends chain."
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/compiledRule"
+      }
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/gtmTest"
+      }
+    }
+  },
+  "$defs": {
+    "gtmRule": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "match",
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$",
+          "description": "The rule's name, unique in the chain. The router shows it on the draft and writes it to the run record."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "Raised with every change to the match, the action or a list the rule reads. build refuses a changed rule that kept its version."
+        },
+        "match": {
+          "type": "object",
+          "required": [
+            "item"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "type": "string",
+              "enum": [
+                "inbound",
+                "outbound",
+                "*"
+              ],
+              "description": "The kind of item the rule covers."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Expression over item and lists, in the when grammar. Paths under item must be item facts."
+            }
+          }
+        },
+        "action": {
+          "$ref": "#/$defs/gtmAction"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "A sentence on why the rule is there."
+        }
+      }
+    },
+    "gtmAction": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "What the router does with an item the rule decides. No action sends anything on its own.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": [
+            "to"
+          ],
+          "properties": {
+            "type": {
+              "const": "route"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^(opportunity_owner|account_owner|customer_success|support|sales|queue:[a-z0-9][a-z0-9_-]{0,62}|group:[A-Za-z0-9_.@+-]{1,120})$"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": [
+            "template"
+          ],
+          "properties": {
+            "type": {
+              "const": "reply"
+            },
+            "template": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "nurture"
+            },
+            "program": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "merge",
+                "drop",
+                "hold_enrichment",
+                "stop"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "gtmTest": {
+      "type": "object",
+      "required": [
+        "item",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "item": {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "inbound",
+                "outbound"
+              ]
+            }
+          },
+          "description": "The item facts the router would fill in."
+        },
+        "expect": {
+          "type": "string",
+          "pattern": "^([a-z0-9][a-z0-9_-]{0,79})$",
+          "description": "The id of the rule that should decide the item, or model when no rule should."
+        }
+      }
+    },
+    "compiledRule": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "fingerprint",
+        "match",
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$",
+          "description": "The rule's name, unique in the chain. The router shows it on the draft and writes it to the run record."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000,
+          "description": "Raised with every change to the match, the action or a list the rule reads. build refuses a changed rule that kept its version."
+        },
+        "match": {
+          "type": "object",
+          "required": [
+            "item"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "item": {
+              "type": "string",
+              "enum": [
+                "inbound",
+                "outbound",
+                "*"
+              ],
+              "description": "The kind of item the rule covers."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Expression over item and lists, in the when grammar. Paths under item must be item facts."
+            }
+          }
+        },
+        "action": {
+          "$ref": "#/$defs/gtmAction"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "A sentence on why the rule is there."
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "sha256 of the match, the action and the lists the rule reads."
+        },
+        "source": {
+          "type": "string",
+          "description": "The POLICY.md the rule came from."
+        }
+      }
+    }
+  }
+}

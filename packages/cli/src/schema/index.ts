@@ -7,10 +7,11 @@ import { checkActionPattern, oldKeysIn, OLD_ACTION_KEYS } from '../eval/index.js
 import { checkExpr, hostedIn, parseExpr, rootNames, ExprError, HOSTED_NAMES, type Expr } from '../eval/expr.js';
 import { criticalClasses, listedKeysDecided, someKeys, touchesCritical } from './critical.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
+import { checkGtm } from '../gtm/index.js';
 
 export { CRITICAL_PREFIXES, criticalClasses, criticalKeys, touchesCritical } from './critical.js';
 
-export const TARGET_NAMES = ['claude-code', 'codex', 'cursor', 'copilot', 'json'] as const;
+export const TARGET_NAMES = ['claude-code', 'codex', 'cursor', 'copilot', 'json', 'salesascode'] as const;
 
 /** Path of the JSON Schema for the newest spec version, shipped with the package. */
 export const schemaPath = join(packageRoot(), 'policy.schema.json');
@@ -126,6 +127,13 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
   for (const key of Object.keys(fm)) {
     if (FRONT_MATTER_KEYS.includes(key)) continue;
     const at = p.frontMatterKeyLocs[key] ?? top;
+    if (key === 'gtm') {
+      if (v02) {
+        for (const problem of checkGtm(fm.gtm, { overlay: fm.extends !== undefined })) err(at, 'gtm/section', problem);
+        if (opts.forPush) err(at, 'push/gtm', 'the hub does not read the gtm section yet and refuses a file with a section it does not know. The gtm section reaches Sales as Code through the salesascode target');
+      } else warn(at, 'front-matter/unknown-key', '"gtm" needs spec: "0.2"; a 0.1 file ignores it');
+      continue;
+    }
     if ((SETTINGS_SECTIONS as readonly string[]).includes(key)) {
       if (v02) {
         for (const problem of checkSection(key as SettingsSection, fm[key])) err(at, 'front-matter/section', problem);
@@ -135,7 +143,7 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', `"${key}" needs spec: "0.2"; a 0.1 file ignores it`);
       continue;
     }
-    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? SETTINGS_SECTIONS : [])].join(', ')}`);
+    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm'] : [])].join(', ')}`);
   }
   if (fm.default !== undefined) {
     const loc = fmLoc('default');

@@ -1,4 +1,5 @@
 import { evaluate } from '../eval/index.js';
+import { runGtmTests } from '../gtm/index.js';
 import type { MergedPolicy, MergedTest } from '../types.js';
 import { loadOrReport, type CommandOptions } from './shared.js';
 
@@ -20,7 +21,8 @@ export function runTests(policy: MergedPolicy, env?: string): TestResult[] {
 export async function testCommand(opts: CommandOptions): Promise<number> {
   const policy = await loadOrReport(opts, true);
   if (!policy) return 1;
-  if (policy.tests.length === 0) {
+  const gtmTests = policy.gtm?.tests ?? [];
+  if (policy.tests.length === 0 && gtmTests.length === 0) {
     opts.io.out(`${policy.source} has no tests blocks. Add one to check what the rules decide.`);
     return 0;
   }
@@ -34,7 +36,14 @@ export async function testCommand(opts: CommandOptions): Promise<number> {
       opts.io.out(`FAIL  ${where} ${label}: expected ${r.test.expect}, got ${r.effect} by ${r.rule}`);
     }
   }
-  const failed = results.filter((r) => !r.pass).length;
-  opts.io.out(`${results.length - failed} passed, ${failed} failed`);
+  // gtm tests have no line of their own: they sit in front matter, so each is named by its place.
+  const gtmResults = policy.gtm ? runGtmTests(policy.gtm) : [];
+  gtmResults.forEach((r, i) => {
+    const label = `gtm.tests[${i}]${r.test.name ? ` ${r.test.name}` : ''} (${String(r.test.item.kind)})`;
+    if (r.pass) opts.io.out(`pass  ${policy.file} ${label} -> ${r.got}`);
+    else opts.io.out(`FAIL  ${policy.file} ${label}: expected ${r.test.expect}, got ${r.got}`);
+  });
+  const failed = results.filter((r) => !r.pass).length + gtmResults.filter((r) => !r.pass).length;
+  opts.io.out(`${results.length + gtmResults.length - failed} passed, ${failed} failed`);
   return failed ? 1 : 0;
 }

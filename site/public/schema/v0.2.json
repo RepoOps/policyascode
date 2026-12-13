@@ -11,7 +11,7 @@
     "spec": { "type": "string", "enum": ["0.2"], "description": "Version of the POLICY.md format. A file with no spec is 0.1, which has its own schema." },
     "applies_to": {
       "type": "array",
-      "items": { "type": "string", "enum": ["claude-code", "codex", "cursor", "copilot", "json"] },
+      "items": { "type": "string", "enum": ["claude-code", "codex", "cursor", "copilot", "json", "salesascode"] },
       "uniqueItems": true,
       "description": "Targets to build. When missing, build uses the tools it finds in the repo."
     },
@@ -25,7 +25,8 @@
     "client_trust": { "type": "object", "description": "Applied by the hub: which apps may sign members in." },
     "toolsets": { "type": "array", "items": { "type": "object" }, "description": "Applied by the hub: toolset/v1 documents." },
     "egress_hosts": { "type": "array", "items": { "type": "object" }, "description": "Applied by the hub: the hosts each agent or workflow may reach." },
-    "critical_classes": { "type": "object", "description": "Read only: the critical action keys by class." }
+    "critical_classes": { "type": "object", "description": "Read only: the critical action keys by class." },
+    "gtm": { "$ref": "#/$defs/gtmSection" }
   },
   "$defs": {
     "effect": { "type": "string", "enum": ["auto_approve", "require_approval", "deny"], "description": "What happens when the rule matches." },
@@ -128,6 +129,66 @@
         "env": { "type": "string", "minLength": 1 },
         "context": { "type": "object" },
         "expect": { "$ref": "#/$defs/effect" }
+      }
+    },
+    "gtmSection": {
+      "type": "object",
+      "title": "gtm section",
+      "description": "GTM routing rules a sales tool runs in code before any model call. The salesascode target compiles them for the Sales as Code router. The hub does not read this section yet.",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "gtm/v1", "description": "Version of the gtm section." },
+        "lists": {
+          "type": "object",
+          "maxProperties": 50,
+          "propertyNames": { "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+          "additionalProperties": { "type": "array", "maxItems": 5000, "items": { "type": "string", "pattern": "^[^\\s]{1,253}$" } },
+          "description": "Named lists of values, such as competitor domains, that a when reads as lists.<name>. Defined once in an extends chain."
+        },
+        "rules": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/gtmRule" }, "description": "Checked in order; the first rule that matches decides the item." },
+        "tests": { "type": "array", "items": { "$ref": "#/$defs/gtmTest" } }
+      }
+    },
+    "gtmRule": {
+      "type": "object",
+      "required": ["id", "version", "match", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$", "description": "The rule's name, unique in the chain. The router shows it on the draft and writes it to the run record." },
+        "version": { "type": "integer", "minimum": 1, "maximum": 1000000, "description": "Raised with every change to the match, the action or a list the rule reads. build refuses a changed rule that kept its version." },
+        "match": {
+          "type": "object",
+          "required": ["item"],
+          "additionalProperties": false,
+          "properties": {
+            "item": { "type": "string", "enum": ["inbound", "outbound", "*"], "description": "The kind of item the rule covers." },
+            "when": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "Expression over item and lists, in the when grammar. Paths under item must be item facts." }
+          }
+        },
+        "action": { "$ref": "#/$defs/gtmAction" },
+        "note": { "type": "string", "maxLength": 200, "description": "A sentence on why the rule is there." }
+      }
+    },
+    "gtmAction": {
+      "type": "object",
+      "required": ["type"],
+      "description": "What the router does with an item the rule decides. No action sends anything on its own.",
+      "oneOf": [
+        { "additionalProperties": false, "required": ["to"], "properties": { "type": { "const": "route" }, "to": { "type": "string", "pattern": "^(opportunity_owner|account_owner|customer_success|support|sales|queue:[a-z0-9][a-z0-9_-]{0,62}|group:[A-Za-z0-9_.@+-]{1,120})$" } } },
+        { "additionalProperties": false, "required": ["template"], "properties": { "type": { "const": "reply" }, "template": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" } } },
+        { "additionalProperties": false, "properties": { "type": { "const": "nurture" }, "program": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" } } },
+        { "additionalProperties": false, "properties": { "type": { "enum": ["merge", "drop", "hold_enrichment", "stop"] } } }
+      ]
+    },
+    "gtmTest": {
+      "type": "object",
+      "required": ["item", "expect"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "item": { "type": "object", "required": ["kind"], "properties": { "kind": { "enum": ["inbound", "outbound"] } }, "description": "The item facts the router would fill in." },
+        "expect": { "type": "string", "pattern": "^([a-z0-9][a-z0-9_-]{0,79})$", "description": "The id of the rule that should decide the item, or model when no rule should." }
       }
     }
   }
