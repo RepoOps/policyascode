@@ -64,6 +64,7 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `default` | rule without `id` and `match` | no | The rule used when no rule matches. Org file only. |
 | `spec` | string | for 0.2 | Format version: `"0.2"` for this version. A file without it is 0.1. Every file in an `extends` chain must use the same version. |
 | `agent_policy`, `spend`, `request_conditions`, `client_trust`, `toolsets`, `egress_hosts`, `critical_classes` | settings | no | Settings the hub (PromptCompute) applies. See [Settings sections](#settings-sections). Since 0.2. |
+| `gtm` | map | no | Routing rules a sales tool runs before any model call. See [The gtm section](#the-gtm-section). Since 0.2. |
 
 Because `policy` is required, a file needs front matter to pass validation. A folder file must
 not set `default`; it inherits the org file's.
@@ -83,6 +84,86 @@ ignore what it says, and must not let it change a decision.
 | `toolsets` | `toolset/v1` documents. |
 | `egress_hosts` | The hosts each agent or workflow may reach. |
 | `critical_classes` | Read only: the [critical key list](#critical-classes). The hub refuses a changed one. |
+
+### The gtm section
+
+`gtm` holds routing rules for a sales tool: hard rules that run in code before any model call,
+such as "an account with an open opportunity goes to its owner". An item a rule decides gets the
+rule's action and no model call; an item no rule decides goes on to the model. The `salesascode`
+target compiles the section for the Sales as Code router ([Compilers](compilers.md)).
+[RFC 0002](../rfcs/0002-gtm-section.md) gives the reasons.
+
+```yaml
+gtm:
+  schema: gtm/v1
+  lists:
+    competitor_domains: [rival.example]
+  rules:
+    - id: open-opportunity-to-owner
+      version: 1
+      match:
+        item: inbound
+        when: "item.account.open_opportunity"
+      action: { type: route, to: opportunity_owner }
+  tests:
+    - item: { kind: inbound, account: { known: true, open_opportunity: true } }
+      expect: open-opportunity-to-owner
+```
+
+| Field | Holds |
+|---|---|
+| `schema` | Required: `gtm/v1`. |
+| `lists` | Named lists of values, read in a `when` as `lists.<name>`. At most 50 lists of 5,000 values. |
+| `rules` | At most 200 rules, checked in order. The first that matches decides the item. |
+| `tests` | Cases of `name` (optional), `item` (the facts, with `kind`) and `expect`: a rule id, or `model` when no rule should decide. `policyascode test` runs them. |
+
+Each rule has these fields:
+
+| Field | Required | Notes |
+|---|---|---|
+| `id` | yes | Lower case letters, digits, `_` and `-`, up to 80 characters. Unique in the chain. |
+| `version` | yes | A whole number from 1. It must rise with every change to the rule's `match`, its `action` or a list it reads. |
+| `match.item` | yes | `inbound`, `outbound` or `*`. |
+| `match.when` | no | A [when expression](#when-expressions) over `item` and `lists`. Without it the rule matches every item of its kind. |
+| `action.type` | yes | `route`, `reply`, `nurture`, `merge`, `drop`, `hold_enrichment` or `stop`. |
+| `action.to` | for `route` | `opportunity_owner`, `account_owner`, `customer_success`, `support`, `sales`, `queue:<name>` or `group:<name>`. |
+| `action.template` | for `reply` | The name of the reply template. |
+| `action.program` | no | For `nurture`: the program the person joins. |
+| `note` | no | Up to 200 characters. A change to it needs no new version. |
+
+No action sends anything on its own. `route` hands the item to a person; `reply` and `nurture`
+give it to the send path, which waits for a person; the others send nothing.
+
+A `when` in this section may start a path only with `item` or `lists`. These are the item facts a
+router fills in. A path under `item` that is not one of them is an error, so a typing mistake
+cannot leave a rule that never fires. A tool's own fields go under `item.fields.<name>`.
+
+| Fact | Holds |
+|---|---|
+| `item.id`, `item.kind`, `item.channel`, `item.topic` | The item, `inbound` or `outbound`, where it came from, and its topic as a form or mailbox gives it, never as a model guesses it |
+| `item.touches` | Touches already sent to this person in the current sequence |
+| `item.person.email`, `.email_domain`, `.free_email`, `.title`, `.days_since_last_item` | The person, and the days since their last item, null for a first |
+| `item.account.known`, `.name`, `.domain`, `.employees`, `.fit`, `.customer`, `.open_opportunity` | The company, when the item matched one; `fit` is the fit score from 0 to 100 |
+
+A missing fact reads as null, so `!item.account.known` is true for an item that matched no
+company.
+
+**Versions.** `policyascode build` compares each rule with the rule set it built before. A rule
+whose match, action or lists changed and kept its version is an error, and so is a version that
+went down. So every draft names the exact rule that decided it, and a replay can compare the old
+version with the new one. The package exports `replayGtm`, which lists the past items two rule
+sets route differently.
+
+**Folder files.** A folder file may add gtm rules, and they are checked before the org file's.
+They may use only `merge`, `drop`, `hold_enrichment` and `stop`, which send nothing and spend
+nothing, so a folder file can make the router do less and never more. A list name is defined once
+in a chain. Tests come from the file being checked.
+
+**Digest.** The section is in the policy's digest, because the router acts on it. A file without
+it keeps the digest it had.
+
+**The hub.** The hub does not read `gtm` yet and refuses a file with a section it does not know,
+so `policyascode validate --for-push` reports it as an error.
 
 ## Prose
 
@@ -387,6 +468,7 @@ The CLI reads 0.2 from version 0.4.0 and still reads a 0.1 file by the 0.1 rules
 | `glob()` paths | Compared as written | Read as plain paths, and a hold on `etc/**` also covers `/etc` |
 | Approvers when two files ask | Both lists, and each must approve | The folder rule's, which may name only people the org rule names |
 | Settings sections in front matter | Ignored, with a warning | Checked for shape |
+| `gtm` section | Ignored, with a warning | Routing rules for a sales tool's router ([RFC 0002](../rfcs/0002-gtm-section.md)) |
 | `spec` in a chain | Not checked | The same in every file |
 
 To move a file to 0.2, set `spec: "0.2"` in every file of its chain, change `env.<name>` to

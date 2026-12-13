@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../schema/sections.js';
 import type { Effect, Escalation, Risk, Spec } from '../types.js';
+import type { GtmSection } from '../gtm/index.js';
 
 /** A rule as written in a rules block. */
 export interface RuleInput {
@@ -52,6 +53,8 @@ export interface PolicyConfig extends Partial<Record<SettingsSection, unknown>> 
   policy: string;
   /** Default 0.1. */
   spec?: Spec;
+  /** Spec 0.2: GTM routing rules for a sales tool's router. */
+  gtm?: GtmSection;
   /** Path to a parent POLICY.md, relative to this file. */
   extends?: string;
   applies_to?: string[];
@@ -113,6 +116,7 @@ export function renderConfig(cfg: PolicyConfig, source: string): string {
   if (cfg.applies_to !== undefined) fm.push(`applies_to: ${JSON.stringify(cfg.applies_to)}`);
   if (cfg.default !== undefined) fm.push(`default: ${JSON.stringify(cfg.default)}`);
   for (const k of SETTINGS_SECTIONS) if (cfg[k] !== undefined) fm.push(`${k}: ${JSON.stringify(cfg[k])}`);
+  if (cfg.gtm !== undefined) fm.push(`gtm: ${JSON.stringify(cfg.gtm)}`);
   fm.push('---');
   const body: string[] = [];
   if (cfg.intro && cfg.intro.trim()) body.push('', cfg.intro.trim());

@@ -6,7 +6,8 @@ section: Reference
 ---
 
 A compiler, also called a target, turns the merged policy into the files one tool reads.
-`policyascode build` runs them. There are five targets.
+`policyascode build` runs them. There are five targets for the agent rules, and one,
+`salesascode`, for the [gtm section](spec.md#the-gtm-section).
 
 ## Targets
 
@@ -17,6 +18,24 @@ A compiler, also called a target, turns the merged policy into the files one too
 | `cursor` | `.cursor/rules/policy.mdc`; with `--cursor-hook` (experimental), also `.cursor/hooks.json` (`beforeShellExecution`, and `beforeReadFile` and `beforeMCPExecution` when a rule needs them) | Prose and a rules summary, with `alwaysApply: true`; with `--cursor-hook`, hooks that check shell commands, MCP calls and file reads against POLICY.md |
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
 | `json` | `.policyascode/policy.json` | The policy as JSON with a `$schema` link, for agents and frameworks that check actions themselves |
+| `salesascode` | `.policyascode/salesascode-rules.json` | The `gtm` section as the rule set the Sales as Code router reads before any model call, with each rule's id, version and fingerprint, described by [schema/gtm-v1.json](https://policyascode.com/schema/gtm-v1.json). None of the agent rules |
+
+### The salesascode target
+
+`salesascode` builds only when `--target` or `applies_to` names it, or when its file is already
+in the repo, and it stops with an error when the policy has no `gtm` section. It carries no agent
+rules, so it has no column in the table below and does not take the conformance checks, which are
+about agent rules.
+
+Before it writes, it reads the rule set it wrote last time. A rule whose match, action or the
+lists it reads changed, and whose `version` did not rise, stops the build with a message naming
+the version to set. So a router that shows "decided by `open-opportunity-to-owner` v2" on a draft
+always means one exact rule.
+
+The package exports the reference router for tools that want it: `routeItem(ruleSet, item)`
+returns the deciding rule, its version and action, or that no rule decided; `routeOrModel` calls
+your model only for an item no rule decided; `replayGtm(before, after, items)` lists the past
+items two rule sets route differently, which is what a review of a rule change shows.
 
 ### Managed blocks
 

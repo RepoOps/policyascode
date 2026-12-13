@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { parsePolicy } from '../parse/index.js';
 import { canonicalAction, matchAction, patternsOverlap } from '../eval/index.js';
 import { durationSeconds, specOf, validateParsed } from '../schema/index.js';
+import { checkGtm, gtmFingerprint, listsRead, pickGtmRule, GTM_SCHEMA, type GtmRule, type GtmTest, type MergedGtm, type MergedGtmRule } from '../gtm/index.js';
 import type {
   Diagnostic,
   Effect,
@@ -145,6 +146,8 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
     }
   }
 
+  const gtm = spec === '0.1' ? undefined : mergeGtm(chain, nameOf, diagnostics);
+
   let appliesTo: string[] | undefined;
   for (const p of chain) if (Array.isArray(p.frontMatter.applies_to)) appliesTo = p.frontMatter.applies_to as string[];
 
@@ -160,9 +163,76 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
     layers,
     tests,
     sections,
+    ...(gtm ? { gtm } : {}),
     diagnostics: sortDiagnostics(diagnostics),
   };
   return { ...merged, digest: digestOf(merged) };
+}
+
+const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Merge the `gtm` sections of a chain (spec 0.2). Folder file rules come first, deepest file
+ * first, then the org file's; validateParsed has already held a folder file to the actions that
+ * do less. A list name is defined once in the chain, so a folder file cannot change what an org
+ * rule reads. Tests come from the entry file. A section with a shape problem is left out; its
+ * problems are already reported.
+ */
+function mergeGtm(chain: ParsedPolicy[], nameOf: (p: ParsedPolicy) => string, diagnostics: Diagnostic[]): MergedGtm | undefined {
+  if (!chain.some((p) => p.frontMatter.gtm !== undefined)) return undefined;
+  const lists: Record<string, string[]> = {};
+  const listFile = new Map<string, string>();
+  const ruleFile = new Map<string, string>();
+  const layers: Array<Array<Omit<MergedGtmRule, 'fingerprint'> & { at: Loc }>> = [];
+  let tests: GtmTest[] = [];
+  chain.forEach((p, depth) => {
+    const g = p.frontMatter.gtm;
+    const layer: Array<Omit<MergedGtmRule, 'fingerprint'> & { at: Loc }> = [];
+    layers.push(layer);
+    if (g === undefined || checkGtm(g, { overlay: depth > 0 }).length) return;
+    const at = p.frontMatterKeyLocs['gtm'] ?? { file: p.file, line: 1, column: 1 };
+    const sec = g as { lists?: Record<string, string[]>; rules?: GtmRule[]; tests?: GtmTest[] };
+    for (const [name, values] of Object.entries(sec.lists ?? {})) {
+      const prior = listFile.get(name);
+      if (prior) {
+        diagnostics.push({ ...at, severity: 'error', code: 'gtm/list-redefined', message: `gtm list "${name}" is already defined in ${prior}; a list is defined once in a chain, so a folder file cannot change what an org rule reads. Use a new name` });
+        continue;
+      }
+      listFile.set(name, p.file);
+      lists[name] = [...values];
+    }
+    for (const r of sec.rules ?? []) {
+      const prior = ruleFile.get(r.id);
+      if (prior) {
+        if (prior !== p.file) diagnostics.push({ ...at, severity: 'error', code: 'gtm/duplicate-id', message: `gtm rule id "${r.id}" is already defined in ${prior}` });
+        continue;
+      }
+      ruleFile.set(r.id, p.file);
+      layer.push({ ...pickGtmRule(r), file: p.file, policy: nameOf(p), at });
+    }
+    if (depth === chain.length - 1) tests = (sec.tests ?? []).map((t) => ({ ...(t.name !== undefined ? { name: t.name } : {}), item: t.item, expect: t.expect }));
+  });
+  const rules: MergedGtmRule[] = [];
+  for (const layer of [...layers].reverse()) {
+    for (const { at, ...r } of layer) {
+      for (const name of listsRead(r.match.when)) {
+        if (name !== '*' && !(name in lists)) diagnostics.push({ ...at, severity: 'error', code: 'gtm/unknown-list', message: `gtm rule "${r.id}" reads lists.${name}, and no file in the chain defines it` });
+      }
+      rules.push({ ...r, fingerprint: gtmFingerprint(r, lists) });
+    }
+  }
+  const last = chain[chain.length - 1];
+  for (const t of tests) {
+    if (t.expect !== 'model' && !ruleFile.has(t.expect)) {
+      diagnostics.push({ ...(last?.frontMatterKeyLocs['gtm'] ?? { file: last?.file ?? 'POLICY.md', line: 1, column: 1 }), severity: 'error', code: 'gtm/test-expect', message: `a gtm test expects rule "${t.expect}", and there is no gtm rule with that id` });
+    }
+  }
+  return { schema: GTM_SCHEMA, lists, rules, tests };
+}
+
+/** The part of the gtm section the digest covers: what the router acts on. */
+export function canonicalGtm(g: MergedGtm) {
+  return { schema: g.schema, lists: g.lists, rules: g.rules.map((r) => pickGtmRule(r)) };
 }
 
 /** The hub's values for a rule that leaves these out. */
@@ -232,6 +302,7 @@ export function canonicalPolicy(p: Omit<MergedPolicy, 'digest'>) {
     default: p.default ? defaultOnly(p.default) : null,
     rules: p.rules.map((r) => ({ ...stripMeta(r), section: r.section.heading })),
     sections: p.sections.map((s) => ({ heading: s.heading, level: s.level, prose: s.prose })),
+    ...(p.gtm ? { gtm: canonicalGtm(p.gtm) } : {}),
   };
 }
 

@@ -282,9 +282,9 @@ export function parseExpr(src: string): Expr {
  * Static checks: known functions and methods, arity, and the names a path may start with. In
  * spec 0.2 a hosted name is no error; hostedNames() lists them for a warning.
  */
-export function checkExpr(e: Expr, spec: Spec = '0.1'): ExprError[] {
+export function checkExpr(e: Expr, spec: Spec = '0.1', only?: readonly string[]): ExprError[] {
   const errors: ExprError[] = [];
-  const roots: readonly string[] = spec === '0.1' ? ROOTS : ROOTS_V02;
+  const roots: readonly string[] = only ?? (spec === '0.1' ? ROOTS : ROOTS_V02);
   const walk = (n: Expr): void => {
     switch (n.kind) {
       case 'lit':
@@ -293,8 +293,8 @@ export function checkExpr(e: Expr, spec: Spec = '0.1'): ExprError[] {
         n.items.forEach(walk);
         return;
       case 'ident':
-        if (!roots.includes(n.name) && !(spec !== '0.1' && (HOSTED_NAMES as readonly string[]).includes(n.name))) {
-          const names = spec === '0.1' ? 'args or env' : 'args, env or context';
+        if (!roots.includes(n.name) && !(!only && spec !== '0.1' && (HOSTED_NAMES as readonly string[]).includes(n.name))) {
+          const names = only ? only.join(' or ') : spec === '0.1' ? 'args or env' : 'args, env or context';
           errors.push(new ExprError(`unknown name "${n.name}"; paths start with ${names}`, n.pos, 'when/unknown-name'));
         }
         return;
@@ -313,7 +313,7 @@ export function checkExpr(e: Expr, spec: Spec = '0.1'): ExprError[] {
         walk(n.right);
         return;
       case 'call': {
-        if (spec !== '0.1' && (HOSTED_FUNCTIONS as readonly string[]).includes(n.name)) {
+        if (!only && spec !== '0.1' && (HOSTED_FUNCTIONS as readonly string[]).includes(n.name)) {
           if (n.target) walk(n.target);
           n.args.forEach(walk);
           return;
@@ -399,6 +399,11 @@ export interface Scope {
   spec?: Spec;
   /** Spec 0.2: the second reading of an absolute path in glob(), without its leading slash (see matchesIn). */
   dropSlash?: boolean;
+  /**
+   * When set, the only names a path may start with, and their values. The gtm section uses this
+   * for `item` and `lists`; args, env, context and the hub's names are then unknown.
+   */
+  roots?: Record<string, unknown>;
 }
 
 /**
@@ -423,6 +428,10 @@ function evalNode(n: Expr, scope: Scope): unknown {
     case 'list':
       return n.items.map((x) => evalNode(x, scope));
     case 'ident':
+      if (scope.roots) {
+        if (Object.prototype.hasOwnProperty.call(scope.roots, n.name)) return scope.roots[n.name] ?? null;
+        throw new EvalTypeError(`unknown name ${n.name}`);
+      }
       if (n.name === 'args') return scope.args ?? {};
       if (scope.spec === '0.2') {
         if (n.name === 'env') return scope.env ?? null;

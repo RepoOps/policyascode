@@ -3,7 +3,7 @@ export { parsePolicy, parsePolicyFile } from './parse/index.js';
 export { validateParsed, formatDiagnostic, loadSchema, schemaPath, specOf, HUB_ROLES, criticalClasses, criticalKeys, CRITICAL_PREFIXES, TARGET_NAMES, touchesCritical } from './schema/index.js';
 export { evaluate, matchAction, canonicalAction, OLD_ACTION_KEYS, ruleMatches, checkActionPattern, patternsOverlap, HOSTED_NAMES, parseExpr, checkExpr, evaluateExpr, ExprError, globToRegExp } from './eval/index.js';
 export { loadPolicy, digestOf, canonicalPolicy, hasErrors } from './merge/index.js';
-export { TARGETS, getTarget, claudeCode, codex, cursor, copilot, json, permissionsFor, policyJson, upsertBlock, renderBody, BEGIN, END } from './targets/index.js';
+export { TARGETS, SECTION_TARGETS, getTarget, claudeCode, codex, cursor, copilot, json, salesascode, salesascodeRules, SALESASCODE_RULES, GTM_SCHEMA_URL, permissionsFor, policyJson, upsertBlock, renderBody, BEGIN, END } from './targets/index.js';
 export type { Target, TargetContext, OutputFile } from './targets/index.js';
 export { runTests } from './commands/test.js';
 export { explain, createPolicyServer } from './mcp/server.js';
@@ -12,3 +12,5 @@ export type { PolicyConfig, ConfigSection, RuleInput, TestInput } from './config
 export { runConformance, CHECKS as CONFORMANCE_CHECKS, FIXTURES as CONFORMANCE_FIXTURES, memoryContext } from './conformance/index.js';
 export type { ConformanceReport, CheckResult } from './conformance/index.js';
 export { discoverTargets, findTargetPackages, TARGET_PACKAGE } from './targets/discover.js';
+export { checkGtm, routeItem, routeOrModel, replayGtm, runGtmTests, gtmFingerprint, gtmVersionProblems, GTM_SCHEMA, GTM_ACTIONS, GTM_OVERLAY_ACTIONS, GTM_ITEM_KINDS, GTM_ITEM_FACTS, GTM_ROUTE_TARGETS } from './gtm/index.js';
+export type { GtmAction, GtmRule, GtmTest, GtmSection, GtmRuleSet, GtmDecision, GtmReplayRow, MergedGtm, MergedGtmRule } from './gtm/index.js';

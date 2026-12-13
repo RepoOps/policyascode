@@ -1,4 +1,4 @@
-import { TargetError } from '../targets/index.js';
+import { SECTION_TARGETS, TargetError } from '../targets/index.js';
 import { UsageError, compileAll, fsContext, loadWithTargets, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
 
 export async function buildCommand(opts: CommandOptions): Promise<number> {
@@ -30,11 +30,15 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
   }
 
   opts.io.out('');
-  if (policy.rules.length === 0) {
+  // A section target carries no agent rules, so it has no column in the table.
+  const agentTargets = compiled.filter((c) => !SECTION_TARGETS.includes(c.target));
+  if (agentTargets.length === 0) {
+    // Only section targets were built: there is no agent rule table to show.
+  } else if (policy.rules.length === 0) {
     opts.io.out('No rules yet. Prose was written to each target.');
   } else {
-    const header = ['rule', ...compiled.map((c) => c.target.name)];
-    const enforced = compiled.map((c) => new Set(c.target.enforces(policy, ctx)));
+    const header = ['rule', ...agentTargets.map((c) => c.target.name)];
+    const enforced = agentTargets.map((c) => new Set(c.target.enforces(policy, ctx)));
     const rows = policy.rules.map((r) => [r.id, ...enforced.map((set) => (set.has(r.id) ? 'enforced' : 'advice'))]);
     for (const line of table([header, ...rows])) opts.io.out(line);
     opts.io.out('');

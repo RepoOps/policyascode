@@ -4,7 +4,7 @@ import { discoverTargets } from '../targets/discover.js';
 import { ConfigError, findConfig, generatedFrom, isConfigFile, loadConfig, renderConfig } from '../config/index.js';
 import { loadPolicy, hasErrors } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
-import { DEFAULT_TARGETS, TARGETS, TargetError, getTarget, normPath, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
+import { DEFAULT_TARGETS, SECTION_TARGETS, TARGETS, TargetError, getTarget, normPath, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
 import type { MergedPolicy } from '../types.js';
 
 export const POLICY_FILE = 'POLICY.md';
@@ -209,17 +209,15 @@ export class UsageError extends Error {}
 
 /** --target wins, then applies_to, then the tools found in the repo, then the four tool targets. */
 export function selectTargets(policy: MergedPolicy, ctx: TargetContext, flag?: string, extra: Target[] = []): Target[] {
-  const names = flag
-    ? flag.split(',').map((s) => s.trim()).filter(Boolean)
-    : policy.appliesTo && policy.appliesTo.length
-      ? policy.appliesTo
-      : TARGETS.filter((t) => t.detect(ctx)).map((t) => t.name);
-  const chosen = names.length ? names : DEFAULT_TARGETS;
+  const asked = flag ? flag.split(',').map((s) => s.trim()).filter(Boolean) : policy.appliesTo && policy.appliesTo.length ? policy.appliesTo : undefined;
+  const found = [...TARGETS, ...SECTION_TARGETS].filter((t) => t.detect(ctx)).map((t) => t.name);
+  // A section target found on its own still leaves the agent files to build.
+  const chosen = asked ?? (found.some((n) => !SECTION_TARGETS.some((t) => t.name === n)) ? found : [...DEFAULT_TARGETS, ...found]);
   const out: Target[] = [];
   for (const n of chosen) {
     const t = getTarget(n) ?? extra.find((x) => x.name === n);
     if (!t) {
-      if (flag) throw new UsageError(`unknown target "${n}"; known targets: ${[...TARGETS, ...extra].map((x) => x.name).join(', ')}; a target from a package needs policyascode-target-${n} in node_modules`);
+      if (flag) throw new UsageError(`unknown target "${n}"; known targets: ${[...TARGETS, ...SECTION_TARGETS, ...extra].map((x) => x.name).join(', ')}; a target from a package needs policyascode-target-${n} in node_modules`);
       continue;
     }
     if (!out.includes(t)) out.push(t);
@@ -256,11 +254,11 @@ export function namedTargets(policy: MergedPolicy, flag?: string): string[] {
  */
 export async function projectTargets(opts: CommandOptions, names: readonly string[]): Promise<Target[]> {
   if (opts.noTargetPackages) {
-    const other = names.find((n) => !TARGETS.some((t) => t.name === n));
+    const other = names.find((n) => ![...TARGETS, ...SECTION_TARGETS].some((t) => t.name === n));
     if (other !== undefined) throw new UsageError(`the target "${other}" is not built in, and --no-target-packages refuses targets from packages. Nothing was loaded.`);
     return [];
   }
-  const found = await discoverTargets(opts.cwd, TARGETS.map((t) => t.name), names);
+  const found = await discoverTargets(opts.cwd, [...TARGETS, ...SECTION_TARGETS].map((t) => t.name), names);
   for (const p of found.problems) opts.io.err(`note: skipped target package ${p}`);
   return found.targets.map((t) => t.target);
 }

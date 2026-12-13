@@ -6,6 +6,20 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `gtm` section in spec 0.2 front matter ([RFC 0002](rfcs/0002-gtm-section.md)): routing rules
+  a sales tool runs in code before any model call. Each rule has an `id`, a `version`, a `match`
+  over the item's facts and an `action`. `policyascode test` runs the section's tests, and a
+  folder file may only add rules that send nothing and spend nothing.
+- The `salesascode` target writes `.policyascode/salesascode-rules.json` for the Sales as Code
+  router, described by `schema/gtm-v1.json`. It is built only when named, and it refuses a rule
+  that changed and kept its version.
+- `routeItem`, `routeOrModel` and `replayGtm` in the package: the reference router, a wrapper that
+  calls your model only for an item no rule decided, and the replay of past items under two rule
+  sets.
+- `examples/sales-team`, with nine starter rules and a test for each.
+
 ## [0.4.0] - 2026-12-12
 
 0.3.0 was never published on npm. 0.4.0 includes everything listed under it.

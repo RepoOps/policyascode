@@ -1,3 +1,5 @@
+import type { MergedGtm } from './gtm/index.js';
+
 /** Versions of the POLICY.md format this package reads. A file with no `spec` is 0.1. */
 export type Spec = '0.1' | '0.2';
 export const SPECS: readonly Spec[] = ['0.1', '0.2'];
@@ -159,6 +161,8 @@ export interface MergedPolicy {
   layers: Array<{ file: string; policy: string; rules: MergedRule[] }>;
   tests: MergedTest[];
   sections: Array<Section & { file: string }>;
+  /** Spec 0.2: the merged `gtm` section, when a file in the chain has one. */
+  gtm?: MergedGtm;
   digest: string;
   diagnostics: Diagnostic[];
 }
