@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-13
+
 ### Added
 
 - A `gtm` section in spec 0.2 front matter ([RFC 0002](rfcs/0002-gtm-section.md)): routing rules
