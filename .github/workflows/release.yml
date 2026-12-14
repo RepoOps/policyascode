@@ -1,23 +1,79 @@
 name: release
 
+# A merged version bump publishes by itself: a push to main that changes a package version
+# releases that version when npm does not have it yet. A pushed v* tag still releases too,
+# and a manual run retries a release that failed partway.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths:
+      - packages/cli/package.json
+      - packages/policyascode/package.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
 
 # No token scopes by default; each job asks for what it needs.
 permissions: {}
 
-# One release at a time per tag, and never cancel one halfway through a publish.
+# One release at a time, and never cancel one halfway through a publish.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
+  # Decides whether there is anything to publish. It reads only the two package.json
+  # files and the registry, and runs no package code.
+  plan:
+    if: github.repository == 'RepoOps/policyascode'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the version and check npm
+        id: plan
+        run: |
+          cli="$(node -p "require('./packages/cli/package.json').version")"
+          wrapper="$(node -p "require('./packages/policyascode/package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="$cli"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$cli" != "$v" ] || [ "$wrapper" != "$v" ]; then
+            echo "::error::@policyascode/cli is $cli and policyascode is $wrapper, but the release is $v. Bump both to the same version."
+            exit 1
+          fi
+          case "$v" in *-*) echo "$v is a prerelease. Push a v$v tag to publish it."; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0;; esac
+          have_cli="$(npm view "@policyascode/cli@$v" version 2>/dev/null || true)"
+          have_wrapper="$(npm view "policyascode@$v" version 2>/dev/null || true)"
+          if [ -n "$have_cli" ] && [ -n "$have_wrapper" ]; then
+            echo "$v is already on npm. Nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest="$(npm view @policyascode/cli version 2>/dev/null || echo 0.0.0)"
+          if [ "$v" != "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$v" | sort -V | tail -1)" != "$v" ]; then
+            echo "::error::$v is older than $latest, the latest version on npm."
+            exit 1
+          fi
+          echo "Publishing $v."
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
   # Builds, tests, packs, attests and publishes. It runs third-party code (npm ci),
   # so it gets no write access to the repository.
   publish:
-    # Only a v* tag on this repository publishes. A fork's tag never does.
-    if: github.repository == 'RepoOps/policyascode' && startsWith(github.ref, 'refs/tags/v')
+    needs: plan
+    # Only this repository publishes. A fork never does.
+    if: github.repository == 'RepoOps/policyascode' && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -44,12 +100,13 @@ jobs:
           npm --version
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) { console.error("npm 11.5.1 or later is needed for trusted publishing"); process.exit(1) }' "$(npm --version)"
 
-      - name: Check that the tag matches both package versions
+      - name: Check that both package versions match the release
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           for pkg in packages/cli packages/policyascode; do
             v="$(node -p "require('./$pkg/package.json').version")"
-            if [ "$v" != "$tag" ]; then echo "$pkg is $v but the tag is $GITHUB_REF_NAME"; exit 1; fi
+            if [ "$v" != "$VERSION" ]; then echo "$pkg is $v but the release is $VERSION"; exit 1; fi
           done
 
       - run: npm ci
@@ -86,12 +143,22 @@ jobs:
           subject-path: dist/*/*.tgz
           sbom-path: policyascode-sbom.cdx.json
 
+      # Each publish skips a package npm already has, so a rerun after a partial
+      # failure publishes only what is missing.
       - name: Publish @policyascode/cli to npm with provenance
-        run: npm publish dist/cli/*.tgz --provenance --access public
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          if [ -n "$(npm view "@policyascode/cli@$VERSION" version 2>/dev/null || true)" ]; then echo "@policyascode/cli@$VERSION is already on npm"; exit 0; fi
+          npm publish dist/cli/*.tgz --provenance --access public
 
       # The thin "policyascode" package that makes `npx policyascode` work.
       - name: Publish policyascode wrapper to npm with provenance
-        run: npm publish dist/wrapper/*.tgz --provenance --access public
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          if [ -n "$(npm view "policyascode@$VERSION" version 2>/dev/null || true)" ]; then echo "policyascode@$VERSION is already on npm"; exit 0; fi
+          npm publish dist/wrapper/*.tgz --provenance --access public
 
       - name: Collect release files
         env:
@@ -113,8 +180,8 @@ jobs:
 
   # Creates the GitHub release. It runs no package code, so it alone gets write access.
   github-release:
-    needs: publish
-    if: github.repository == 'RepoOps/policyascode' && startsWith(github.ref, 'refs/tags/v')
+    needs: [plan, publish]
+    if: github.repository == 'RepoOps/policyascode' && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the GitHub release and attach its files
@@ -128,11 +195,18 @@ jobs:
           name: release-files
           path: release-files
 
+      # On a push to main this also creates the v* tag, on the commit that was built.
       - name: Create GitHub release with the tarballs, SBOM and attestations
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.plan.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-files/* \
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
+            exit 0
+          fi
+          gh release create "$TAG" release-files/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
             --notes "See CHANGELOG.md. Verify a tarball with: gh attestation verify <file>.tgz --repo $GITHUB_REPOSITORY"
