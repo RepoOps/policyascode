@@ -8,6 +8,8 @@ export const GITHUB = 'https://github.com/RepoOps/policyascode';
  */
 export const LEGAL_PAGES_LIVE = false;
 export const PRICING = 'https://promptreports.ai/pricing/';
+/** Sign-up on PromptCompute. from=policyascode lets promptcompute.ai count the sign-ups that start here. */
+export const PROMPTCOMPUTE_SIGNUP = 'https://promptcompute.ai/signup?from=policyascode';
 export const DEFAULT_DESCRIPTION =
   'POLICY.md is one policy file for every AI agent: what it may do and who approves. Free and open source. One command compiles it for Claude Code, Codex, Cursor and Copilot.';
 
