@@ -95,8 +95,7 @@ Today:
 
 - The source is public at [github.com/RepoOps/policyascode](https://github.com/RepoOps/policyascode).
 - Since 0.1.1, the public GitHub Actions workflow `.github/workflows/release.yml` builds and
-  publishes the packages when a version bump merges to main, or when a maintainer pushes a
-  `v*` tag.
+  publishes the packages when a version bump merges to main. Only main publishes.
 - That workflow publishes with `npm publish --provenance`, so npm shows which commit and
   workflow built each package. Check it on the package page on npmjs.com, or with
   `npm audit signatures`.

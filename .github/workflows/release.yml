@@ -1,12 +1,11 @@
 name: release
 
 # A merged version bump publishes by itself: a push to main that changes a package version
-# releases that version when npm does not have it yet. A pushed v* tag still releases too,
-# and a manual run retries a release that failed partway.
+# releases that version when npm does not have it yet. Only main publishes: a pushed v* tag
+# starts nothing. A manual run on main retries a release that failed partway.
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths:
       - packages/cli/package.json
       - packages/policyascode/package.json
@@ -25,7 +24,7 @@ jobs:
   # Decides whether there is anything to publish. It reads only the two package.json
   # files and the registry, and runs no package code.
   plan:
-    if: github.repository == 'RepoOps/policyascode'
+    if: github.repository == 'RepoOps/policyascode' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -46,13 +45,13 @@ jobs:
         run: |
           cli="$(node -p "require('./packages/cli/package.json').version")"
           wrapper="$(node -p "require('./packages/policyascode/package.json').version")"
-          if [ "$GITHUB_REF_TYPE" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="$cli"; fi
+          v="$cli"
           echo "version=$v" >> "$GITHUB_OUTPUT"
           if [ "$cli" != "$v" ] || [ "$wrapper" != "$v" ]; then
             echo "::error::@policyascode/cli is $cli and policyascode is $wrapper, but the release is $v. Bump both to the same version."
             exit 1
           fi
-          case "$v" in *-*) echo "$v is a prerelease. Push a v$v tag to publish it."; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0;; esac
+          case "$v" in *-*) echo "$v is a prerelease. Prereleases are not published."; echo "publish=false" >> "$GITHUB_OUTPUT"; exit 0;; esac
           have_cli="$(npm view "@policyascode/cli@$v" version 2>/dev/null || true)"
           have_wrapper="$(npm view "policyascode@$v" version 2>/dev/null || true)"
           if [ -n "$have_cli" ] && [ -n "$have_wrapper" ]; then
@@ -195,12 +194,19 @@ jobs:
           name: release-files
           path: release-files
 
-      # On a push to main this also creates the v* tag, on the commit that was built.
+      # This also creates the v* tag, on the commit that was built. Anyone who can push may
+      # create a v* tag (the ruleset only stops moving or deleting one), so a tag that already
+      # points at another commit stops the release.
       - name: Create GitHub release with the tarballs, SBOM and attestations
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.plan.outputs.version }}
         run: |
+          tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha 2>/dev/null || true)"
+          if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG already points at $tagged, not at $GITHUB_SHA, the commit that was published. Check who made it."
+            exit 1
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$TAG" release-files/* --repo "$GITHUB_REPOSITORY" --clobber
             exit 0

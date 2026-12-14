@@ -53,8 +53,8 @@ the `build` output say which rules each tool enforces.
 
 Releases from 0.1.1 on are built and published by
 [`.github/workflows/release.yml`](.github/workflows/release.yml) when a version bump merges to
-main, or when a maintainer pushes a `v*` tag. No npm token is stored; npm trusted publishing
-signs each publish.
+main. Only main publishes; a `v*` tag push starts nothing. No npm token is stored; npm trusted
+publishing signs each publish.
 
 - Check the npm provenance of what you installed with `npm audit signatures`.
 - From the first release made by the current workflow on, each GitHub release also carries
