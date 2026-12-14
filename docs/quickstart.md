@@ -90,3 +90,5 @@ machine that checks it out.
 - [The POLICY.md spec](spec.md): every field.
 - [Examples](../examples/): a solo developer, a startup, a platform team, a regulated team
   and a support agent.
+- [Run your policy on PromptCompute](https://promptcompute.ai/signup?from=policyascode): a named
+  person approves risky agent actions, and every decision goes into a signed record.

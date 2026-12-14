@@ -75,4 +75,5 @@ Some actions are too risky to wave through: deploys, migrations, access, credent
 money movement, member changes and public statements. If a rule gives one of these
 `auto_approve`, the CLI warns, or stops with an error when the file is spec 0.2 and the action
 is on the critical key list. PromptCompute holds the listed actions for a person either way.
-See the [spec](spec.md#critical-classes).
+See the [spec](spec.md#critical-classes). To have a person approve them, [run your policy on
+PromptCompute](https://promptcompute.ai/signup?from=policyascode).
