@@ -38,7 +38,7 @@ Never force push to main. Work on a branch.
 
 ## Releases
 
-Releases ship from CI when a maintainer pushes a version tag, so every package carries npm
+Releases ship from CI when a version bump merges to main, so every package carries npm
 provenance. Agents never publish to npm from a laptop. Changes to the CI and release
 workflows need a maintainer, because they decide what reaches npm.
 
