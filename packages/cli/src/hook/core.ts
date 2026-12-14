@@ -16,6 +16,7 @@
  *
  * It reads the policy files, the .git HEAD file to learn the current branch, and the folders on
  * the way to a path (to resolve links). It makes no network calls and keeps nothing between calls.
+ * (The CLI can report a refusal to PromptCompute after the hook has answered: see report.ts.)
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
@@ -532,6 +533,10 @@ export interface HookVerdict {
   rule?: string;
   /** For a require_approval rule: the approvers it names. */
   approvers?: string[];
+  /** With `rule`: the POLICY.md action key the rule matched, such as file.read. */
+  action?: string;
+  /** With `rule`: the digest of the merged policy that decided, `sha256:<hex>`. */
+  digest?: string;
 }
 
 /** The agent tool a hook runs in, for the words of its messages. */
@@ -1022,12 +1027,14 @@ function output(v: Match): HookVerdict {
   const rule = d.matched ?? { id: d.rule, file: org.file, policy: org.policy };
   const named = d.matched ? `rule "${rule.id}"` : 'org default, which is stricter than the folder rule that matched,';
   if (d.effect === 'deny') {
-    return { effect: 'deny', rule: rule.id, reason: `Denied by POLICY.md ${named} (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}` };
+    return { effect: 'deny', rule: rule.id, action: action.action, digest: loaded.policy.digest, reason: `Denied by POLICY.md ${named} (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}` };
   }
   const who = d.approvers.length ? ` from ${d.approvers.join(', ')}` : '';
   return {
     effect: 'ask',
     rule: rule.id,
+    action: action.action,
+    digest: loaded.policy.digest,
     approvers: [...d.approvers],
     reason: `POLICY.md ${named} (${rule.file}, policy "${rule.policy}") requires approval${who} for ${what}.${how}${why ? ' ' + why : ''}`,
   };

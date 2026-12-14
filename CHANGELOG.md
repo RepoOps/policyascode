@@ -6,6 +6,19 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `hook claude-code` can report each call it denies to the PromptCompute ledger
+  (`POST /v1/policy/refusals`, format `promptcompute-policy-refusals/v1`) with the action key,
+  the rule id and the policy digest. Off until `POLICYASCODE_REPORT_REFUSALS=1` and
+  `PROMPTCOMPUTE_API_KEY` are set. It sends no command, path or content, and never changes the
+  hook's answer.
+
+### Documented
+
+- A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code hook runs
+  (checked with Claude Code 2.1.321), so those refusals cannot reach the ledger through a hook.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added

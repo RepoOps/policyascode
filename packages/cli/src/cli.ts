@@ -370,7 +370,18 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       let out: string;
       if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
       else if (name === 'cursor') out = (await import('./hook/cursor.js')).runCursorHook(stdin, hookOpts);
-      else out = (await import('./hook/claude-code.js')).runHook(stdin, hookOpts);
+      else {
+        const run = (await import('./hook/claude-code.js')).runHookFull(stdin, hookOpts);
+        out = run.out;
+        if (run.refusal) {
+          // The answer goes out first; the report never changes it.
+          if (out) io.out(out);
+          const { reportRefusal } = await import('./hook/report.js');
+          const sent = await reportRefusal(run.refusal, 'claude_code', { env: process.env, userAgent: `policyascode/${VERSION}` });
+          if (sent.problem) io.err(sent.problem);
+          return 0;
+        }
+      }
       if (out) io.out(out);
       return 0;
     }

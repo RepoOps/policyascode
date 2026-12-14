@@ -285,8 +285,8 @@ print the install command when the hook would use npx.
 The hook reads the policy files, `.git/HEAD` (and the `gitdir` file of a worktree) to learn
 the current branch, the folders on the way to a path to resolve links, a folder's contents
 when a command deletes it (to find a `POLICY.md`), and a patch file named to `git apply`. For
-git commands that can rewrite the tree it runs `git status`. It makes no network call and
-keeps nothing between calls.
+git commands that can rewrite the tree it runs `git status`. It makes no network call to
+decide and keeps nothing between calls.
 
 ### Permission entries
 
@@ -311,6 +311,35 @@ checks them:
 - Path patterns whose last part has a single `*`, such as `**/.env*`. Claude Code reads paths
   as gitignore patterns, where a pattern that matches a folder also matches everything in it.
 - Any rule a pattern cannot express, such as `args.command.contains('sudo')`.
+
+### Refusals in the PromptCompute ledger
+
+The hook can report each call it denies to your organization's PromptCompute ledger, so a
+block inside Claude Code is in the same record as an allow or an approval. It is off until you
+set both of these in the environment Claude Code starts from:
+
+```sh
+POLICYASCODE_REPORT_REFUSALS=1
+PROMPTCOMPUTE_API_KEY=pc_live_...   # a key with the approvals:write scope
+```
+
+`PROMPTCOMPUTE_API_URL` changes the host. After the hook prints its answer, it sends one
+report to `POST /v1/policy/refusals` in the `promptcompute-policy-refusals/v1` format: the
+action key (such as `file.read`), the rule id, the digest of the merged policy, Claude Code's
+`tool_use_id` and the session id. It never sends the command, the path, the file's content or
+the reason text. The send waits at most 1.5 seconds and never changes the answer; when it
+fails, the hook writes one line to stderr and the refusal is not recorded. A `deny` rule is
+reported, and so is a `require_approval` rule the hook denies in a `bypassPermissions`
+session. An `ask` and the built-in protections are not.
+
+A permission entry on a path refuses the call before any hook runs. With Claude Code 2.1.321
+we checked that a call refused by a `Read(...)` entry, or by an `Edit(...)` entry for a
+`Write`, starts no `PreToolUse` hook (one with `"if"` set to the same pattern included), and
+no `PostToolUse`, `PostToolUseFailure` or `PermissionDenied` hook either. A `Bash(...)` entry
+is different: the hook runs first. So a read that a `Read(...)` entry from `build` refuses
+does not reach the ledger; only reads the hook alone refuses do, such as `**/.env*`, which
+gets no entry. The entries stay, because they still refuse the read when the hook cannot run.
+The refusal is in the session transcript as a `tool_result` error.
 
 ## Getting it to every machine
 

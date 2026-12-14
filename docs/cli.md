@@ -486,8 +486,14 @@ never prints `allow`. When `POLICY.md` is missing or has errors, it prints `ask`
 reason. In a `bypassPermissions` session it answers `deny` wherever it would answer `ask`, because no
 one can approve there. It always exits with code 0. It reads the policy files, `.git/HEAD`, the folders on
 the way to a path, and, for a few commands, a folder's contents, a patch file or
-`git status`; it makes no network call. `--cwd` and `--file` work as
-for the other commands. The [Claude Code guide](guides/claude-code.md) has the full mapping.
+`git status`; it makes no network call to decide. `--cwd` and `--file` work as
+for the other commands.
+
+With `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY` set (a key with the
+`approvals:write` scope), `hook claude-code` reports each call it denies to the PromptCompute
+ledger after it prints its answer: the action key, the rule id and the policy digest, never
+the command or the path. The report never changes the answer. See
+[Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger). The [Claude Code guide](guides/claude-code.md) has the full mapping.
 
 With `--managed`, the form `build --managed` installs for every session on a machine, a
 repository with no `POLICY.md` gets no decision instead of `ask`; the managed deny and ask
