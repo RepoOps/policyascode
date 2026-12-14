@@ -60,6 +60,12 @@ export interface ToolAction {
   unresolved?: boolean;
   /** A built-in ask, with its reason: no POLICY.md rule needed. */
   builtin?: string;
+  /**
+   * The folder a Grep, Glob or LS searches. When it is a folder on disk, it also counts as a read
+   * of a file inside it, so a rule whose glob covers the whole folder (such as secrets/**)
+   * refuses the search, as Claude Code's Read entries do.
+   */
+  folder?: boolean;
   /** A git command whose effect on the protected files the hook checks by running git. */
   gitCheck?: { dir: string; check: GitCheck };
   /** The path is replaced as a whole (a cp, mv or rsync destination): everything inside counts. */
@@ -253,7 +259,7 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
   }
   if (tool === 'Grep' || tool === 'Glob' || tool === 'LS') {
     const dir = str(ti.path) ?? cwd;
-    fileAction('file.read', dir, cwd);
+    fileAction('file.read', dir, cwd, { folder: true });
     // The files the search reads: the glob filter or pattern, under the folder.
     const pattern = tool === 'Glob' ? str(ti.pattern) : str(ti.glob);
     for (const one of pattern ? expandBraces(pattern) : []) {
@@ -772,6 +778,9 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
       const rel = policyPath(target, loaded.root);
       argSets.push({ ...a.args, path: rel });
       if (ci && rel.toLowerCase() !== rel) argSets.push({ ...a.args, path: rel.toLowerCase() });
+      // A file inside the searched folder with a name no rule names: it matches only a rule that
+      // covers everything in the folder, never one about some files in it (such as **/.env*).
+      if (a.folder && isDirectory(target)) argSets.push({ ...a.args, path: rel === '.' ? ANY_FILE : `${rel.replace(/\/$/, '')}/${ANY_FILE}` });
       if (a.action === 'file.write' && (a.pattern ? patternHitsProtected(target) : touchesProtected(target, a.remove === true, a.replace === true))) builtIn ??= { action: a, reason: protectedReason(a, rel) };
       if (a.pattern) for (const sample of samplesFor(loaded.policy, a.action, rel)) argSets.push({ ...a.args, path: sample });
     } else if (a.uncertainBranch) {
@@ -795,6 +804,9 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
   if (builtIn) return ask(builtIn.reason);
   return best ? output(best) : undefined;
 }
+
+/** The name of a file inside a searched folder, as the hook checks it and names it in a refusal. */
+export const ANY_FILE = '(any file)';
 
 function isDirectory(p: string): boolean {
   try {

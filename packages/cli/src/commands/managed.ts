@@ -1,4 +1,4 @@
-import { HOOK_TIMEOUT, hookRules, permissionsFor } from '../targets/claude-code/index.js';
+import { HOOK_TIMEOUT, TRANSCRIPT_EVENTS, TRANSCRIPT_HOOK_TIMEOUT, hookRules, needsTranscriptHooks, permissionsFor } from '../targets/claude-code/index.js';
 import { CODEX_HOOK_TIMEOUT, codexHookRules } from '../targets/codex/index.js';
 import type { MergedPolicy } from '../types.js';
 import { VERSION } from '../version.js';
@@ -77,6 +77,12 @@ export function claudeManagedSettings(policy: MergedPolicy, command: string, win
           hooks: [{ type: 'command', command, ...(windows ? { shell: 'powershell' } : {}), timeout: HOOK_TIMEOUT, onFailure: 'block' }],
         },
       ],
+      // Refusals by the Read and Edit entries above start no hook; these report them from the transcript.
+      ...(needsTranscriptHooks(deny)
+        ? Object.fromEntries(
+            TRANSCRIPT_EVENTS.map((ev) => [ev, [{ matcher: '*', hooks: [{ type: 'command', command, ...(windows ? { shell: 'powershell' } : {}), timeout: TRANSCRIPT_HOOK_TIMEOUT }] }]]),
+          )
+        : {}),
     },
   };
 }

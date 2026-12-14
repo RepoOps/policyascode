@@ -492,7 +492,12 @@ for the other commands.
 With `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY` set (a key with the
 `approvals:write` scope), `hook claude-code` reports each call it denies to the PromptCompute
 ledger after it prints its answer: the action key, the rule id and the policy digest, never
-the command or the path. The report never changes the answer. See
+the command or the path. The report never changes the answer, and goes only to
+`https://api.promptcompute.ai` unless `~/.policyascode/config.json` names another host
+(`PROMPTCOMPUTE_API_URL` does not apply). Run on Claude Code's `Stop` and `SessionEnd` events,
+which `build` adds when the settings hold a `Read(...)` or `Edit(...)` deny entry, it reads the
+session transcript and reports the calls those entries refused, which no `PreToolUse` hook
+sees. See
 [Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger). The [Claude Code guide](guides/claude-code.md) has the full mapping.
 
 With `--managed`, the form `build --managed` installs for every session on a machine, a

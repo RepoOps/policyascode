@@ -102,8 +102,10 @@ broader than the rule.
 `hook claude-code` can report each call it denies to the PromptCompute ledger with the rule id
 and the policy digest (off until `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`
 are set). A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code
-hook runs, so `build` writes no extra hook entry for those rules: one scoped with `"if"` to the
-same pattern would never run. Those refusals do not reach the ledger. Codex runs no hook for
+hook runs, so a `PreToolUse` entry scoped with `"if"` to the same pattern would never run.
+Instead, when the settings hold such an entry, `build` adds the hook command under `Stop` and
+`SessionEnd`, and it reports those refusals from the session transcript at the end of each
+turn. Codex runs no hook for
 its own file reads, so there is nothing to scope there either; the Codex hook sees only the
 files a shell command names. See
 [Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger).

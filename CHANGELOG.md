@@ -14,10 +14,20 @@ All notable changes to this project are listed here. The format follows
   `PROMPTCOMPUTE_API_KEY` are set. It sends no command, path or content, and never changes the
   hook's answer.
 
-### Documented
-
 - A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code hook runs
-  (checked with Claude Code 2.1.321), so those refusals cannot reach the ledger through a hook.
+  (checked with Claude Code 2.1.321). When `.claude/settings.json` holds one, `build` (and
+  `build --managed`) also runs the hook on `Stop` and `SessionEnd`, where it reads the session
+  transcript and reports those refusals with the deny rule that explains each, at the end of the
+  turn.
+- Refusal reports go only to `https://api.promptcompute.ai`, or to a host named in
+  `~/.policyascode/config.json`; `PROMPTCOMPUTE_API_URL` does not apply, because a repository
+  can set it for its hooks.
+
+### Fixed
+
+- The hook now refuses a Grep, Glob or LS of a folder when a rule covers every file in it (such
+  as `glob(args.path, 'secrets/**')` for a search of `secrets`), as Claude Code's `Read`
+  entries do.
 
 ## [0.5.0] - 2026-12-13
 

@@ -371,7 +371,17 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
       else if (name === 'cursor') out = (await import('./hook/cursor.js')).runCursorHook(stdin, hookOpts);
       else {
-        const run = (await import('./hook/claude-code.js')).runHookFull(stdin, hookOpts);
+        const cc = await import('./hook/claude-code.js');
+        const input = cc.parseInput(stdin);
+        if (typeof input !== 'string' && (input.hook_event_name === 'Stop' || input.hook_event_name === 'SessionEnd')) {
+          // The end of a turn or a session: report the refusals Claude Code's own Read and Edit
+          // entries made, which no PreToolUse hook saw. Prints nothing and never fails the session.
+          const { reportTranscriptRefusals } = await import('./hook/transcript.js');
+          const r = await reportTranscriptRefusals(input, hookOpts, { env: process.env, userAgent: `policyascode/${VERSION}` });
+          if (r.problem) io.err(r.problem);
+          return 0;
+        }
+        const run = cc.runHookFull(stdin, hookOpts);
         out = run.out;
         if (run.refusal) {
           // The answer goes out first; the report never changes it.

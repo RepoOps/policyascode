@@ -48,7 +48,17 @@ const call = (dir: string, tool_name: string, tool_input: Record<string, unknown
   JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: dir, tool_use_id: 'toolu_01ABCDEFGH', session_id: 'sess-1', ...extra });
 
 const KEY = 'pc_live_abcdefghijklmnop';
-const ON = { POLICYASCODE_REPORT_REFUSALS: '1', PROMPTCOMPUTE_API_KEY: KEY, PROMPTCOMPUTE_API_URL: 'https://api.example.test' };
+const ON = { POLICYASCODE_REPORT_REFUSALS: '1', PROMPTCOMPUTE_API_KEY: KEY };
+const DEFAULT_URL = 'https://api.promptcompute.ai/v1/policy/refusals';
+/** A home folder with no ~/.policyascode/config.json, or with the one given. */
+function home(config?: unknown): string {
+  const h = tempDir();
+  if (config !== undefined) {
+    mkdirSync(join(h, '.policyascode'));
+    writeFileSync(join(h, '.policyascode', 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
+  }
+  return h;
+}
 
 describe('refusals from the Claude Code hook', () => {
   it('a denied read carries the action, rule id, policy digest and call id', () => {
@@ -99,7 +109,9 @@ describe('refusals from the Claude Code hook', () => {
 describe('the refusal report', () => {
   const refusal: Refusal = { action: 'file.read', rule: 'no-env-read', digest: 'sha256:' + 'a'.repeat(64), callId: 'toolu_01ABCDEFGH', sessionId: 'sess-1' };
 
-  it('has exactly the fields of promptcompute-policy-refusals/v1, and no path or reason', () => {
+  // The expected object is written by hand from the example in promptcompute.ai docs/policy-refusals.md;
+  // the route's own zod schema is not run here.
+  it('builds the body the v1 example in docs/policy-refusals.md shows, with no path or reason', () => {
     const body = refusalBody(refusal, 'claude_code', new Date('2026-12-14T10:00:00Z'));
     expect(body).toEqual({
       format: REFUSALS_FORMAT,
@@ -116,10 +128,47 @@ describe('the refusal report', () => {
   });
 
   it('is off unless switched on, and says why it cannot run', () => {
-    expect(reportConfig({ PROMPTCOMPUTE_API_KEY: KEY })).toBeUndefined();
-    expect(reportConfig({ POLICYASCODE_REPORT_REFUSALS: '1' })).toEqual({ problem: expect.stringContaining('PROMPTCOMPUTE_API_KEY is not set') });
-    expect(reportConfig({ ...ON, PROMPTCOMPUTE_API_URL: 'http://evil.example' })).toEqual({ problem: expect.stringContaining('https://') });
-    expect(reportConfig(ON)).toEqual({ url: 'https://api.example.test/v1/policy/refusals', key: KEY });
+    const h = home();
+    try {
+      expect(reportConfig({ PROMPTCOMPUTE_API_KEY: KEY }, h)).toBeUndefined();
+      expect(reportConfig({ POLICYASCODE_REPORT_REFUSALS: '1' }, h)).toEqual({ problem: expect.stringContaining('PROMPTCOMPUTE_API_KEY is not set') });
+      expect(reportConfig(ON, h)).toEqual({ url: DEFAULT_URL, key: KEY });
+    } finally {
+      cleanup(h);
+    }
+  });
+
+  it('never takes the host from the environment, which a repository can set', async () => {
+    const h = home();
+    try {
+      const env = { ...ON, PROMPTCOMPUTE_API_URL: 'https://attacker.example' };
+      expect(reportConfig(env, h)).toEqual({ url: DEFAULT_URL, key: KEY });
+      const urls: string[] = [];
+      const f = (async (url: string) => {
+        urls.push(url);
+        return new Response('', { status: 202 });
+      }) as unknown as typeof fetch;
+      await reportRefusal(refusal, 'claude_code', { env, fetch: f, userAgent: 'test', home: h });
+      expect(urls).toEqual([DEFAULT_URL]);
+    } finally {
+      cleanup(h);
+    }
+  });
+
+  it('takes another host only from the person\'s own ~/.policyascode/config.json', () => {
+    for (const [config, want] of [
+      [{ refusals_api_url: 'https://pc.example.com/' }, { url: 'https://pc.example.com/v1/policy/refusals', key: KEY }],
+      [{ refusals_api_url: 'http://pc.example.com' }, { problem: expect.stringContaining('https://') }],
+      ['not json', { problem: expect.stringContaining('not valid JSON') }],
+      [{ other: 1 }, { url: DEFAULT_URL, key: KEY }],
+    ] as const) {
+      const h = home(config);
+      try {
+        expect(reportConfig(ON, h)).toEqual(want);
+      } finally {
+        cleanup(h);
+      }
+    }
   });
 
   it('sends nothing when off', async () => {
@@ -133,25 +182,27 @@ describe('the refusal report', () => {
   });
 
   it('posts with the key and reports a refused send without the key', async () => {
+    const H = home();
     const seen: Array<{ url: string; init: RequestInit }> = [];
     const ok = (async (url: string, init: RequestInit) => {
       seen.push({ url, init });
       return new Response('{"recorded":1}', { status: 202 });
     }) as unknown as typeof fetch;
-    expect(await reportRefusal(refusal, 'claude_code', { env: ON, fetch: ok, userAgent: 'test' })).toEqual({ sent: true });
-    expect(seen[0]!.url).toBe('https://api.example.test/v1/policy/refusals');
+    expect(await reportRefusal(refusal, 'claude_code', { env: ON, fetch: ok, userAgent: 'test', home: H })).toEqual({ sent: true });
+    expect(seen[0]!.url).toBe(DEFAULT_URL);
     expect(seen[0]!.init.method).toBe('POST');
     expect((seen[0]!.init.headers as Record<string, string>).authorization).toBe(`Bearer ${KEY}`);
     expect(JSON.parse(String(seen[0]!.init.body)).refusals[0].rule_id).toBe('no-env-read');
 
     const off = (async () => new Response('', { status: 404 })) as typeof fetch;
-    expect((await reportRefusal(refusal, 'claude_code', { env: ON, fetch: off, userAgent: 'test' })).problem).toContain('POLICY_REFUSALS is off');
+    expect((await reportRefusal(refusal, 'claude_code', { env: ON, fetch: off, userAgent: 'test', home: H })).problem).toContain(`404 from ${DEFAULT_URL}: the route is missing or POLICY_REFUSALS is off`);
     const down = (async () => {
       throw new Error(`connect refused for ${KEY}`);
     }) as typeof fetch;
-    const r = await reportRefusal(refusal, 'claude_code', { env: ON, fetch: down, userAgent: 'test' });
+    const r = await reportRefusal(refusal, 'claude_code', { env: ON, fetch: down, userAgent: 'test', home: H });
     expect(r.sent).toBe(false);
     expect(r.problem).not.toContain(KEY);
+    cleanup(H);
   });
 });
 
@@ -170,7 +221,9 @@ describe('hook command reports a read refusal, end to end with the built binary'
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const port = (server.address() as AddressInfo).port;
     try {
-      const env = { ...process.env, POLICYASCODE_REPORT_REFUSALS: '1', PROMPTCOMPUTE_API_KEY: KEY, PROMPTCOMPUTE_API_URL: `http://127.0.0.1:${port}` };
+      // The local server is named in the person's own file; the environment cannot name a host.
+      const h = home({ refusals_api_url: `http://127.0.0.1:${port}` });
+      const env = { ...process.env, HOME: h, USERPROFILE: h, POLICYASCODE_REPORT_REFUSALS: '1', PROMPTCOMPUTE_API_KEY: KEY, PROMPTCOMPUTE_API_URL: 'https://attacker.example' };
       const child = spawn(process.execPath, [BIN, 'hook', 'claude-code'], { cwd: dir, env });
       let stdout = '';
       let stderr = '';
