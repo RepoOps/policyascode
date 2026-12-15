@@ -41,7 +41,10 @@ Claude Code's `managed-settings.json` holds:
 
 - the policyascode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
   blocks the call instead of letting it through. This needs Claude Code 2.1.295 or later; in
-  older versions a hook that cannot run lets the call through. The hook runs Node by its full
+  older versions a hook that cannot run lets the call through. The entry also uses the exec
+  form (`args`), which came in Claude Code 2.1.139: a version before that ignores `args`, runs
+  `/usr/bin/env` or PowerShell with nothing to do, and so lets every call through. The hook
+  runs Node by its full
   path with `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE` and `OPENSSL_CONF` removed
   (see [below](#the-hook-command));
 - `allowManagedHooksOnly: true`, so only managed hooks run: no user, project or plugin hook;
@@ -124,15 +127,19 @@ path. On macOS and Linux:
 { "command": "/usr/bin/env", "args": ["-u", "NODE_OPTIONS", "-u", "NODE_PATH", "-u", "NODE_COMPILE_CACHE", "-u", "OPENSSL_CONF", "/usr/local/bin/node", "/opt/policyascode/node_modules/policyascode/dist/cli.js", "hook", "claude-code", "--managed"] }
 ```
 
-On Windows, Windows PowerShell clears the variables and calls Node by its path with `&`:
+On Windows, Windows PowerShell clears the variables, calls Node by its path with `&`, and
+exits 0 only when Node ran and exited 0. Anything else exits 2, a block in any Claude Code
+version, including a Node that is missing, cannot start, or is not a program: there PowerShell
+runs nothing and `$LASTEXITCODE` stays empty, which a plain `exit $LASTEXITCODE` would turn
+into 0, an answer of no decision:
 
 ```json
-{ "command": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "args": ["-NoProfile", "-NonInteractive", "-Command", "$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; $env:NODE_COMPILE_CACHE=$null; $env:OPENSSL_CONF=$null; & 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook claude-code --managed; exit $LASTEXITCODE"] }
+{ "command": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "args": ["-NoProfile", "-NonInteractive", "-Command", "$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; $env:NODE_COMPILE_CACHE=$null; $env:OPENSSL_CONF=$null; & 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook claude-code --managed; if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }"] }
 ```
 
 Codex takes one command string and runs it in a shell it picks, so `requirements.toml` has
 the same programs by full path in shell form, with `|| exit 2` on macOS and Linux and
-`; if ($LASTEXITCODE -ne 0) { exit 2 }` on Windows.
+the same ending as above on Windows.
 
 Node's path defaults to `/usr/local/bin/node`, where the nodejs.org installer and tarball put
 it, and `C:\Program Files\nodejs\node.exe`, where the nodejs.org Windows installer puts it.
@@ -140,8 +147,10 @@ Linux packages often use `/usr/bin/node`. Check with `command -v node` or `where
 managed machine, and build with `--managed-node <path>` and `--managed-node-windows <path>` if
 it is elsewhere. Pick a Node in a folder only an administrator can write: a Homebrew Node under
 `/opt/homebrew` or a version manager's Node under the home folder can be changed by the person.
-`build` refuses a path that is not absolute. A wrong path makes the hook fail, which blocks
-every call, so try one machine first.
+`build` refuses a path that is not absolute. With a wrong path the hook cannot run, and every
+call is blocked: on Windows the script exits 2, and on macOS and Linux `env` exits 127, which
+`"onFailure": "block"` turns into a block (Claude Code 2.1.295 or later). The Codex commands
+exit 2. Try one machine first.
 
 If a machine needs one of the cleared variables for Node, such as an `OPENSSL_CONF` for FIPS,
 add it to the command in the managed file.

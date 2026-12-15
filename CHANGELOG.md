@@ -31,7 +31,10 @@ All notable changes to this project are listed here. The format follows
   `OPENSSL_CONF` before Node starts. Before, a repository's `.claude/settings.json` `env` block
   could put its own `node` first on `PATH` or preload code into Node, and the hook would allow
   anything. `--managed-node` and `--managed-node-windows` set Node's path (defaults
-  `/usr/local/bin/node` and `C:\Program Files\nodejs\node.exe`).
+  `/usr/local/bin/node` and `C:\Program Files\nodejs\node.exe`). On Windows the hook exits 2
+  whenever Node did not run and exit 0, so a wrong Node path blocks calls instead of letting
+  them through. The entry needs Claude Code 2.1.295 or later; versions before 2.1.139 ignore its
+  `args` and let every call through.
 - The hook command ends its process once its answer is out and its report has settled or timed
   out, so a report stuck on a proxy no longer keeps the hook running until the agent's timeout.
 

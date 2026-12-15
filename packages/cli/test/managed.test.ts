@@ -14,6 +14,7 @@ const BIN = join(import.meta.dirname, '..', 'dist', 'cli.js');
 const UNSET = ['-u', 'NODE_OPTIONS', '-u', 'NODE_PATH', '-u', 'NODE_COMPILE_CACHE', '-u', 'OPENSSL_CONF'];
 const CLEAR_POSIX = '/usr/bin/env -u NODE_OPTIONS -u NODE_PATH -u NODE_COMPILE_CACHE -u OPENSSL_CONF ';
 const CLEAR_WINDOWS = '$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; $env:NODE_COMPILE_CACHE=$null; $env:OPENSSL_CONF=$null; ';
+const TAIL = 'if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }';
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 
 describe('build --managed', () => {
@@ -69,7 +70,7 @@ describe('build --managed', () => {
           '-NoProfile',
           '-NonInteractive',
           '-Command',
-          CLEAR_WINDOWS + "& 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook claude-code --managed; exit $LASTEXITCODE",
+          CLEAR_WINDOWS + "& 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook claude-code --managed; " + TAIL,
         ],
         timeout: 60,
         onFailure: 'block',
@@ -84,7 +85,7 @@ describe('build --managed', () => {
       // Single quotes in the commands, so TOML writes them as basic strings.
       expect(toml).toContain(`command = ${JSON.stringify(`${CLEAR_POSIX}'/usr/local/bin/node' '/opt/policyascode/node_modules/policyascode/dist/cli.js' hook codex --managed || exit 2`)}`);
       expect(toml).toContain(
-        `command_windows = ${JSON.stringify(`${CLEAR_WINDOWS}& 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook codex --managed; if ($LASTEXITCODE -ne 0) { exit 2 }`)}`,
+        `command_windows = ${JSON.stringify(`${CLEAR_WINDOWS}& 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook codex --managed; ${TAIL}`)}`,
       );
 
       const profile = read(dir, `${out}/codex/com.openai.codex.plist`);
@@ -172,7 +173,7 @@ describe('build --managed', () => {
     const policy = loadPolicy('POLICY.md', { cwd: copyFixtureDir() });
     expect(codexRequirements(policy, { dir: "/o'brien", dirWindows: 'C:\\x', node: '/n', nodeWindows: 'C:\\n.exe' })).toContain('managed_dir = "/o\'brien"');
     expect(managedCodexCommand({ dir: 'C:\\x\\', node: "C:\\o'b\\node.exe" }, true)).toBe(
-      CLEAR_WINDOWS + "& 'C:\\o''b\\node.exe' 'C:\\x\\node_modules\\policyascode\\dist\\cli.js' hook codex --managed; if ($LASTEXITCODE -ne 0) { exit 2 }",
+      CLEAR_WINDOWS + "& 'C:\\o''b\\node.exe' 'C:\\x\\node_modules\\policyascode\\dist\\cli.js' hook codex --managed; " + TAIL,
     );
     expect(managedCodexCommand({ dir: "/o'b/", node: '/n' }, false)).toBe(`${CLEAR_POSIX}'/n' '/o'\\''b/node_modules/policyascode/dist/cli.js' hook codex --managed || exit 2`);
     expect(Object.keys(claudeManagedSettings(policy, { command: 'x', args: [] }))).toEqual(['allowManagedHooksOnly', 'allowManagedPermissionRulesOnly', 'permissions', 'hooks']);
@@ -273,5 +274,33 @@ describe('the managed hook command', () => {
       cleanup(shims);
     }
     // PowerShell can take seconds to start.
+  }, 120_000);
+
+  it('fails closed when node is not at the path the files name', () => {
+    const repo = copyFixture('golden-repo');
+    const install = tempDir();
+    try {
+      const pkg = join(install, 'node_modules', 'policyascode');
+      mkdirSync(pkg, { recursive: true });
+      cpSync(join(import.meta.dirname, '..', 'dist'), join(pkg, 'dist'), { recursive: true });
+      writeFileSync(join(pkg, 'package.json'), '{ "name": "policyascode", "type": "module" }\n');
+      const windows = process.platform === 'win32';
+      const env = { ...process.env, CLAUDE_PROJECT_DIR: repo };
+      // No such file, and on Windows also a folder and a file that is not a program.
+      const missing = windows ? ['C:\\nope\\node.exe', install, join(pkg, 'package.json')] : ['/nope/node'];
+      for (const node of missing) {
+        const exec = managedHookExec({ dir: install, node }, windows);
+        const r = spawnSync(exec.command, exec.args, { input: curl(repo), env, cwd: repo, encoding: 'utf8' });
+        expect(r.stdout, node).toBe('');
+        // Windows: 2, a block in any Claude Code. macOS and Linux: env's 127, which onFailure "block" turns into a block.
+        expect(r.status, `${node}: ${r.stderr}`).toBe(windows ? 2 : 127);
+        const line = managedCodexCommand({ dir: install, node }, windows);
+        const c = windows ? spawnSync(WINDOWS_POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', line], { input: curl(repo), env, cwd: repo, encoding: 'utf8' }) : spawnSync('/bin/sh', ['-c', line], { input: curl(repo), env, cwd: repo, encoding: 'utf8' });
+        expect(c.status, `codex ${node}: ${c.stderr}`).toBe(2);
+      }
+    } finally {
+      cleanup(repo);
+      cleanup(install);
+    }
   }, 120_000);
 });

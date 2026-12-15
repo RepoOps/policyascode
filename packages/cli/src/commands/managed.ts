@@ -100,22 +100,32 @@ const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const psClear = () => MANAGED_CLEARED_ENV.map((v) => `$env:${v}=$null; `).join('');
 
 /**
- * The PowerShell script the Windows hook runs: clear the variables (setting $env:X to $null
- * removes X for the processes PowerShell starts), then call node by its path with &, so no
- * command lookup happens.
+ * How the Windows script ends: 0 only when node ran and exited 0, else 2, which Claude Code and
+ * Codex both treat as a block. When node cannot start (no such file, a folder, not a program,
+ * access denied), PowerShell writes an error, runs no program and leaves $LASTEXITCODE $null, and
+ * a plain `exit $LASTEXITCODE` would then exit 0 with no answer, which lets the call through.
  */
-function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex', tail: string): string {
-  return `${psClear()}& ${psQuote(at.node)} ${psQuote(cliPath(at.dir, true))} hook ${tool} --managed; ${tail}`;
+export const PS_TAIL = 'if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }';
+
+/**
+ * The PowerShell script the Windows hook runs: clear the variables (setting $env:X to $null
+ * removes X for the processes PowerShell starts), call node by its path with &, so no command
+ * lookup happens, and end with PS_TAIL.
+ */
+function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex'): string {
+  return `${psClear()}& ${psQuote(at.node)} ${psQuote(cliPath(at.dir, true))} hook ${tool} --managed; ${PS_TAIL}`;
 }
 
 /**
  * The Claude Code managed hook, in exec form. macOS and Linux run /usr/bin/env -u ... with the
  * absolute node; Windows runs powershell.exe by its absolute path with -NoProfile, so neither
  * the hook nor Claude Code looks anything up on PATH. Claude Code ignores "shell" when "args" is
- * set, so the entry has none.
+ * set, so the entry has none. Exec form came in Claude Code 2.1.139 and onFailure in 2.1.295.
+ * When node cannot start, env exits 127, which onFailure "block" turns into a block, and the
+ * Windows script exits 2, which blocks in any version.
  */
 export function managedHookExec(at: ManagedPlace, windows: boolean): ManagedExec {
-  if (windows) return { command: WINDOWS_POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-Command', psScript(at, 'claude-code', 'exit $LASTEXITCODE')] };
+  if (windows) return { command: WINDOWS_POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-Command', psScript(at, 'claude-code')] };
   return { command: POSIX_ENV, args: [...MANAGED_CLEARED_ENV.flatMap((v) => ['-u', v]), at.node, cliPath(at.dir, false), 'hook', 'claude-code', '--managed'] };
 }
 
@@ -125,7 +135,7 @@ export function managedHookExec(at: ManagedPlace, windows: boolean): ManagedExec
  * cannot run exits 2, which Codex treats as a deny.
  */
 export function managedCodexCommand(at: ManagedPlace, windows: boolean): string {
-  if (windows) return psScript(at, 'codex', 'if ($LASTEXITCODE -ne 0) { exit 2 }');
+  if (windows) return psScript(at, 'codex');
   return `${POSIX_ENV} ${MANAGED_CLEARED_ENV.map((v) => `-u ${v} `).join('')}${shQuote(at.node)} ${shQuote(cliPath(at.dir, false))} hook codex --managed || exit 2`;
 }
 
@@ -280,7 +290,7 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
   io.out(`claude-code: the hook decides ${claude.length} rule${claude.length === 1 ? '' : 's'}; ${deny.length} deny and ${ask.length} ask entr${deny.length + ask.length === 1 ? 'y' : 'ies'} sit in managed settings.`);
   io.out('  Only managed hooks run, and bypassPermissions mode is off.');
   io.out('  Only managed permission rules count: deny, ask and allow rules in user, project and local settings are ignored, people\'s own deny rules included. Add the ones you need to the managed file.');
-  io.out('  A hook that cannot run blocks the call only in Claude Code 2.1.295 or later.');
+  io.out('  The hook entry needs Claude Code 2.1.295 or later. Older versions let calls through when the hook cannot run, and versions before 2.1.139 ignore the entry\'s args, which lets every call through.');
   io.out(`codex: the hook decides ${codex.length} rule${codex.length === 1 ? '' : 's'} and is pinned on; only managed hooks load. Codex hooks can only deny.`);
   io.out('cursor, copilot: no managed hook form, so their rules stay advice. Route their tools through a gateway or give them low-risk credentials only.');
   io.out('');
@@ -289,6 +299,7 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
   io.out(`  Windows (administrator): npm install --prefix "${dirWindows}" policyascode@${VERSION}`);
   io.out(`The hook runs node by its full path, never through PATH: ${node} on macOS and Linux, ${nodeWindows} on Windows.`);
   io.out('  If node is somewhere else on your machines, build with --managed-node and --managed-node-windows. That folder must be one only an administrator can write.');
+  io.out('  If node is not at that path, the hook cannot run and blocks every tool call (Claude Code 2.1.295 or later, and Codex). Try one machine first.');
   io.out('Then install or push the files, merged with any managed settings you already have: https://policyascode.com/docs/guides/managed-devices');
   io.out('The managed hook checks each repository\'s own POLICY.md; in a repository with none, the managed deny and ask entries above still apply.');
   io.out(`Policy "${policy.policy}" ${policy.digest}`);
