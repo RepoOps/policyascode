@@ -69,7 +69,7 @@ npx @policyascode/cli</pre></div></section><section id="get-started" data-search
       if (e.target.closest('a') || window.getSelection().toString()) return;
       // Rows link to source files on GitHub. Anything else is not opened.
       var href = tr.getAttribute('data-href');
-      if (href.indexOf(GITHUB) === 0) location.href = GITHUB + href.slice(GITHUB.length);
+      if (href.indexOf(GITHUB) === 0) location.href = 'https://github.com/' + encodeURI(href.slice(GITHUB.length));
     });
   });
 })();
