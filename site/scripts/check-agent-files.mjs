@@ -153,7 +153,7 @@ const apiCatalog = json('.well-known/api-catalog');
 if (apiCatalog && !Array.isArray(apiCatalog.linkset)) fail('api-catalog has no linkset array');
 for (const entry of apiCatalog?.linkset ?? []) {
   for (const rel of Object.keys(entry).filter((k) => k !== 'anchor')) {
-    for (const l of entry[rel]) if (l.href.startsWith(SITE) && !distFileFor(l.href)) fail(`api-catalog links to ${l.href}, which the build does not have`);
+    for (const l of entry[rel]) if (new URL(l.href).origin === SITE && !distFileFor(l.href)) fail(`api-catalog links to ${l.href}, which the build does not have`);
   }
 }
 const aiCatalog = json('.well-known/ai-catalog.json');
