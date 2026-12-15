@@ -96,7 +96,9 @@ describe('B1: learn shows no part of a command but its prefix', () => {
   it.each(Object.entries({ ...COMMANDS, ...UNKNOWN }))('%s', async (_name, command) => {
     for (const kind of ['rejected', 'blocked', 'ran'] as const) {
       const r = await learn([command], kind);
-      expect(r.out + r.policy, kind).not.toMatch(/Zq7/i);
+      // learn prints the folder it read, whose random name can hold the marker (it was 9zq7C0 once).
+      const shown = (r.out + r.policy).replace(/policyascode-test-\w+/g, 'policyascode-test');
+      expect(shown, kind).not.toMatch(/Zq7/i);
     }
     // The rule itself, before the patterns have a say.
     expect(JSON.stringify(patternFor({ action: 'shell.command.run', args: { command } }) ?? {})).not.toMatch(/Zq7/i);
