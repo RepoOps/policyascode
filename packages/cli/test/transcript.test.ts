@@ -277,11 +277,12 @@ describe('build writes the Stop and SessionEnd entries', () => {
 
   it('in the managed file too', () => {
     const policy = policyFrom({ 'POLICY.md': POLICY });
-    expect((claudeManagedSettings(policy, 'x', false) as { hooks: Record<string, unknown> }).hooks.Stop).toBeUndefined();
-    const s = claudeManagedSettings(policy, 'node "/opt/pac/cli.js" hook claude-code --managed', false, true) as { hooks: Record<string, unknown> };
-    expect(s.hooks.Stop).toEqual([{ matcher: '*', hooks: [{ type: 'command', command: 'node "/opt/pac/cli.js" hook claude-code --managed', timeout: 10 }] }]);
+    const exec = { command: '/usr/bin/env', args: ['/opt/node', '/opt/pac/cli.js', 'hook', 'claude-code', '--managed'] };
+    expect((claudeManagedSettings(policy, exec) as { hooks: Record<string, unknown> }).hooks.Stop).toBeUndefined();
+    const s = claudeManagedSettings(policy, exec, true) as { hooks: Record<string, unknown> };
+    expect(s.hooks.Stop).toEqual([{ matcher: '*', hooks: [{ type: 'command', ...exec, timeout: 10 }] }]);
     expect(s.hooks.SessionEnd).toEqual(s.hooks.Stop);
-    const none = claudeManagedSettings(policyFrom({ 'POLICY.md': POLICY.replace(/action: file\.(read|write)/g, 'action: shell.command.run').replace(/args\.path/g, 'args.command') }), 'x', false, true) as { hooks: Record<string, unknown> };
+    const none = claudeManagedSettings(policyFrom({ 'POLICY.md': POLICY.replace(/action: file\.(read|write)/g, 'action: shell.command.run').replace(/args\.path/g, 'args.command') }), exec, true) as { hooks: Record<string, unknown> };
     expect(none.hooks.Stop).toBeUndefined();
   });
 });

@@ -41,7 +41,12 @@ Claude Code's `managed-settings.json` holds:
 
 - the policyascode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
   blocks the call instead of letting it through. This needs Claude Code 2.1.295 or later; in
-  older versions a hook that cannot run lets the call through;
+  older versions a hook that cannot run lets the call through. The entry also uses the exec
+  form (`args`), which came in Claude Code 2.1.139: a version before that ignores `args`, runs
+  `/usr/bin/env` or PowerShell with nothing to do, and so lets every call through. The hook
+  runs Node by its full
+  path with `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE` and `OPENSSL_CONF` removed
+  (see [below](#the-hook-command));
 - `allowManagedHooksOnly: true`, so only managed hooks run: no user, project or plugin hook;
 - `allowManagedPermissionRulesOnly: true`, so Claude Code ignores allow, ask and deny rules in
   user and project settings and on the command line. The deny and ask entries `build` makes
@@ -86,7 +91,8 @@ every tool call. Try the whole setup on one machine first.
 
 The managed hook runs the copy of policyascode in an install folder, not npx and not the
 repository's `node_modules`, because a person can change those. Both vendors ask for hook code
-in a folder only an administrator can write, parent folders included. Each machine needs Node.
+in a folder only an administrator can write, parent folders included. Each machine needs Node
+in such a folder too, at the path the files name (see [below](#the-hook-command)).
 
 ```sh
 # macOS and Linux
@@ -100,6 +106,71 @@ npm install --prefix "C:\Program Files\policyascode" policyascode
 
 To use other folders, build with `--managed-dir <dir>` and `--managed-dir-windows <dir>`. Pin
 the version and update it with the files.
+
+## The hook command
+
+A repository's `.claude/settings.json` can set environment variables for every hook through
+its `env` block, `PATH` included. So the managed hook looks nothing up on `PATH`, and it
+removes the variables that make Node run code before the hook's own:
+
+- `NODE_OPTIONS` with `--require` or `--import` loads a module of the repository's choosing,
+  which could make the hook allow anything. Node 20 to 22 have no flag that ignores it.
+- `NODE_PATH` adds folders `require()` searches, and `NODE_COMPILE_CACHE` names a folder of
+  compiled code Node 22 reads back.
+- `OPENSSL_CONF` names a file Node reads at startup, which can load native code.
+
+Claude Code runs the hook in exec form, with `command` and `args` and no shell. Claude Code
+looks a `command` up on `PATH` only when it is a bare name, so every program here has its full
+path. On macOS and Linux:
+
+```json
+{ "command": "/usr/bin/env", "args": ["-u", "NODE_OPTIONS", "-u", "NODE_PATH", "-u", "NODE_COMPILE_CACHE", "-u", "OPENSSL_CONF", "/usr/local/bin/node", "/opt/policyascode/node_modules/policyascode/dist/cli.js", "hook", "claude-code", "--managed"] }
+```
+
+On Windows, Windows PowerShell clears the variables, calls Node by its path with `&`, and
+exits 0 only when Node ran and exited 0. Anything else exits 2, a block in any Claude Code
+version, including a Node that is missing, cannot start, or is not a program: there PowerShell
+runs nothing and `$LASTEXITCODE` stays empty, which a plain `exit $LASTEXITCODE` would turn
+into 0, an answer of no decision:
+
+```json
+{ "command": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "args": ["-NoProfile", "-NonInteractive", "-Command", "$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; $env:NODE_COMPILE_CACHE=$null; $env:OPENSSL_CONF=$null; & 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook claude-code --managed; if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }"] }
+```
+
+With `--report-refusals`, the Windows `Stop` and `SessionEnd` entries run the same script but end
+with `exit 1` instead of `exit 2`. On `Stop`, exit 2 keeps Claude working, and
+`"onFailure"` does nothing there, so a Node that cannot run would make every turn go on. On
+macOS and Linux nothing in the command exits 2: `env` exits 127 when it cannot find Node.
+
+Codex takes one command string and runs it in a shell it picks, so `requirements.toml` has
+the same programs by full path in shell form, with `|| exit 2` on macOS and Linux and
+the same ending as above on Windows.
+
+Node's path defaults to `/usr/local/bin/node`, where the nodejs.org installer and tarball put
+it, and `C:\Program Files\nodejs\node.exe`, where the nodejs.org Windows installer puts it.
+Linux packages often use `/usr/bin/node`. Check with `command -v node` or `where.exe node` on a
+managed machine, and build with `--managed-node <path>` and `--managed-node-windows <path>` if
+it is elsewhere. Pick a Node in a folder only an administrator can write: a Homebrew Node under
+`/opt/homebrew` or a version manager's Node under the home folder can be changed by the person.
+`build` refuses a path that is not absolute. With a wrong path the hook cannot run, and every
+call is blocked: on Windows the script exits 2, and on macOS and Linux `env` exits 127, which
+`"onFailure": "block"` turns into a block (Claude Code 2.1.295 or later). The Codex commands
+exit 2. Try one machine first.
+
+If a machine needs one of the cleared variables for Node, such as an `OPENSSL_CONF` for FIPS,
+add it to the command in the managed file.
+
+What this closes and what it does not:
+
+- Closed: a repository's `env` block can no longer pick the `node`, the `env` or, for Claude
+  Code, the PowerShell the hook runs, and cannot preload code into Node through the four
+  variables above. We checked both by running the commands with a fake `node` (and on macOS
+  and Linux a fake `env`) first on `PATH` and a `NODE_OPTIONS` preload that answers allow.
+- Not closed: Codex picks its own shell, and its docs do not say how it finds it. Variables
+  that change where a refusal report goes on the network (`NODE_USE_ENV_PROXY`, `HTTPS_PROXY`,
+  `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED`) stay, because a machine may need
+  them; they do not change the hook's answer. Any other variable a later Node reads at startup
+  is not cleared until we add it.
 
 ## Push the files
 
@@ -141,8 +212,10 @@ on enrolled devices.
   to the managed file. Cowork sessions in a full VM or on Anthropic's machines do not
   read the device's managed settings at all. Anthropic's
   [managed settings](https://code.claude.com/docs/en/managed-settings) page has the details.
-- The hook starts `node` from the person's `PATH`, with their environment. Someone who puts
-  another `node` first on the path can stop it from checking anything.
+- The hook runs with the rest of the session's environment, minus the variables in
+  [The hook command](#the-hook-command). An administrator who changes the Node at the path
+  the files name, or a person who can write to its folder, can stop the hook from checking
+  anything.
 - A hook that runs past its timeout does not block in Codex.
 - The hook reads shell commands best effort, as the [Trust](../trust.md) page says. It stops
   mistakes and injected instructions, not an agent set on getting around it. Run agents in a

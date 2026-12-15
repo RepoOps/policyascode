@@ -184,13 +184,17 @@ writes them to `.policyascode/managed/` and changes no other file:
 - `codex/requirements.toml`: the hook, `allow_managed_hooks_only = true` and `[features] hooks = true`;
 - `codex/com.openai.codex.plist`: the same, as `requirements_toml_base64` for a macOS profile.
 
-The hooks run `node <install folder>/node_modules/policyascode/dist/cli.js hook <tool> --managed`.
+The hooks run `<node> <install folder>/node_modules/policyascode/dist/cli.js hook <tool> --managed`
+with Node by its full path and with `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE` and
+`OPENSSL_CONF` removed, so a repository's environment settings cannot change what runs.
 
 | Flag | Meaning |
 |---|---|
 | `--out <dir>` | Write the files here instead of `.policyascode/managed`. |
 | `--managed-dir <dir>` | Where policyascode is installed on macOS and Linux. Default: `/opt/policyascode`. |
 | `--managed-dir-windows <dir>` | The same on Windows. Default: `C:\Program Files\policyascode`. |
+| `--managed-node <path>` | The absolute path of Node on macOS and Linux. Default: `/usr/local/bin/node`. |
+| `--managed-node-windows <path>` | The same on Windows. Default: `C:\Program Files\nodejs\node.exe`. |
 
 `--target`, `--hook-command`, `--hook-fail-open` and `--cursor-hook` do not apply. Cursor and
 Copilot have no hook that device management can require, so their rules stay advice; the

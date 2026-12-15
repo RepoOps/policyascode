@@ -1,4 +1,6 @@
+import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runHookFull } from '../src/hook/claude-code.js';
@@ -226,4 +228,54 @@ describe('the host file is found through the account, not HOME or USERPROFILE', 
       cleanup(fake);
     }
   });
+});
+
+describe('the hook process', () => {
+  const BIN = join(import.meta.dirname, '..', 'dist', 'cli.js');
+  // NODE_USE_ENV_PROXY came in Node 22.21 and 24.0. Without it the report would go to the real
+  // host, so the test needs it.
+  const [major, minor] = process.versions.node.split('.').map(Number) as [number, number];
+  const proxySupport = major >= 24 || (major === 22 && minor >= 21);
+
+  it.runIf(proxySupport)('ends within a few seconds when the report goes through a proxy that never answers', async () => {
+    const dir = repo();
+    const sockets: Socket[] = [];
+    // A proxy that takes the connection and never answers the CONNECT.
+    const proxy = createServer((s) => {
+      sockets.push(s);
+      s.on('error', () => {});
+    });
+    await new Promise<void>((ok) => proxy.listen(0, '127.0.0.1', ok));
+    const port = (proxy.address() as { port: number }).port;
+    try {
+      const started = Date.now();
+      const child = spawn(process.execPath, [BIN, 'hook', 'claude-code'], {
+        env: { ...process.env, ...ON, NODE_USE_ENV_PROXY: '1', HTTPS_PROXY: `http://127.0.0.1:${port}`, https_proxy: `http://127.0.0.1:${port}`, NO_PROXY: '', no_proxy: '', CLAUDE_PROJECT_DIR: dir },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (d) => (out += d));
+      child.stderr.on('data', (d) => (err += d));
+      child.stdin.end(call(dir, 'Read', { file_path: join(dir, '.env') }));
+      const code = await new Promise<number | null>((done) => {
+        const kill = setTimeout(() => child.kill(), 30_000);
+        child.on('close', (c) => {
+          clearTimeout(kill);
+          done(c);
+        });
+      });
+      const took = Date.now() - started;
+      expect(JSON.parse(out).hookSpecificOutput.permissionDecision, err).toBe('deny');
+      expect(code, err).toBe(0);
+      // The report waits at most 1.5 seconds; node's own start takes the rest, which can be
+      // seconds on a busy machine. Before the fix the process ran past 20 seconds.
+      expect(took, err).toBeLessThan(10_000);
+      expect(sockets.length, 'the report reached the proxy').toBeGreaterThan(0);
+    } finally {
+      for (const s of sockets) s.destroy();
+      proxy.close();
+      cleanup(dir);
+    }
+  }, 60_000);
 });

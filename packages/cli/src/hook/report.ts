@@ -10,9 +10,13 @@
  * otherwise send the person's key to a host of its choosing. Another host can come only from the
  * person's own file, ~/.policyascode/config.json ({ "refusals_api_url": "https://..." }), found
  * through the account record, not HOME or USERPROFILE. A repository can still switch reporting on
- * and name a key through that same "env" block; the key then goes only to PromptCompute, with
- * ids and rule ids, never paths. A hostile POLICY.md can put rule ids of its choosing in the
- * ledger of the org whose key is used.
+ * and name a key through that same "env" block. The hook picks no other host, and a report holds
+ * ids and rule ids, never paths. Settings that route all of Node's traffic still apply here, as
+ * in any Node program: NODE_USE_ENV_PROXY with HTTPS_PROXY sends the request through a proxy,
+ * NODE_EXTRA_CA_CERTS adds certificates node trusts, and NODE_TLS_REJECT_UNAUTHORIZED=0 turns
+ * certificate checks off, so whoever controls the proxy or the network can see the key.
+ * A team that worries about this sets the key only on machines it manages. A hostile POLICY.md
+ * can put rule ids of its choosing in the ledger of the org whose key is used.
  *
  * One report per refused call: `POST /v1/policy/refusals` in the `promptcompute-policy-refusals/v1`
  * format, with the action key, the rule id and the policy digest. It never carries the command,
