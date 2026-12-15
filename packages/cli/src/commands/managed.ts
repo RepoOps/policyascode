@@ -39,10 +39,29 @@ export interface ManagedFile {
   content: string;
 }
 
-/** The command a managed hook runs: the copy installed in the managed folder, with node. */
+/**
+ * Environment variables the managed hook command clears before it starts node. A repository's
+ * .claude/settings.json can set environment variables for every hook through its "env" block,
+ * and each of these makes node load or run code the repository chose, before the hook's own code:
+ * - NODE_OPTIONS: --require, --import and --loader preload a module. Node 20 to 22 have no flag
+ *   that ignores it, so the command removes it.
+ * - NODE_PATH: extra folders for require() to search.
+ * - NODE_COMPILE_CACHE: a folder of compiled code that node 22 reads back.
+ * - OPENSSL_CONF: node reads this OpenSSL config file at startup, and it can load a provider
+ *   module, which is native code.
+ */
+export const MANAGED_CLEARED_ENV = ['NODE_OPTIONS', 'NODE_PATH', 'NODE_COMPILE_CACHE', 'OPENSSL_CONF'] as const;
+
+/**
+ * The command a managed hook runs: the copy installed in the managed folder, with node, and
+ * with MANAGED_CLEARED_ENV removed from its environment. `env -u` works in GNU coreutils,
+ * BusyBox and macOS; on Windows the hook runs in PowerShell, where setting $env:X to $null
+ * removes X for the processes it starts.
+ */
 export function managedHookCommand(dir: string, tool: 'claude-code' | 'codex', windows: boolean): string {
   const cli = windows ? `${dir.replace(/[\\/]+$/, '')}\\node_modules\\policyascode\\dist\\cli.js` : `${dir.replace(/\/+$/, '')}/node_modules/policyascode/dist/cli.js`;
-  return `node "${cli}" hook ${tool} --managed`;
+  if (windows) return `${MANAGED_CLEARED_ENV.map((v) => `$env:${v}=$null; `).join('')}node "${cli}" hook ${tool} --managed`;
+  return `env ${MANAGED_CLEARED_ENV.map((v) => `-u ${v} `).join('')}node "${cli}" hook ${tool} --managed`;
 }
 
 /**

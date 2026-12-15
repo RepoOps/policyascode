@@ -41,7 +41,9 @@ Claude Code's `managed-settings.json` holds:
 
 - the policyascode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
   blocks the call instead of letting it through. This needs Claude Code 2.1.295 or later; in
-  older versions a hook that cannot run lets the call through;
+  older versions a hook that cannot run lets the call through. The command starts Node with
+  `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE` and `OPENSSL_CONF` removed (see
+  [below](#the-hook-command));
 - `allowManagedHooksOnly: true`, so only managed hooks run: no user, project or plugin hook;
 - `allowManagedPermissionRulesOnly: true`, so Claude Code ignores allow, ask and deny rules in
   user and project settings and on the command line. The deny and ask entries `build` makes
@@ -101,6 +103,28 @@ npm install --prefix "C:\Program Files\policyascode" policyascode
 To use other folders, build with `--managed-dir <dir>` and `--managed-dir-windows <dir>`. Pin
 the version and update it with the files.
 
+## The hook command
+
+A repository's `.claude/settings.json` can set environment variables for every hook through
+its `env` block. Some of them make Node run code before the hook's own: `NODE_OPTIONS` with
+`--require` or `--import` loads a module of the repository's choosing, which could make the hook
+allow anything, and the OpenSSL config file `OPENSSL_CONF` names can load native code. Node 20
+to 22 have no flag that ignores `NODE_OPTIONS`, so the managed command removes these variables
+before it starts Node:
+
+```sh
+# macOS and Linux (Claude Code; Codex adds "|| exit 2")
+env -u NODE_OPTIONS -u NODE_PATH -u NODE_COMPILE_CACHE -u OPENSSL_CONF node "/opt/policyascode/node_modules/policyascode/dist/cli.js" hook claude-code --managed
+```
+
+```powershell
+# Windows, in PowerShell (Codex adds "; if ($LASTEXITCODE -ne 0) { exit 2 }")
+$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; $env:NODE_COMPILE_CACHE=$null; $env:OPENSSL_CONF=$null; node "C:\Program Files\policyascode\node_modules\policyascode\dist\cli.js" hook claude-code --managed
+```
+
+The Codex `requirements.toml` commands do the same. If a machine needs one of these variables
+for Node, such as an `OPENSSL_CONF` for FIPS, set it in the command in the managed file.
+
 ## Push the files
 
 Claude Code reads the managed settings from:
@@ -141,8 +165,11 @@ on enrolled devices.
   to the managed file. Cowork sessions in a full VM or on Anthropic's machines do not
   read the device's managed settings at all. Anthropic's
   [managed settings](https://code.claude.com/docs/en/managed-settings) page has the details.
-- The hook starts `node` from the person's `PATH`, with their environment. Someone who puts
-  another `node` first on the path can stop it from checking anything.
+- The hook starts `node` from `PATH`, with the rest of the session's environment. Someone who
+  puts another `node` first on the path, by hand or through a repository's `env` block, can stop
+  it from checking anything. Variables such as `NODE_USE_ENV_PROXY`, `HTTPS_PROXY` and
+  `NODE_EXTRA_CA_CERTS` stay, because a machine may need them; they change where a refusal
+  report goes on the network, not the hook's answer.
 - A hook that runs past its timeout does not block in Codex.
 - The hook reads shell commands best effort, as the [Trust](../trust.md) page says. It stops
   mistakes and injected instructions, not an agent set on getting around it. Run agents in a
