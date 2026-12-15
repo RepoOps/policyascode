@@ -13,7 +13,8 @@
  * and name a key through that same "env" block. The hook picks no other host, and a report holds
  * ids and rule ids, never paths. Settings that route all of Node's traffic still apply here, as
  * in any Node program: NODE_USE_ENV_PROXY with HTTPS_PROXY sends the request through a proxy,
- * and NODE_EXTRA_CA_CERTS adds certificates node trusts, so whoever sets them can see the key.
+ * NODE_EXTRA_CA_CERTS adds certificates node trusts, and NODE_TLS_REJECT_UNAUTHORIZED=0 turns
+ * certificate checks off, so whoever controls the proxy or the network can see the key.
  * A team that worries about this sets the key only on machines it manages. A hostile POLICY.md
  * can put rule ids of its choosing in the ledger of the org whose key is used.
  *

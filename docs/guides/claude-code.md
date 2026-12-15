@@ -346,8 +346,9 @@ The trust model: a repository's `env` block can switch reporting on and name a k
 change the host: the hook sends reports to PromptCompute and picks no other. Settings that
 route all of Node's traffic still apply, as they do for any Node program. With
 `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY`, the request goes through that proxy, and
-`NODE_EXTRA_CA_CERTS` adds certificates Node trusts, so whoever controls them can read the key
-on its way. The same `env` block can set them. A team that worries about this sets
+`NODE_EXTRA_CA_CERTS` adds certificates Node trusts, and `NODE_TLS_REJECT_UNAUTHORIZED=0` turns
+certificate checks off, so whoever controls the proxy or the network can read the key on its
+way. The same `env` block can set them. A team that worries about this sets
 `PROMPTCOMPUTE_API_KEY` only on machines it manages. A report holds ids and rule ids, never
 paths or content, but a hostile POLICY.md can write rule ids of its choosing into the ledger of
 the organization whose key is used.

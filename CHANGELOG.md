@@ -26,6 +26,15 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- `build --managed`: the hook runs Node and `env` (or Windows PowerShell) by their full paths,
+  in Claude Code's exec form, and removes `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_CACHE` and
+  `OPENSSL_CONF` before Node starts. Before, a repository's `.claude/settings.json` `env` block
+  could put its own `node` first on `PATH` or preload code into Node, and the hook would allow
+  anything. `--managed-node` and `--managed-node-windows` set Node's path (defaults
+  `/usr/local/bin/node` and `C:\Program Files\nodejs\node.exe`).
+- The hook command ends its process once its answer is out and its report has settled or timed
+  out, so a report stuck on a proxy no longer keeps the hook running until the agent's timeout.
+
 - The hook now refuses a Grep, Glob or LS of a folder when a rule covers every file in it (such
   as `glob(args.path, 'secrets/**')` for a search of `secrets`), as Claude Code's `Read`
   entries do.

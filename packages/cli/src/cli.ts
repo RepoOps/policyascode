@@ -106,6 +106,13 @@ Options:
   --managed-dir-windows <d>
                      build --managed: the same on Windows (default
                      C:\\Program Files\\policyascode)
+  --managed-node <path>
+                     build --managed: the absolute path of node on macOS and Linux
+                     (default /usr/local/bin/node); the hook never looks node up
+                     on PATH
+  --managed-node-windows <path>
+                     build --managed: the same on Windows (default
+                     C:\\Program Files\\nodejs\\node.exe)
   --repo-only        init: look only in the repo, not at the tools and settings on
                      this machine
   --include-personal init: also turn the deny and ask entries in your personal settings
@@ -166,6 +173,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         out: { type: 'string' },
         'managed-dir': { type: 'string' },
         'managed-dir-windows': { type: 'string' },
+        'managed-node': { type: 'string' },
+        'managed-node-windows': { type: 'string' },
         connect: { type: 'boolean' },
         'from-org': { type: 'boolean' },
         key: { type: 'string' },
@@ -227,8 +236,9 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --managed works with build and hook');
     return 1;
   }
-  if ((values.out !== undefined || values['managed-dir'] !== undefined || values['managed-dir-windows'] !== undefined) && !(command === 'build' && values.managed)) {
-    io.err('error: --out, --managed-dir and --managed-dir-windows work with build --managed');
+  const managedOnly = [values.out, values['managed-dir'], values['managed-dir-windows'], values['managed-node'], values['managed-node-windows']];
+  if (managedOnly.some((v) => v !== undefined) && !(command === 'build' && values.managed)) {
+    io.err('error: --out, --managed-dir, --managed-dir-windows, --managed-node and --managed-node-windows work with build --managed');
     return 1;
   }
   if (values.managed && command === 'build' && (values.target || values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook'])) {
@@ -327,6 +337,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
           ...(values.out !== undefined ? { out: values.out } : {}),
           ...(values['managed-dir'] !== undefined ? { managedDir: values['managed-dir'] } : {}),
           ...(values['managed-dir-windows'] !== undefined ? { managedDirWindows: values['managed-dir-windows'] } : {}),
+          ...(values['managed-node'] !== undefined ? { managedNode: values['managed-node'] } : {}),
+          ...(values['managed-node-windows'] !== undefined ? { managedNodeWindows: values['managed-node-windows'] } : {}),
         });
       }
       const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']) }) : await buildCommand(opts);

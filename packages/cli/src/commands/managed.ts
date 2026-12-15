@@ -32,6 +32,10 @@ export interface ManagedOptions extends CommandOptions {
   managedDir?: string;
   /** Install folder of policyascode on Windows. */
   managedDirWindows?: string;
+  /** Absolute path of node on macOS and Linux. */
+  managedNode?: string;
+  /** Absolute path of node.exe on Windows. */
+  managedNodeWindows?: string;
 }
 
 export interface ManagedFile {
@@ -40,9 +44,24 @@ export interface ManagedFile {
 }
 
 /**
- * Environment variables the managed hook command clears before it starts node. A repository's
- * .claude/settings.json can set environment variables for every hook through its "env" block,
- * and each of these makes node load or run code the repository chose, before the hook's own code:
+ * The node the managed hook runs, as an absolute path, so PATH never picks it. A repository's
+ * .claude/settings.json "env" block can set PATH for every hook, and a folder of its own first
+ * on PATH could hold a node, an env or a node.cmd that answers allow.
+ * - macOS and Linux: /usr/local/bin/node, where the nodejs.org installer and tarball put it.
+ *   Distribution packages use /usr/bin/node; pass --managed-node for those.
+ * - Windows: the nodejs.org installer's default folder.
+ */
+export const MANAGED_NODE = '/usr/local/bin/node';
+export const MANAGED_NODE_WINDOWS = 'C:\\Program Files\\nodejs\\node.exe';
+/** env(1) by absolute path: macOS and the common Linux distributions ship it here. */
+export const POSIX_ENV = '/usr/bin/env';
+/** Windows PowerShell 5.1, which every supported Windows has, by absolute path. */
+export const WINDOWS_POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+
+/**
+ * Environment variables the managed hook clears before it starts node. The same "env" block
+ * can set them, and each makes node load or run code the repository chose, before the hook's
+ * own code:
  * - NODE_OPTIONS: --require, --import and --loader preload a module. Node 20 to 22 have no flag
  *   that ignores it, so the command removes it.
  * - NODE_PATH: extra folders for require() to search.
@@ -52,16 +71,69 @@ export interface ManagedFile {
  */
 export const MANAGED_CLEARED_ENV = ['NODE_OPTIONS', 'NODE_PATH', 'NODE_COMPILE_CACHE', 'OPENSSL_CONF'] as const;
 
+/** Where the managed hook finds policyascode and node on one platform. */
+export interface ManagedPlace {
+  /** The install folder of policyascode. */
+  dir: string;
+  /** The absolute path of node. */
+  node: string;
+}
+
+/** The install folders and node paths for both platforms. */
+export interface ManagedPlaces {
+  dir: string;
+  dirWindows: string;
+  node: string;
+  nodeWindows: string;
+}
+
+/** The hook entry in Claude Code's exec form: no shell, and command is not looked up on PATH. */
+export interface ManagedExec {
+  command: string;
+  args: string[];
+}
+
+const cliPath = (dir: string, windows: boolean) =>
+  windows ? `${dir.replace(/[\\/]+$/, '')}\\node_modules\\policyascode\\dist\\cli.js` : `${dir.replace(/\/+$/, '')}/node_modules/policyascode/dist/cli.js`;
+const shQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+const psQuote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+const psClear = () => MANAGED_CLEARED_ENV.map((v) => `$env:${v}=$null; `).join('');
+
 /**
- * The command a managed hook runs: the copy installed in the managed folder, with node, and
- * with MANAGED_CLEARED_ENV removed from its environment. `env -u` works in GNU coreutils,
- * BusyBox and macOS; on Windows the hook runs in PowerShell, where setting $env:X to $null
- * removes X for the processes it starts.
+ * The PowerShell script the Windows hook runs: clear the variables (setting $env:X to $null
+ * removes X for the processes PowerShell starts), then call node by its path with &, so no
+ * command lookup happens.
  */
-export function managedHookCommand(dir: string, tool: 'claude-code' | 'codex', windows: boolean): string {
-  const cli = windows ? `${dir.replace(/[\\/]+$/, '')}\\node_modules\\policyascode\\dist\\cli.js` : `${dir.replace(/\/+$/, '')}/node_modules/policyascode/dist/cli.js`;
-  if (windows) return `${MANAGED_CLEARED_ENV.map((v) => `$env:${v}=$null; `).join('')}node "${cli}" hook ${tool} --managed`;
-  return `env ${MANAGED_CLEARED_ENV.map((v) => `-u ${v} `).join('')}node "${cli}" hook ${tool} --managed`;
+function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex', tail: string): string {
+  return `${psClear()}& ${psQuote(at.node)} ${psQuote(cliPath(at.dir, true))} hook ${tool} --managed; ${tail}`;
+}
+
+/**
+ * The Claude Code managed hook, in exec form. macOS and Linux run /usr/bin/env -u ... with the
+ * absolute node; Windows runs powershell.exe by its absolute path with -NoProfile, so neither
+ * the hook nor Claude Code looks anything up on PATH. Claude Code ignores "shell" when "args" is
+ * set, so the entry has none.
+ */
+export function managedHookExec(at: ManagedPlace, windows: boolean): ManagedExec {
+  if (windows) return { command: WINDOWS_POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-Command', psScript(at, 'claude-code', 'exit $LASTEXITCODE')] };
+  return { command: POSIX_ENV, args: [...MANAGED_CLEARED_ENV.flatMap((v) => ['-u', v]), at.node, cliPath(at.dir, false), 'hook', 'claude-code', '--managed'] };
+}
+
+/**
+ * The Codex managed hook. Codex takes one command string and runs it in a shell of its own
+ * choosing, so this is the shell form, with env, node and the CLI by absolute path. A hook that
+ * cannot run exits 2, which Codex treats as a deny.
+ */
+export function managedCodexCommand(at: ManagedPlace, windows: boolean): string {
+  if (windows) return psScript(at, 'codex', 'if ($LASTEXITCODE -ne 0) { exit 2 }');
+  return `${POSIX_ENV} ${MANAGED_CLEARED_ENV.map((v) => `-u ${v} `).join('')}${shQuote(at.node)} ${shQuote(cliPath(at.dir, false))} hook codex --managed || exit 2`;
+}
+
+/** A problem with an install folder or node path, or undefined when it is absolute. */
+export function managedPathProblem(flag: string, value: string, windows: boolean): string | undefined {
+  if (/[\r\n"]/.test(value)) return `${flag} cannot hold a line break or a double quote.`;
+  const absolute = windows ? /^[A-Za-z]:[\\/]/.test(value) : value.startsWith('/');
+  return absolute ? undefined : `${flag} must be an absolute path${windows ? ' that starts with a drive letter, such as C:\\' : ' that starts with /'}, so the hook never looks anything up on PATH.`;
 }
 
 /**
@@ -77,7 +149,7 @@ export function managedPermissions(policy: MergedPolicy): { deny: string[]; ask:
 }
 
 /** managed-settings.json for one platform. */
-export function claudeManagedSettings(policy: MergedPolicy, command: string, windows: boolean, reportRefusals = false): Record<string, unknown> {
+export function claudeManagedSettings(policy: MergedPolicy, exec: ManagedExec, reportRefusals = false): Record<string, unknown> {
   const { deny, ask } = managedPermissions(policy);
   return {
     // Only managed hooks run: no user, project or plugin hook can sit beside or in front of ours.
@@ -93,14 +165,14 @@ export function claudeManagedSettings(policy: MergedPolicy, command: string, win
       PreToolUse: [
         {
           matcher: '*',
-          hooks: [{ type: 'command', command, ...(windows ? { shell: 'powershell' } : {}), timeout: HOOK_TIMEOUT, onFailure: 'block' }],
+          hooks: [{ type: 'command', command: exec.command, args: exec.args, timeout: HOOK_TIMEOUT, onFailure: 'block' }],
         },
       ],
       // Refusals by the Read and Edit entries above start no hook; with --report-refusals these
       // report them from the transcript. Each one starts the hook at the end of every turn.
       ...(reportRefusals && needsTranscriptHooks(deny)
         ? Object.fromEntries(
-            TRANSCRIPT_EVENTS.map((ev) => [ev, [{ matcher: '*', hooks: [{ type: 'command', command, ...(windows ? { shell: 'powershell' } : {}), timeout: TRANSCRIPT_HOOK_TIMEOUT }] }]]),
+            TRANSCRIPT_EVENTS.map((ev) => [ev, [{ matcher: '*', hooks: [{ type: 'command', command: exec.command, args: exec.args, timeout: TRANSCRIPT_HOOK_TIMEOUT }] }]]),
           )
         : {}),
     },
@@ -110,9 +182,9 @@ export function claudeManagedSettings(policy: MergedPolicy, command: string, win
 const tomlString = (s: string) => (s.includes("'") || /[\r\n]/.test(s) ? JSON.stringify(s) : `'${s}'`);
 
 /** Codex requirements.toml: the hook pinned on, and only managed hooks loaded. */
-export function codexRequirements(policy: MergedPolicy, o: { dir: string; dirWindows: string }): string {
-  const posix = `${managedHookCommand(o.dir, 'codex', false)} || exit 2`;
-  const windows = `${managedHookCommand(o.dirWindows, 'codex', true)}; if ($LASTEXITCODE -ne 0) { exit 2 }`;
+export function codexRequirements(policy: MergedPolicy, o: ManagedPlaces): string {
+  const posix = managedCodexCommand({ dir: o.dir, node: o.node }, false);
+  const windows = managedCodexCommand({ dir: o.dirWindows, node: o.nodeWindows }, true);
   return [
     `# Written by policyascode ${VERSION} from policy "${policy.policy}" (${policy.digest}).`,
     '# Install as /etc/codex/requirements.toml (macOS, Linux) or %ProgramData%\\OpenAI\\Codex\\requirements.toml',
@@ -166,9 +238,9 @@ export function plist(value: Record<string, unknown>): string {
 }
 
 /** Every file build --managed writes, relative to the output folder. */
-export function managedFiles(policy: MergedPolicy, o: { dir: string; dirWindows: string; reportRefusals?: boolean }): ManagedFile[] {
-  const mac = claudeManagedSettings(policy, managedHookCommand(o.dir, 'claude-code', false), false, o.reportRefusals === true);
-  const win = claudeManagedSettings(policy, managedHookCommand(o.dirWindows, 'claude-code', true), true, o.reportRefusals === true);
+export function managedFiles(policy: MergedPolicy, o: ManagedPlaces & { reportRefusals?: boolean }): ManagedFile[] {
+  const mac = claudeManagedSettings(policy, managedHookExec({ dir: o.dir, node: o.node }, false), o.reportRefusals === true);
+  const win = claudeManagedSettings(policy, managedHookExec({ dir: o.dirWindows, node: o.nodeWindows }, true), o.reportRefusals === true);
   const req = codexRequirements(policy, o);
   return [
     { path: 'claude-code/macos-linux/managed-settings.json', content: JSON.stringify(mac, null, 2) + '\n' },
@@ -186,7 +258,18 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
   const out = (opts.out ?? MANAGED_OUT).replace(/\\/g, '/').replace(/\/+$/, '');
   const dir = opts.managedDir ?? MANAGED_DIR;
   const dirWindows = opts.managedDirWindows ?? MANAGED_DIR_WINDOWS;
-  for (const f of managedFiles(policy, { dir, dirWindows, reportRefusals: opts.reportRefusals === true })) {
+  const node = opts.managedNode ?? MANAGED_NODE;
+  const nodeWindows = opts.managedNodeWindows ?? MANAGED_NODE_WINDOWS;
+  const problem =
+    managedPathProblem('--managed-dir', dir, false) ??
+    managedPathProblem('--managed-dir-windows', dirWindows, true) ??
+    managedPathProblem('--managed-node', node, false) ??
+    managedPathProblem('--managed-node-windows', nodeWindows, true);
+  if (problem) {
+    io.err(`error: ${problem}`);
+    return 1;
+  }
+  for (const f of managedFiles(policy, { dir, dirWindows, node, nodeWindows, reportRefusals: opts.reportRefusals === true })) {
     const changed = writeOutput(opts.cwd, { path: `${out}/${f.path}`, content: f.content });
     io.out(`${changed ? 'wrote    ' : 'unchanged'} ${out}/${f.path}`);
   }
@@ -204,6 +287,8 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
   io.out('Install node and policyascode on each machine before the files arrive, where only an administrator can write. Without them the hook blocks every tool call, so try one machine first:');
   io.out(`  macOS, Linux: sudo npm install --prefix ${dir} policyascode@${VERSION}`);
   io.out(`  Windows (administrator): npm install --prefix "${dirWindows}" policyascode@${VERSION}`);
+  io.out(`The hook runs node by its full path, never through PATH: ${node} on macOS and Linux, ${nodeWindows} on Windows.`);
+  io.out('  If node is somewhere else on your machines, build with --managed-node and --managed-node-windows. That folder must be one only an administrator can write.');
   io.out('Then install or push the files, merged with any managed settings you already have: https://policyascode.com/docs/guides/managed-devices');
   io.out('The managed hook checks each repository\'s own POLICY.md; in a repository with none, the managed deny and ask entries above still apply.');
   io.out(`Policy "${policy.policy}" ${policy.digest}`);
