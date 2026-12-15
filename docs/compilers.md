@@ -103,8 +103,8 @@ broader than the rule.
 and the policy digest (off until `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`
 are set). A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code
 hook runs, so a `PreToolUse` entry scoped with `"if"` to the same pattern would never run.
-Instead, when the settings hold such an entry, `build` adds the hook command under `Stop` and
-`SessionEnd`, and it reports those refusals from the session transcript at the end of each
+Instead, with `--report-refusals` and such an entry in the settings, `build` adds the hook
+command under `Stop` and `SessionEnd`, and it reports those refusals from the session transcript at the end of each
 turn. Codex runs no hook for
 its own file reads, so there is nothing to scope there either; the Codex hook sees only the
 files a shell command names. See

@@ -81,13 +81,9 @@ describe('targets', () => {
     const files = getTarget('claude-code')!.compile(policy, fsContext(dir));
     const settings = JSON.parse(files.find((f) => f.path === '.claude/settings.json')!.content);
     expect(settings.model).toBe('opus');
-    const command = `npx -y --prefer-offline policyascode@${VERSION} hook claude-code`;
-    // The fixture's Read(./secrets/**) deny entry refuses reads before any hook, so the Stop and
-    // SessionEnd entries report those refusals from the transcript.
+    // No Stop or SessionEnd entries without --report-refusals, though the fixture has a Read entry.
     expect(settings.hooks).toEqual({
-      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command, timeout: 60, onFailure: 'block' }] }],
-      Stop: [{ matcher: '*', hooks: [{ type: 'command', command, timeout: 10 }] }],
-      SessionEnd: [{ matcher: '*', hooks: [{ type: 'command', command, timeout: 10 }] }],
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `npx -y --prefer-offline policyascode@${VERSION} hook claude-code`, timeout: 60, onFailure: 'block' }] }],
     });
     expect(settings.permissions.allow).toEqual(['Bash(npm run lint)']);
     expect(settings.permissions.deny[0]).toBe('Read(./secrets/**)');
@@ -253,9 +249,7 @@ describe('claude-code hook entry in settings.json', () => {
       // Every original line is still there, in order, with the same bytes, apart from the two
       // lines that gained an entry at their end.
       expect(after.startsWith('{\n  "model": "opus",\n\n  "permissions": {\n    "allow": ["Bash(npm run lint)"],\n    "deny": ["Read(./secrets/**)", "Bash(git push --force origin main)", "Bash(git push -f origin main)", "Bash(git push --force-with-lease origin main)", "Bash(git push origin +main)"],\n    "ask": [\n      "Bash(rm -rf:*)",')).toBe(true);
-      expect(after).toContain('"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}, {"matcher":"*"');
-      expect(after).toContain('"PreToolUse": [{"matcher":"*"');
-      expect(after).toContain('"SessionEnd": [{"matcher":"*"');
+      expect(after).toContain('"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}], "PreToolUse": [{"matcher":"*"');
       // With no rules left, the next build takes out exactly what it added.
       writeFileSync(join(dir, 'POLICY.md'), '---\npolicy: golden\n---\n\n# Only prose\n');
       await cli(['build', '--cwd', dir, '--target', 'claude-code']);

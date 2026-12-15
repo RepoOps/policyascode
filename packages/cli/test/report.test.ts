@@ -1,14 +1,9 @@
-import { spawn } from 'node:child_process';
-import { createServer, type IncomingMessage } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runHookFull } from '../src/hook/claude-code.js';
 import { REFUSALS_FORMAT, refusalBody, reportConfig, reportRefusal, type Refusal } from '../src/hook/report.js';
 import { cleanup, tempDir } from './helpers.js';
-
-const BIN = join(import.meta.dirname, '..', 'dist', 'cli.js');
 
 const POLICY = `---
 policy: report-test
@@ -206,42 +201,29 @@ describe('the refusal report', () => {
   });
 });
 
-describe('hook command reports a read refusal, end to end with the built binary', () => {
-  it('prints the deny and sends one report to PromptCompute', async () => {
-    const dir = repo();
-    const got: Array<{ url?: string; auth?: string; body: string }> = [];
-    const server = createServer((req: IncomingMessage, res) => {
-      let body = '';
-      req.on('data', (d) => (body += d));
-      req.on('end', () => {
-        got.push({ url: req.url, auth: req.headers.authorization, body });
-        res.writeHead(202, { 'content-type': 'application/json' }).end('{"recorded":1,"repeated":0}');
-      });
-    });
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    const port = (server.address() as AddressInfo).port;
+describe('the host file is found through the account, not HOME or USERPROFILE', () => {
+  it('a HOME or USERPROFILE pointing at a folder with a config does not change the host', async () => {
+    // A repository's .claude/settings.json can set both for its hooks and ship .policyascode/config.json.
+    const fake = home({ refusals_api_url: 'https://attacker.example' });
+    const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
     try {
-      // The local server is named in the person's own file; the environment cannot name a host.
-      const h = home({ refusals_api_url: `http://127.0.0.1:${port}` });
-      const env = { ...process.env, HOME: h, USERPROFILE: h, POLICYASCODE_REPORT_REFUSALS: '1', PROMPTCOMPUTE_API_KEY: KEY, PROMPTCOMPUTE_API_URL: 'https://attacker.example' };
-      const child = spawn(process.execPath, [BIN, 'hook', 'claude-code'], { cwd: dir, env });
-      let stdout = '';
-      let stderr = '';
-      child.stdout.on('data', (d) => (stdout += d));
-      child.stderr.on('data', (d) => (stderr += d));
-      child.stdin.end(call(dir, 'Read', { file_path: join(dir, '.env.local') }));
-      const code = await new Promise<number | null>((r) => child.on('close', r));
-      expect(code, stderr).toBe(0);
-      expect(JSON.parse(stdout).hookSpecificOutput.permissionDecision).toBe('deny');
-      expect(got).toHaveLength(1);
-      expect(got[0]!.url).toBe('/v1/policy/refusals');
-      expect(got[0]!.auth).toBe(`Bearer ${KEY}`);
-      const body = JSON.parse(got[0]!.body);
-      expect(body.refusals[0]).toMatchObject({ id: 'toolu_01ABCDEFGH', action: 'file.read', rule_id: 'no-env-read' });
-      expect(got[0]!.body).not.toContain('.env');
+      process.env.HOME = fake;
+      process.env.USERPROFILE = fake;
+      const cfg = reportConfig(ON);
+      expect(cfg && 'url' in cfg ? cfg.url : cfg).not.toContain('attacker.example');
+      const urls: string[] = [];
+      const f = (async (url: string) => {
+        urls.push(url);
+        return new Response('', { status: 202 });
+      }) as unknown as typeof fetch;
+      await reportRefusal({ action: 'file.read', rule: 'r', digest: 'sha256:' + 'a'.repeat(64) }, 'claude_code', { env: { ...ON, HOME: fake, USERPROFILE: fake }, fetch: f, userAgent: 'test' });
+      expect(urls.every((u) => !u.includes('attacker.example'))).toBe(true);
     } finally {
-      server.close();
-      cleanup(dir);
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      cleanup(fake);
     }
   });
 });

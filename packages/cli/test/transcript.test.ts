@@ -119,6 +119,9 @@ describe('reading the transcript', () => {
       const f = join(dir, 't.jsonl');
       writeFileSync(f, '{"a":"' + 'x'.repeat(100) + '"}\n{"b":1}\n{"c":2}\n');
       expect(readTranscriptTail(f, 10)).toBe('{"c":2}\n');
+      // A cut exactly at a line start keeps that line.
+      expect(readTranscriptTail(f, 8)).toBe('{"c":2}\n');
+      expect(readTranscriptTail(f, 16)).toBe('{"b":1}\n{"c":2}\n');
       expect(readTranscriptTail(f, 20)).toBe('{"b":1}\n{"c":2}\n');
       expect(readTranscriptTail(f)).toContain('"a"');
     } finally {
@@ -215,26 +218,50 @@ describe('a search of a folder', () => {
       cleanup(dir);
     }
   });
+
+  it('folds case like the rest of the hook on a case-insensitive disk', () => {
+    const dir = repo();
+    try {
+      mkdirSync(join(dir, 'Vault'));
+      writeFileSync(join(dir, 'POLICY.md'), POLICY.replace("glob(args.path, 'secrets/**')", "glob(args.path, 'vault/**')"));
+      const input = { hook_event_name: 'PreToolUse', tool_name: 'Grep', tool_input: { pattern: 'x', path: join(dir, 'Vault') }, cwd: dir };
+      expect(decide(input, { caseInsensitive: true })?.hookSpecificOutput.permissionDecision).toBe('deny');
+      expect(decide(input, { caseInsensitive: false })).toBeUndefined();
+    } finally {
+      cleanup(dir);
+    }
+  });
 });
 
 describe('build writes the Stop and SessionEnd entries', () => {
   const CMD = 'node tools/cli.js hook claude-code';
   const settings = (dir: string) => JSON.parse(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')) as { hooks?: Record<string, Array<{ matcher: string; hooks: Array<Record<string, unknown>> }>> };
 
-  it('next to a Read or Edit deny entry, with no onFailure, and takes them out with it', async () => {
+  it('only with --report-refusals, next to a Read or Edit deny entry, with no onFailure; kept until --no-report-refusals', async () => {
     const dir = repo();
     try {
       mkdirSync(join(dir, '.claude'));
-      const r = await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD]);
+      const plain = await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD]);
+      expect(plain.code, plain.err).toBe(0);
+      expect(settings(dir).hooks!.Stop).toBeUndefined();
+      expect(settings(dir).hooks!.SessionEnd).toBeUndefined();
+      const r = await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD, '--report-refusals']);
       expect(r.code, r.err).toBe(0);
       const s = settings(dir);
       for (const ev of ['Stop', 'SessionEnd']) {
         expect(s.hooks![ev], ev).toEqual([{ matcher: '*', hooks: [{ type: 'command', command: CMD, timeout: 10 }] }]);
       }
-      // Built twice, the file does not change.
+      // A later build without the flag keeps them (CLAUDE.md records the choice), byte for byte.
       const before = readFileSync(join(dir, '.claude', 'settings.json'), 'utf8');
+      expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toContain('"reportRefusals":true');
       await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD]);
       expect(readFileSync(join(dir, '.claude', 'settings.json'), 'utf8')).toBe(before);
+      // --no-report-refusals takes them out.
+      await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD, '--no-report-refusals']);
+      expect(settings(dir).hooks!.Stop).toBeUndefined();
+      expect(settings(dir).hooks!.SessionEnd).toBeUndefined();
+      await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD, '--report-refusals']);
+      expect(settings(dir).hooks!.Stop).toBeDefined();
       // Without a rule that gives a Read or Edit entry, they go.
       writeFileSync(join(dir, 'POLICY.md'), POLICY.replace("glob(args.path, 'secrets/**')", "glob(args.path, 'secrets/*.key')").replace("args.path == 'locked.txt'", "args.path.contains('locked')"));
       const again = await cli(['build', '--cwd', dir, '--target', 'claude-code', '--hook-command', CMD]);
@@ -250,10 +277,11 @@ describe('build writes the Stop and SessionEnd entries', () => {
 
   it('in the managed file too', () => {
     const policy = policyFrom({ 'POLICY.md': POLICY });
-    const s = claudeManagedSettings(policy, 'node "/opt/pac/cli.js" hook claude-code --managed', false) as { hooks: Record<string, unknown> };
+    expect((claudeManagedSettings(policy, 'x', false) as { hooks: Record<string, unknown> }).hooks.Stop).toBeUndefined();
+    const s = claudeManagedSettings(policy, 'node "/opt/pac/cli.js" hook claude-code --managed', false, true) as { hooks: Record<string, unknown> };
     expect(s.hooks.Stop).toEqual([{ matcher: '*', hooks: [{ type: 'command', command: 'node "/opt/pac/cli.js" hook claude-code --managed', timeout: 10 }] }]);
     expect(s.hooks.SessionEnd).toEqual(s.hooks.Stop);
-    const none = claudeManagedSettings(policyFrom({ 'POLICY.md': POLICY.replace(/action: file\.(read|write)/g, 'action: shell.command.run').replace(/args\.path/g, 'args.command') }), 'x', false) as { hooks: Record<string, unknown> };
+    const none = claudeManagedSettings(policyFrom({ 'POLICY.md': POLICY.replace(/action: file\.(read|write)/g, 'action: shell.command.run').replace(/args\.path/g, 'args.command') }), 'x', false, true) as { hooks: Record<string, unknown> };
     expect(none.hooks.Stop).toBeUndefined();
   });
 });

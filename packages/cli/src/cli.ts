@@ -90,6 +90,11 @@ Options:
                      entries always fail open)
   --cursor-hook      build, diff, watch: also install the experimental Cursor hooks
                      in .cursor/hooks.json (not yet run in Cursor itself)
+  --report-refusals  build, diff, watch: also run the claude-code hook at the end of
+                     each turn, to report to PromptCompute the calls its Read and
+                     Edit deny entries refused (needs POLICYASCODE_REPORT_REFUSALS=1
+                     and PROMPTCOMPUTE_API_KEY at run time). Later builds keep it
+                     until --no-report-refusals. Costs one hook run per turn
   --managed          build: write the device-management form of the Claude Code and
                      Codex files (managed-settings.json, requirements.toml and macOS
                      profiles) to .policyascode/managed, instead of the repo files.
@@ -149,6 +154,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         'hook-command': { type: 'string', multiple: true },
         'hook-fail-open': { type: 'boolean' },
         'cursor-hook': { type: 'boolean' },
+        'report-refusals': { type: 'boolean' },
+        'no-report-refusals': { type: 'boolean' },
         provider: { type: 'string' },
         model: { type: 'string' },
         write: { type: 'boolean' },
@@ -206,6 +213,14 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if ((values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook']) && !['build', 'diff', 'watch'].includes(command)) {
     io.err('error: --hook-command, --hook-fail-open and --cursor-hook work with build, diff and watch');
+    return 1;
+  }
+  if ((values['report-refusals'] || values['no-report-refusals']) && !['build', 'diff', 'watch'].includes(command)) {
+    io.err('error: --report-refusals and --no-report-refusals work with build, diff and watch');
+    return 1;
+  }
+  if (values['report-refusals'] && values['no-report-refusals']) {
+    io.err('error: give --report-refusals or --no-report-refusals, not both');
     return 1;
   }
   if (values.managed && command !== 'build' && command !== 'hook') {
@@ -292,6 +307,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     ...(Object.keys(hookCommands).length ? { hookCommands } : {}),
     ...(values['hook-fail-open'] ? { hookFailOpen: true } : {}),
     ...(values['cursor-hook'] ? { cursorHook: true } : {}),
+    ...(values['report-refusals'] ? { reportRefusals: true } : values['no-report-refusals'] ? { reportRefusals: false } : {}),
     exitCode: Boolean(values['exit-code']),
     io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
   };

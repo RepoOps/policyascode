@@ -19,6 +19,12 @@ export interface TargetContext {
   hookFailOpen?: boolean;
   /** cursor: install the experimental hooks in .cursor/hooks.json (--cursor-hook). */
   cursorHook?: boolean;
+  /**
+   * claude-code: write the Stop and SessionEnd entries that report Read and Edit entry refusals
+   * from the transcript. true (--report-refusals) or false (--no-report-refusals); undefined
+   * keeps what the last build recorded.
+   */
+  reportRefusals?: boolean;
   /** True when a program with this name is on PATH. */
   onPath?: (name: string) => boolean;
 }

@@ -144,6 +144,7 @@ policyascode build --target json
 | `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=` or `cursor=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
+| `--report-refusals` | Also run the claude-code hook on `Stop` and `SessionEnd` when `.claude/settings.json` has a `Read(...)` or `Edit(...)` deny entry, to report the calls those entries refused (see [`hook`](#hook)). It costs one hook run per turn. Later builds keep it; `--no-report-refusals` takes the entries out. Works with `build --managed` too. |
 | `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
 | `--managed` | Write the device-management form of the Claude Code and Codex files instead of the repo files. See below. |
 
@@ -495,7 +496,8 @@ ledger after it prints its answer: the action key, the rule id and the policy di
 the command or the path. The report never changes the answer, and goes only to
 `https://api.promptcompute.ai` unless `~/.policyascode/config.json` names another host
 (`PROMPTCOMPUTE_API_URL` does not apply). Run on Claude Code's `Stop` and `SessionEnd` events,
-which `build` adds when the settings hold a `Read(...)` or `Edit(...)` deny entry, it reads the
+which `build --report-refusals` adds when the settings hold a `Read(...)` or `Edit(...)` deny
+entry (one hook run per turn), it reads the
 session transcript and reports the calls those entries refused, which no `PreToolUse` hook
 sees. See
 [Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger). The [Claude Code guide](guides/claude-code.md) has the full mapping.

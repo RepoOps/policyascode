@@ -15,13 +15,14 @@ All notable changes to this project are listed here. The format follows
   hook's answer.
 
 - A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code hook runs
-  (checked with Claude Code 2.1.321). When `.claude/settings.json` holds one, `build` (and
-  `build --managed`) also runs the hook on `Stop` and `SessionEnd`, where it reads the session
+  (checked with Claude Code 2.1.321). With `--report-refusals`, when `.claude/settings.json` holds
+  one, `build` (and `build --managed`) also runs the hook on `Stop` and `SessionEnd`, where it reads the session
   transcript and reports those refusals with the deny rule that explains each, at the end of the
-  turn.
+  turn. Off by default, since it costs a hook run per turn; later builds keep the choice until
+  `--no-report-refusals`.
 - Refusal reports go only to `https://api.promptcompute.ai`, or to a host named in
-  `~/.policyascode/config.json`; `PROMPTCOMPUTE_API_URL` does not apply, because a repository
-  can set it for its hooks.
+  `~/.policyascode/config.json`, found through the account record; `PROMPTCOMPUTE_API_URL`,
+  `HOME` and `USERPROFILE` do not apply, because a repository can set them for its hooks.
 
 ### Fixed
 

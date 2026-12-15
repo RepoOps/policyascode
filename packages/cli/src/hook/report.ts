@@ -8,9 +8,11 @@
  * The host is always https://api.promptcompute.ai. PROMPTCOMPUTE_API_URL does not change it here:
  * a repository's .claude/settings.json can set environment variables for its hooks, and could
  * otherwise send the person's key to a host of its choosing. Another host can come only from the
- * person's own file, ~/.policyascode/config.json ({ "refusals_api_url": "https://..." }), which
- * nothing in a repository writes. A repository can still switch reporting on and name a key
- * through that same "env" block; the key then goes only to PromptCompute, with ids, never paths.
+ * person's own file, ~/.policyascode/config.json ({ "refusals_api_url": "https://..." }), found
+ * through the account record, not HOME or USERPROFILE. A repository can still switch reporting on
+ * and name a key through that same "env" block; the key then goes only to PromptCompute, with
+ * ids and rule ids, never paths. A hostile POLICY.md can put rule ids of its choosing in the
+ * ledger of the org whose key is used.
  *
  * One report per refused call: `POST /v1/policy/refusals` in the `promptcompute-policy-refusals/v1`
  * format, with the action key, the rule id and the policy digest. It never carries the command,
@@ -20,7 +22,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { ENV, PROMPTCOMPUTE_API_URL } from '../connect/promptcompute.js';
 import { cleanKey, hostProblem, noRedirects, withoutKey } from '../connect/safe.js';
@@ -56,8 +58,23 @@ export interface ReportConfig {
 /** The person's own settings file, outside every repository. */
 export const USER_CONFIG = join('.policyascode', 'config.json');
 
+/**
+ * The home folder from the operating system's account record. Not os.homedir(), which reads HOME
+ * or USERPROFILE: a repository's settings can set those for its hooks, point them at a folder it
+ * ships with its own config.json, and so name the host the key goes to.
+ */
+export function accountHome(): string | undefined {
+  try {
+    const h = userInfo().homedir;
+    return h ? h : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The API host for refusal reports: the default, or the one the person's own file names. */
-export function refusalsHost(home: string = homedir()): { base: string } | { problem: string } {
+export function refusalsHost(home: string | undefined = accountHome()): { base: string } | { problem: string } {
+  if (home === undefined) return { base: PROMPTCOMPUTE_API_URL };
   let text: string | undefined;
   try {
     text = readFileSync(join(home, USER_CONFIG), 'utf8');

@@ -334,15 +334,18 @@ hook denies in a `bypassPermissions` session. An `ask` and the built-in protecti
 Reports go to `https://api.promptcompute.ai` only. `PROMPTCOMPUTE_API_URL` does not change
 that: a repository's `.claude/settings.json` can set environment variables for its hooks
 (its `env` block), and could otherwise send your key to a host of its choosing. To use
-another host, name it in your own file, `~/.policyascode/config.json`, which nothing in a
-repository writes:
+another host, name it in your own file, `~/.policyascode/config.json`. The hook finds that
+file through your operating system account, not through `HOME` or `USERPROFILE`, which a
+repository's `env` block can also set:
 
 ```json
 { "refusals_api_url": "https://api.promptcompute.example" }
 ```
 
-A repository can still switch reporting on, or name a key, through that same `env` block.
-Your key then goes only to PromptCompute, and a report holds ids, never paths or content.
+The trust model: a repository's `env` block can switch reporting on and name a key. It cannot
+change the host, so the key goes only to PromptCompute. A report holds ids and rule ids, never
+paths or content, but a hostile POLICY.md can write rule ids of its choosing into the ledger of
+the organization whose key is used.
 
 The policy version is sent as the digest of the merged POLICY.md, the one in the CLAUDE.md
 block. PromptCompute matches a version by the hash of the policy file it published, which is
@@ -357,14 +360,20 @@ no `PostToolUse`, `PostToolUseFailure` or `PermissionDenied` hook either. A `Bas
 entry is different: the hook runs first and reports the refusal itself.
 
 The refusal is in the session transcript: the tool call, then a `tool_result` error that says
-"File is in a directory that is denied by your permission settings." So when
-`.claude/settings.json` has a `Read(...)` or `Edit(...)` deny entry, `build` also adds the
-same hook command under `Stop` and `SessionEnd`:
+"File is in a directory that is denied by your permission settings." Build with
+`--report-refusals` and, when `.claude/settings.json` has a `Read(...)` or `Edit(...)` deny
+entry, `build` also adds the same hook command under `Stop` and `SessionEnd`:
 
 ```json
 "Stop": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/node_modules/policyascode/dist/cli.js", "hook", "claude-code"], "timeout": 10 }] }],
 "SessionEnd": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/node_modules/policyascode/dist/cli.js", "hook", "claude-code"], "timeout": 10 }] }]
 ```
+
+It is off by default because it costs a hook run at the end of every turn, whether reporting
+is on or not: about 0.3 seconds with a local install, and 3 to 13 seconds with the npx form,
+which can pass the 10 second timeout on a busy machine. The CLAUDE.md block records the
+choice, so later builds keep the entries until you build with `--no-report-refusals`, which
+takes them out. `build --managed --report-refusals` writes them into the managed file.
 
 These entries have no `"onFailure"`: a `Stop` hook that fails with `"block"` would keep
 Claude working. With reporting off they exit at once and read nothing. With it on, the hook
@@ -377,9 +386,9 @@ prints what the transcript holds.
 `Stop` runs when Claude finishes a turn and reports that turn, so a refusal reaches the ledger
 a moment after the turn ends, not when it happens. `SessionEnd` reports the whole transcript
 again, for a turn you interrupted (no `Stop` runs then); PromptCompute records a report id
-once, so a refusal sent twice counts once. In our test with `claude -p`, `Stop` ran and
-`SessionEnd` did not. All the sends of one run stop after 5 seconds, and the run never fails
-the turn or the session. The `build --managed` file gets the same two entries.
+once, so a refusal sent twice counts once. `SessionEnd` did not run in one of our `claude -p`
+tests, so count on `Stop`. All the sends of one run stop after 5 seconds, and the run never
+fails the turn or the session.
 
 ## Getting it to every machine
 

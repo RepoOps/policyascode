@@ -51,7 +51,8 @@ export function readTranscriptTail(path: string, max = MAX_TRANSCRIPT_BYTES): st
     fd = openSync(path, 'r');
     const st = fstatSync(fd);
     if (!st.isFile()) return undefined;
-    const start = Math.max(0, st.size - max);
+    // One byte more than the cap, so a cut that lands at a line start keeps that line.
+    const start = Math.max(0, st.size - max - 1);
     const buf = Buffer.alloc(st.size - start);
     let got = 0;
     while (got < buf.length) {
@@ -60,8 +61,11 @@ export function readTranscriptTail(path: string, max = MAX_TRANSCRIPT_BYTES): st
       got += n;
     }
     let text = buf.subarray(0, got).toString('utf8');
-    // A cut in the middle of a line leaves a piece that is not JSON: drop it.
-    if (start > 0) text = text.slice(text.indexOf('\n') + 1);
+    // Drop the piece before the first line break: part of a line, or the extra byte alone.
+    if (start > 0) {
+      const nl = text.indexOf('\n');
+      text = nl < 0 ? '' : text.slice(nl + 1);
+    }
     return text;
   } catch {
     return undefined;

@@ -17,6 +17,8 @@ interface State {
   hook?: string;
   /** True when this target created the "hooks" key, so it may remove it when empty. */
   createdHooks?: boolean;
+  /** True when the build ran with --report-refusals, so later builds keep the Stop and SessionEnd entries. */
+  reportRefusals?: boolean;
 }
 
 /** The hook commands build writes on its own, any version. */
@@ -151,6 +153,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   const settingsText = ctx.read(SETTINGS);
   const removable = removableEntries(ctx.read(CLAUDE_MD), ctx.read(STATE), policy);
   const custom = [ctx.hookCommand?.trim(), ...removable.hooks];
+  const reportRefusals = ctx.reportRefusals ?? removable.reportRefusals;
   const spec = hooked.size > 0 ? hookSpec(ctx, existingHookLine(settingsText, custom)) : undefined;
   const enforcedBy = (r: MergedRule) => {
     const entries = byRule.get(r.id);
@@ -168,12 +171,12 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   let settingsOut: string | undefined;
   let createdHooks = false;
   if (settingsText !== undefined || deny.length > 0 || ask.length > 0 || spec) {
-    const r = updateSettings(settingsText, { deny, ask, spec, failOpen, transcript: needsTranscriptHooks(deny), custom }, removable, notes);
+    const r = updateSettings(settingsText, { deny, ask, spec, failOpen, transcript: reportRefusals && needsTranscriptHooks(deny), reportRefusals, custom }, removable, notes);
     settingsOut = r.text;
     createdHooks = r.createdHooks;
   }
 
-  const owned: State = { deny, ask, ...(spec ? { hook: specLine(spec) } : {}), ...(createdHooks ? { createdHooks: true } : {}) };
+  const owned: State = { deny, ask, ...(spec ? { hook: specLine(spec) } : {}), ...(createdHooks ? { createdHooks: true } : {}), ...(reportRefusals ? { reportRefusals: true } : {}) };
   // The record of owned entries goes in the CLAUDE.md block, which a repo commits. It only
   // documents what build added; build never removes an entry on the record's word alone.
   const record = settingsOut !== undefined ? `\n\n<!-- policyascode:settings ${JSON.stringify(owned)} -->` : '';
@@ -211,6 +214,8 @@ interface Removable {
   createdHooks: boolean;
   /** Hook command lines an earlier build recorded. */
   hooks: string[];
+  /** An earlier build ran with --report-refusals. */
+  reportRefusals: boolean;
 }
 
 /**
@@ -238,6 +243,8 @@ function removableEntries(claudeMd: string | undefined, stateText: string | unde
     unconfirmed: [],
     createdHooks: record?.createdHooks === true && state?.createdHooks === true,
     hooks: [record?.hook, state?.hook].filter((h): h is string => typeof h === 'string'),
+    // Only adds entries, so the committed record alone is enough to keep it.
+    reportRefusals: record?.reportRefusals === true || state?.reportRefusals === true,
   };
   const builtBy01 = !record && !stateText && claudeMd !== undefined && claudeMd.includes(BEGIN);
   for (const k of ['deny', 'ask'] as const) {
@@ -262,6 +269,8 @@ interface Wanted {
   failOpen: boolean;
   /** Also write the Stop and SessionEnd entries (see needsTranscriptHooks). */
   transcript: boolean;
+  /** --report-refusals is on, given now or recorded by an earlier build. */
+  reportRefusals: boolean;
   /** Custom hook commands to recognize as this target's. */
   custom: Array<string | undefined>;
 }
@@ -336,7 +345,7 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
   // A Read or Edit deny entry someone wrote by hand refuses calls before any hook too, and a
   // POLICY.md rule may explain the refusal, so the whole deny list counts.
   const denyNow = (doc.value.permissions as { deny?: unknown } | undefined)?.deny;
-  const transcript = want.transcript || needsTranscriptHooks(Array.isArray(denyNow) ? denyNow.filter((e): e is string => typeof e === 'string') : []);
+  const transcript = want.reportRefusals && (want.transcript || needsTranscriptHooks(Array.isArray(denyNow) ? denyNow.filter((e): e is string => typeof e === 'string') : []));
   const createdHooks = updateHook(doc, { ...want, transcript }, removable);
   return { text: doc.text, createdHooks };
 }

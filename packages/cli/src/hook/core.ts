@@ -780,7 +780,11 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
       if (ci && rel.toLowerCase() !== rel) argSets.push({ ...a.args, path: rel.toLowerCase() });
       // A file inside the searched folder with a name no rule names: it matches only a rule that
       // covers everything in the folder, never one about some files in it (such as **/.env*).
-      if (a.folder && isDirectory(target)) argSets.push({ ...a.args, path: rel === '.' ? ANY_FILE : `${rel.replace(/\/$/, '')}/${ANY_FILE}` });
+      if (a.folder && isDirectory(target)) {
+        const inside = rel === '.' ? ANY_FILE : `${rel.replace(/\/$/, '')}/${ANY_FILE}`;
+        argSets.push({ ...a.args, path: inside });
+        if (ci && inside.toLowerCase() !== inside) argSets.push({ ...a.args, path: inside.toLowerCase() });
+      }
       if (a.action === 'file.write' && (a.pattern ? patternHitsProtected(target) : touchesProtected(target, a.remove === true, a.replace === true))) builtIn ??= { action: a, reason: protectedReason(a, rel) };
       if (a.pattern) for (const sample of samplesFor(loaded.policy, a.action, rel)) argSets.push({ ...a.args, path: sample });
     } else if (a.uncertainBranch) {
