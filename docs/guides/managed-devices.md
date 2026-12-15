@@ -137,6 +137,11 @@ into 0, an answer of no decision:
 { "command": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "args": ["-NoProfile", "-NonInteractive", "-Command", "$env:NODE_OPTIONS=$null; $env:NODE_PATH=$null; $env:NODE_COMPILE_CACHE=$null; $env:OPENSSL_CONF=$null; & 'C:\\Program Files\\nodejs\\node.exe' 'C:\\Program Files\\policyascode\\node_modules\\policyascode\\dist\\cli.js' hook claude-code --managed; if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }"] }
 ```
 
+With `--report-refusals`, the Windows `Stop` and `SessionEnd` entries run the same script but end
+with `exit 1` instead of `exit 2`. On `Stop`, exit 2 keeps Claude working, and
+`"onFailure"` does nothing there, so a Node that cannot run would make every turn go on. On
+macOS and Linux nothing in the command exits 2: `env` exits 127 when it cannot find Node.
+
 Codex takes one command string and runs it in a shell it picks, so `requirements.toml` has
 the same programs by full path in shell form, with `|| exit 2` on macOS and Linux and
 the same ending as above on Windows.

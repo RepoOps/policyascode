@@ -108,12 +108,19 @@ const psClear = () => MANAGED_CLEARED_ENV.map((v) => `$env:${v}=$null; `).join('
 export const PS_TAIL = 'if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 2 }';
 
 /**
+ * The ending for the Stop and SessionEnd entries: 1, never 2. On Stop, exit 2 keeps Claude
+ * working, and onFailure has no effect there, so a node that cannot run would force every turn
+ * to go on. A reporting hook that fails must only fail.
+ */
+export const PS_TAIL_END = 'if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 1 }';
+
+/**
  * The PowerShell script the Windows hook runs: clear the variables (setting $env:X to $null
  * removes X for the processes PowerShell starts), call node by its path with &, so no command
  * lookup happens, and end with PS_TAIL.
  */
-function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex'): string {
-  return `${psClear()}& ${psQuote(at.node)} ${psQuote(cliPath(at.dir, true))} hook ${tool} --managed; ${PS_TAIL}`;
+function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex', tail = PS_TAIL): string {
+  return `${psClear()}& ${psQuote(at.node)} ${psQuote(cliPath(at.dir, true))} hook ${tool} --managed; ${tail}`;
 }
 
 /**
@@ -123,9 +130,13 @@ function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex'): string {
  * set, so the entry has none. Exec form came in Claude Code 2.1.139 and onFailure in 2.1.295.
  * When node cannot start, env exits 127, which onFailure "block" turns into a block, and the
  * Windows script exits 2, which blocks in any version.
+ *
+ * `end` is the form for the Stop and SessionEnd entries: the Windows script exits 1 there, not 2
+ * (see PS_TAIL_END). On macOS and Linux nothing in it exits 2: env exits 125 to 127 when it
+ * cannot run node, node reserves 2, and the hook exits 0 or 1.
  */
-export function managedHookExec(at: ManagedPlace, windows: boolean): ManagedExec {
-  if (windows) return { command: WINDOWS_POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-Command', psScript(at, 'claude-code')] };
+export function managedHookExec(at: ManagedPlace, windows: boolean, end = false): ManagedExec {
+  if (windows) return { command: WINDOWS_POWERSHELL, args: ['-NoProfile', '-NonInteractive', '-Command', psScript(at, 'claude-code', end ? PS_TAIL_END : PS_TAIL)] };
   return { command: POSIX_ENV, args: [...MANAGED_CLEARED_ENV.flatMap((v) => ['-u', v]), at.node, cliPath(at.dir, false), 'hook', 'claude-code', '--managed'] };
 }
 
@@ -159,7 +170,7 @@ export function managedPermissions(policy: MergedPolicy): { deny: string[]; ask:
 }
 
 /** managed-settings.json for one platform. */
-export function claudeManagedSettings(policy: MergedPolicy, exec: ManagedExec, reportRefusals = false): Record<string, unknown> {
+export function claudeManagedSettings(policy: MergedPolicy, exec: ManagedExec, reportRefusals = false, endExec: ManagedExec = exec): Record<string, unknown> {
   const { deny, ask } = managedPermissions(policy);
   return {
     // Only managed hooks run: no user, project or plugin hook can sit beside or in front of ours.
@@ -182,7 +193,7 @@ export function claudeManagedSettings(policy: MergedPolicy, exec: ManagedExec, r
       // report them from the transcript. Each one starts the hook at the end of every turn.
       ...(reportRefusals && needsTranscriptHooks(deny)
         ? Object.fromEntries(
-            TRANSCRIPT_EVENTS.map((ev) => [ev, [{ matcher: '*', hooks: [{ type: 'command', command: exec.command, args: exec.args, timeout: TRANSCRIPT_HOOK_TIMEOUT }] }]]),
+            TRANSCRIPT_EVENTS.map((ev) => [ev, [{ matcher: '*', hooks: [{ type: 'command', command: endExec.command, args: endExec.args, timeout: TRANSCRIPT_HOOK_TIMEOUT }] }]]),
           )
         : {}),
     },
@@ -249,8 +260,10 @@ export function plist(value: Record<string, unknown>): string {
 
 /** Every file build --managed writes, relative to the output folder. */
 export function managedFiles(policy: MergedPolicy, o: ManagedPlaces & { reportRefusals?: boolean }): ManagedFile[] {
-  const mac = claudeManagedSettings(policy, managedHookExec({ dir: o.dir, node: o.node }, false), o.reportRefusals === true);
-  const win = claudeManagedSettings(policy, managedHookExec({ dir: o.dirWindows, node: o.nodeWindows }, true), o.reportRefusals === true);
+  const macAt = { dir: o.dir, node: o.node };
+  const winAt = { dir: o.dirWindows, node: o.nodeWindows };
+  const mac = claudeManagedSettings(policy, managedHookExec(macAt, false), o.reportRefusals === true, managedHookExec(macAt, false, true));
+  const win = claudeManagedSettings(policy, managedHookExec(winAt, true), o.reportRefusals === true, managedHookExec(winAt, true, true));
   const req = codexRequirements(policy, o);
   return [
     { path: 'claude-code/macos-linux/managed-settings.json', content: JSON.stringify(mac, null, 2) + '\n' },

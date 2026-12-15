@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MANAGED_CLEARED_ENV, claudeManagedSettings, codexRequirements, WINDOWS_POWERSHELL, managedCodexCommand, managedHookExec, managedPermissions, plist } from '../src/commands/managed.js';
+import { MANAGED_CLEARED_ENV, claudeManagedSettings, codexRequirements, WINDOWS_POWERSHELL, managedFiles, managedCodexCommand, managedHookExec, managedPermissions, plist } from '../src/commands/managed.js';
 import { runHook } from '../src/hook/claude-code.js';
 import { runCodexHook } from '../src/hook/codex.js';
 import { loadPolicy } from '../src/merge/index.js';
@@ -286,8 +286,11 @@ describe('the managed hook command', () => {
       writeFileSync(join(pkg, 'package.json'), '{ "name": "policyascode", "type": "module" }\n');
       const windows = process.platform === 'win32';
       const env = { ...process.env, CLAUDE_PROJECT_DIR: repo };
-      // No such file, and on Windows also a folder and a file that is not a program.
-      const missing = windows ? ['C:\\nope\\node.exe', install, join(pkg, 'package.json')] : ['/nope/node'];
+      // No such file, and on Windows also a folder and a .exe that is not a program. (A file
+      // without .exe would make Windows offer to open it in another app.)
+      const notProgram = join(install, 'node.exe');
+      writeFileSync(notProgram, 'not a program\n');
+      const missing = windows ? ['C:\\nope\\node.exe', join(install, 'node_modules'), notProgram] : ['/nope/node'];
       for (const node of missing) {
         const exec = managedHookExec({ dir: install, node }, windows);
         const r = spawnSync(exec.command, exec.args, { input: curl(repo), env, cwd: repo, encoding: 'utf8' });
@@ -298,9 +301,28 @@ describe('the managed hook command', () => {
         const c = windows ? spawnSync(WINDOWS_POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', line], { input: curl(repo), env, cwd: repo, encoding: 'utf8' }) : spawnSync('/bin/sh', ['-c', line], { input: curl(repo), env, cwd: repo, encoding: 'utf8' });
         expect(c.status, `codex ${node}: ${c.stderr}`).toBe(2);
       }
+      // The Stop and SessionEnd entries, as build --managed --report-refusals writes them. On Stop,
+      // exit 2 keeps Claude working, and onFailure has no effect there, so they must never exit 2.
+      // build writes them only for a policy with a read or write deny rule, which golden-repo has not.
+      const reads = join(install, 'reads');
+      mkdirSync(reads);
+      writeFileSync(
+        join(reads, 'POLICY.md'),
+        ['---', 'policy: reads', '---', '', '# Reads', '', '```rules', '- id: no-secrets-read', '  match:', '    action: file.read', "    when: \"glob(args.path, 'secrets/**')\"", '  effect: deny', '```', ''].join('\n'),
+      );
+      const files = managedFiles(loadPolicy('POLICY.md', { cwd: reads }), { dir: install, dirWindows: install, node: missing[0]!, nodeWindows: missing[0]!, reportRefusals: true });
+      const settings = JSON.parse(files.find((f) => f.path === `claude-code/${windows ? 'windows' : 'macos-linux'}/managed-settings.json`)!.content);
+      for (const ev of ['Stop', 'SessionEnd']) {
+        const entry = settings.hooks[ev][0].hooks[0];
+        const stop = JSON.stringify({ hook_event_name: ev, session_id: 's', transcript_path: join(repo, 'none.jsonl'), cwd: repo });
+        const r = spawnSync(entry.command, entry.args, { input: stop, env: { ...env, POLICYASCODE_REPORT_REFUSALS: '1' }, cwd: repo, encoding: 'utf8' });
+        expect(r.status, `${ev}: ${r.stderr}`).not.toBe(2);
+        expect(r.status, ev).toBe(windows ? 1 : 127);
+      }
     } finally {
       cleanup(repo);
       cleanup(install);
     }
-  }, 120_000);
+    // Starts PowerShell about eight times on Windows.
+  }, 300_000);
 });
