@@ -6,6 +6,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+If you push managed settings to machines, update policyascode on each one and push the files from
+a new `build --managed`. Both fixes to the managed hook are in the new files.
+
 ### Added
 
 - `hook claude-code` can report each call it denies to the PromptCompute ledger

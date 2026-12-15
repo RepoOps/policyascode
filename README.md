@@ -146,7 +146,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `policyascode hook claude-code\|codex\|cursor` | The hook that `build` installs for that tool. Checks the tool calls it maps against POLICY.md before they run. |
 
-There is no telemetry. Every command runs on your machine. Three steps send anything, and only when you run them: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, and `mcp --connect` asks PromptReports. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org` and `mcp --connect` need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
+There is no telemetry. Every command runs on your machine. Four steps send anything, and only when you run them or switch them on: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, `mcp --connect` asks PromptReports, and `hook claude-code` sends PromptCompute the rule and policy ids of each call it denies once you set `POLICYASCODE_REPORT_REFUSALS=1`. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org`, `mcp --connect` and refusal reports need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
 
 ## Where POLICY.md fits
 
