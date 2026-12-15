@@ -81,6 +81,7 @@ describe('targets', () => {
     const files = getTarget('claude-code')!.compile(policy, fsContext(dir));
     const settings = JSON.parse(files.find((f) => f.path === '.claude/settings.json')!.content);
     expect(settings.model).toBe('opus');
+    // No Stop or SessionEnd entries without --report-refusals, though the fixture has a Read entry.
     expect(settings.hooks).toEqual({
       PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `npx -y --prefer-offline policyascode@${VERSION} hook claude-code`, timeout: 60, onFailure: 'block' }] }],
     });

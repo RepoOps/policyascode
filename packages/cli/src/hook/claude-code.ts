@@ -18,6 +18,7 @@
  */
 import { check, failed, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
 import { runCursorHook } from './cursor.js';
+import type { Refusal } from './report.js';
 
 export * from './core.js';
 
@@ -61,15 +62,44 @@ function fromCursor(input: HookInput): boolean {
   return typeof input.cursor_version === 'string' || input.hook_event_name === 'preToolUse' || tool === 'Shell' || tool.startsWith('MCP:');
 }
 
+/** What the hook prints, and the refusal to report when it denied a call by a POLICY.md rule. */
+export interface HookRun {
+  out: string;
+  refusal?: Refusal;
+}
+
 /** Read the hook input, decide, and return what to print (an empty string for no decision). */
 export function runHook(stdin: string, opts: HookOptions = {}): string {
+  return runHookFull(stdin, opts).out;
+}
+
+/**
+ * runHook, plus the refusal when the answer is "deny" and a POLICY.md rule decided it: a deny rule,
+ * or a require_approval rule in a bypassPermissions session. Built-in protections and a broken
+ * policy name no rule, so they give no refusal.
+ */
+export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
   const input = parseInput(stdin);
-  if (typeof input === 'string') return JSON.stringify(toOutput({ effect: 'ask', reason: input }));
-  if (fromCursor(input)) return runCursorHook(stdin, opts);
+  if (typeof input === 'string') return { out: JSON.stringify(toOutput({ effect: 'ask', reason: input })) };
+  if (fromCursor(input)) return { out: runCursorHook(stdin, opts) };
   try {
-    const out = forMode(decide(input, opts), input.permission_mode);
-    return out ? JSON.stringify(out) : '';
+    if (input.hook_event_name !== undefined && input.hook_event_name !== 'PreToolUse') return { out: '' };
+    const v = check(input, opts);
+    const out = forMode(v ? toOutput(v) : undefined, input.permission_mode);
+    if (!out) return { out: '' };
+    const denied = out.hookSpecificOutput.permissionDecision === 'deny';
+    const refusal: Refusal | undefined =
+      denied && v?.rule && v.action && v.digest
+        ? {
+            action: v.action,
+            rule: v.rule,
+            digest: v.digest,
+            ...(typeof input.tool_use_id === 'string' ? { callId: input.tool_use_id } : {}),
+            ...(typeof input.session_id === 'string' ? { sessionId: input.session_id } : {}),
+          }
+        : undefined;
+    return { out: JSON.stringify(out), ...(refusal ? { refusal } : {}) };
   } catch (e) {
-    return JSON.stringify(forMode(toOutput(failed(e)), input.permission_mode));
+    return { out: JSON.stringify(forMode(toOutput(failed(e)), input.permission_mode)) };
   }
 }

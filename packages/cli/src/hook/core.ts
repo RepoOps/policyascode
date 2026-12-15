@@ -16,6 +16,7 @@
  *
  * It reads the policy files, the .git HEAD file to learn the current branch, and the folders on
  * the way to a path (to resolve links). It makes no network calls and keeps nothing between calls.
+ * (The CLI can report a refusal to PromptCompute after the hook has answered: see report.ts.)
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
@@ -59,6 +60,12 @@ export interface ToolAction {
   unresolved?: boolean;
   /** A built-in ask, with its reason: no POLICY.md rule needed. */
   builtin?: string;
+  /**
+   * The folder a Grep, Glob or LS searches. When it is a folder on disk, it also counts as a read
+   * of a file inside it, so a rule whose glob covers the whole folder (such as secrets/**)
+   * refuses the search, as Claude Code's Read entries do.
+   */
+  folder?: boolean;
   /** A git command whose effect on the protected files the hook checks by running git. */
   gitCheck?: { dir: string; check: GitCheck };
   /** The path is replaced as a whole (a cp, mv or rsync destination): everything inside counts. */
@@ -252,7 +259,7 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
   }
   if (tool === 'Grep' || tool === 'Glob' || tool === 'LS') {
     const dir = str(ti.path) ?? cwd;
-    fileAction('file.read', dir, cwd);
+    fileAction('file.read', dir, cwd, { folder: true });
     // The files the search reads: the glob filter or pattern, under the folder.
     const pattern = tool === 'Glob' ? str(ti.pattern) : str(ti.glob);
     for (const one of pattern ? expandBraces(pattern) : []) {
@@ -532,6 +539,10 @@ export interface HookVerdict {
   rule?: string;
   /** For a require_approval rule: the approvers it names. */
   approvers?: string[];
+  /** With `rule`: the POLICY.md action key the rule matched, such as file.read. */
+  action?: string;
+  /** With `rule`: the digest of the merged policy that decided, `sha256:<hex>`. */
+  digest?: string;
 }
 
 /** The agent tool a hook runs in, for the words of its messages. */
@@ -767,6 +778,13 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
       const rel = policyPath(target, loaded.root);
       argSets.push({ ...a.args, path: rel });
       if (ci && rel.toLowerCase() !== rel) argSets.push({ ...a.args, path: rel.toLowerCase() });
+      // A file inside the searched folder with a name no rule names: it matches only a rule that
+      // covers everything in the folder, never one about some files in it (such as **/.env*).
+      if (a.folder && isDirectory(target)) {
+        const inside = rel === '.' ? ANY_FILE : `${rel.replace(/\/$/, '')}/${ANY_FILE}`;
+        argSets.push({ ...a.args, path: inside });
+        if (ci && inside.toLowerCase() !== inside) argSets.push({ ...a.args, path: inside.toLowerCase() });
+      }
       if (a.action === 'file.write' && (a.pattern ? patternHitsProtected(target) : touchesProtected(target, a.remove === true, a.replace === true))) builtIn ??= { action: a, reason: protectedReason(a, rel) };
       if (a.pattern) for (const sample of samplesFor(loaded.policy, a.action, rel)) argSets.push({ ...a.args, path: sample });
     } else if (a.uncertainBranch) {
@@ -790,6 +808,9 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
   if (builtIn) return ask(builtIn.reason);
   return best ? output(best) : undefined;
 }
+
+/** The name of a file inside a searched folder, as the hook checks it and names it in a refusal. */
+export const ANY_FILE = '(any file)';
 
 function isDirectory(p: string): boolean {
   try {
@@ -1022,12 +1043,14 @@ function output(v: Match): HookVerdict {
   const rule = d.matched ?? { id: d.rule, file: org.file, policy: org.policy };
   const named = d.matched ? `rule "${rule.id}"` : 'org default, which is stricter than the folder rule that matched,';
   if (d.effect === 'deny') {
-    return { effect: 'deny', rule: rule.id, reason: `Denied by POLICY.md ${named} (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}` };
+    return { effect: 'deny', rule: rule.id, action: action.action, digest: loaded.policy.digest, reason: `Denied by POLICY.md ${named} (${rule.file}, policy "${rule.policy}") for ${what}.${how}${why ? ' ' + why : ''}` };
   }
   const who = d.approvers.length ? ` from ${d.approvers.join(', ')}` : '';
   return {
     effect: 'ask',
     rule: rule.id,
+    action: action.action,
+    digest: loaded.policy.digest,
     approvers: [...d.approvers],
     reason: `POLICY.md ${named} (${rule.file}, policy "${rule.policy}") requires approval${who} for ${what}.${how}${why ? ' ' + why : ''}`,
   };

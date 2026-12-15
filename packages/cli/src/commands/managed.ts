@@ -1,4 +1,4 @@
-import { HOOK_TIMEOUT, hookRules, permissionsFor } from '../targets/claude-code/index.js';
+import { HOOK_TIMEOUT, TRANSCRIPT_EVENTS, TRANSCRIPT_HOOK_TIMEOUT, hookRules, needsTranscriptHooks, permissionsFor } from '../targets/claude-code/index.js';
 import { CODEX_HOOK_TIMEOUT, codexHookRules } from '../targets/codex/index.js';
 import type { MergedPolicy } from '../types.js';
 import { VERSION } from '../version.js';
@@ -58,7 +58,7 @@ export function managedPermissions(policy: MergedPolicy): { deny: string[]; ask:
 }
 
 /** managed-settings.json for one platform. */
-export function claudeManagedSettings(policy: MergedPolicy, command: string, windows: boolean): Record<string, unknown> {
+export function claudeManagedSettings(policy: MergedPolicy, command: string, windows: boolean, reportRefusals = false): Record<string, unknown> {
   const { deny, ask } = managedPermissions(policy);
   return {
     // Only managed hooks run: no user, project or plugin hook can sit beside or in front of ours.
@@ -77,6 +77,13 @@ export function claudeManagedSettings(policy: MergedPolicy, command: string, win
           hooks: [{ type: 'command', command, ...(windows ? { shell: 'powershell' } : {}), timeout: HOOK_TIMEOUT, onFailure: 'block' }],
         },
       ],
+      // Refusals by the Read and Edit entries above start no hook; with --report-refusals these
+      // report them from the transcript. Each one starts the hook at the end of every turn.
+      ...(reportRefusals && needsTranscriptHooks(deny)
+        ? Object.fromEntries(
+            TRANSCRIPT_EVENTS.map((ev) => [ev, [{ matcher: '*', hooks: [{ type: 'command', command, ...(windows ? { shell: 'powershell' } : {}), timeout: TRANSCRIPT_HOOK_TIMEOUT }] }]]),
+          )
+        : {}),
     },
   };
 }
@@ -140,9 +147,9 @@ export function plist(value: Record<string, unknown>): string {
 }
 
 /** Every file build --managed writes, relative to the output folder. */
-export function managedFiles(policy: MergedPolicy, o: { dir: string; dirWindows: string }): ManagedFile[] {
-  const mac = claudeManagedSettings(policy, managedHookCommand(o.dir, 'claude-code', false), false);
-  const win = claudeManagedSettings(policy, managedHookCommand(o.dirWindows, 'claude-code', true), true);
+export function managedFiles(policy: MergedPolicy, o: { dir: string; dirWindows: string; reportRefusals?: boolean }): ManagedFile[] {
+  const mac = claudeManagedSettings(policy, managedHookCommand(o.dir, 'claude-code', false), false, o.reportRefusals === true);
+  const win = claudeManagedSettings(policy, managedHookCommand(o.dirWindows, 'claude-code', true), true, o.reportRefusals === true);
   const req = codexRequirements(policy, o);
   return [
     { path: 'claude-code/macos-linux/managed-settings.json', content: JSON.stringify(mac, null, 2) + '\n' },
@@ -160,7 +167,7 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
   const out = (opts.out ?? MANAGED_OUT).replace(/\\/g, '/').replace(/\/+$/, '');
   const dir = opts.managedDir ?? MANAGED_DIR;
   const dirWindows = opts.managedDirWindows ?? MANAGED_DIR_WINDOWS;
-  for (const f of managedFiles(policy, { dir, dirWindows })) {
+  for (const f of managedFiles(policy, { dir, dirWindows, reportRefusals: opts.reportRefusals === true })) {
     const changed = writeOutput(opts.cwd, { path: `${out}/${f.path}`, content: f.content });
     io.out(`${changed ? 'wrote    ' : 'unchanged'} ${out}/${f.path}`);
   }

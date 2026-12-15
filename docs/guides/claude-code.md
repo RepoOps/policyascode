@@ -285,8 +285,8 @@ print the install command when the hook would use npx.
 The hook reads the policy files, `.git/HEAD` (and the `gitdir` file of a worktree) to learn
 the current branch, the folders on the way to a path to resolve links, a folder's contents
 when a command deletes it (to find a `POLICY.md`), and a patch file named to `git apply`. For
-git commands that can rewrite the tree it runs `git status`. It makes no network call and
-keeps nothing between calls.
+git commands that can rewrite the tree it runs `git status`. It makes no network call to
+decide and keeps nothing between calls.
 
 ### Permission entries
 
@@ -311,6 +311,84 @@ checks them:
 - Path patterns whose last part has a single `*`, such as `**/.env*`. Claude Code reads paths
   as gitignore patterns, where a pattern that matches a folder also matches everything in it.
 - Any rule a pattern cannot express, such as `args.command.contains('sudo')`.
+
+### Refusals in the PromptCompute ledger
+
+The hook can report each call it denies to your organization's PromptCompute ledger, so a
+block inside Claude Code is in the same record as an allow or an approval. It is off until you
+set both of these in the environment Claude Code starts from:
+
+```sh
+POLICYASCODE_REPORT_REFUSALS=1
+PROMPTCOMPUTE_API_KEY=pc_live_...   # a key with the approvals:write scope
+```
+
+After the hook prints its answer, it sends one report to `POST /v1/policy/refusals` in the
+`promptcompute-policy-refusals/v1` format: the action key (such as `file.read`), the rule id,
+the digest of the merged policy, Claude Code's `tool_use_id` and the session id. It never sends
+the command, the path, the file's content or the reason text. The send waits at most 1.5
+seconds and never changes the answer; when it fails, the hook writes one line to stderr and the
+refusal is not recorded. A `deny` rule is reported, and so is a `require_approval` rule the
+hook denies in a `bypassPermissions` session. An `ask` and the built-in protections are not.
+
+Reports go to `https://api.promptcompute.ai` only. `PROMPTCOMPUTE_API_URL` does not change
+that: a repository's `.claude/settings.json` can set environment variables for its hooks
+(its `env` block), and could otherwise send your key to a host of its choosing. To use
+another host, name it in your own file, `~/.policyascode/config.json`. The hook finds that
+file through your operating system account, not through `HOME` or `USERPROFILE`, which a
+repository's `env` block can also set:
+
+```json
+{ "refusals_api_url": "https://api.promptcompute.example" }
+```
+
+The trust model: a repository's `env` block can switch reporting on and name a key. It cannot
+change the host, so the key goes only to PromptCompute. A report holds ids and rule ids, never
+paths or content, but a hostile POLICY.md can write rule ids of its choosing into the ledger of
+the organization whose key is used.
+
+The policy version is sent as the digest of the merged POLICY.md, the one in the CLAUDE.md
+block. PromptCompute matches a version by the hash of the policy file it published, which is
+not POLICY.md, so for now each entry is recorded with `known: false`.
+
+#### Refusals by the permission entries
+
+A permission entry on a path refuses the call before any hook runs. With Claude Code 2.1.321
+we checked that a call refused by a `Read(...)` entry, or by an `Edit(...)` entry for a
+`Write`, starts no `PreToolUse` hook (one with `"if"` set to the same pattern included), and
+no `PostToolUse`, `PostToolUseFailure` or `PermissionDenied` hook either. A `Bash(...)`
+entry is different: the hook runs first and reports the refusal itself.
+
+The refusal is in the session transcript: the tool call, then a `tool_result` error that says
+"File is in a directory that is denied by your permission settings." Build with
+`--report-refusals` and, when `.claude/settings.json` has a `Read(...)` or `Edit(...)` deny
+entry, `build` also adds the same hook command under `Stop` and `SessionEnd`:
+
+```json
+"Stop": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/node_modules/policyascode/dist/cli.js", "hook", "claude-code"], "timeout": 10 }] }],
+"SessionEnd": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/node_modules/policyascode/dist/cli.js", "hook", "claude-code"], "timeout": 10 }] }]
+```
+
+It is off by default because it costs a hook run at the end of every turn, whether reporting
+is on or not: about 0.3 seconds with a local install, and 3 to 13 seconds with the npx form,
+which can pass the 10 second timeout on a busy machine. The CLAUDE.md block records the
+choice, so later builds keep the entries until you build with `--no-report-refusals`, which
+takes them out. `build --managed --report-refusals` writes them into the managed file.
+
+These entries have no `"onFailure"`: a `Stop` hook that fails with `"block"` would keep
+Claude working. With reporting off they exit at once and read nothing. With it on, the hook
+reads the transcript (the last 20 MB, and only a regular `.jsonl` file), pairs each such
+refusal with its call, checks the call against POLICY.md as the `PreToolUse` hook would, and
+reports the first `deny` rule that matches, with the call's `tool_use_id` as the report id. A
+refusal no rule explains, such as one from an entry you wrote by hand, is left out. It never
+prints what the transcript holds.
+
+`Stop` runs when Claude finishes a turn and reports that turn, so a refusal reaches the ledger
+a moment after the turn ends, not when it happens. `SessionEnd` reports the whole transcript
+again, for a turn you interrupted (no `Stop` runs then); PromptCompute records a report id
+once, so a refusal sent twice counts once. `SessionEnd` did not run in one of our `claude -p`
+tests, so count on `Stop`. All the sends of one run stop after 5 seconds, and the run never
+fails the turn or the session.
 
 ## Getting it to every machine
 

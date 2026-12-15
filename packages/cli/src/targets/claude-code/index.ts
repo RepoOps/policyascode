@@ -17,6 +17,8 @@ interface State {
   hook?: string;
   /** True when this target created the "hooks" key, so it may remove it when empty. */
   createdHooks?: boolean;
+  /** True when the build ran with --report-refusals, so later builds keep the Stop and SessionEnd entries. */
+  reportRefusals?: boolean;
 }
 
 /** The hook commands build writes on its own, any version. */
@@ -36,6 +38,24 @@ export function isOurHook(line: string, custom: Array<string | undefined>): bool
 }
 /** Seconds Claude Code waits for the hook. */
 export const HOOK_TIMEOUT = 60;
+/**
+ * Seconds Claude Code waits for the Stop and SessionEnd entries, which report the refusals of
+ * Read and Edit permission entries from the transcript. SessionEnd allows 1.5 seconds unless a
+ * hook sets its own timeout; the report itself stops after 5.
+ */
+export const TRANSCRIPT_HOOK_TIMEOUT = 10;
+/** The events the transcript entries run on, in the order build writes them. */
+export const TRANSCRIPT_EVENTS = ['Stop', 'SessionEnd'] as const;
+
+/**
+ * True when a deny list holds a Read(...) or Edit(...) entry. Claude Code refuses those calls
+ * before any hook runs, so only the transcript shows them, and build adds the Stop and
+ * SessionEnd entries that report them (when the policyascode hook entry is written at all). A
+ * bare Read or Edit takes the tool away, so nothing is refused.
+ */
+export function needsTranscriptHooks(deny: string[]): boolean {
+  return deny.some((e) => /^(Read|Edit)\(/.test(e));
+}
 /** What we measured for the npx form, for the build warning and the docs. */
 export const NPX_COST = 'in our tests on a Windows laptop, 3 to 4 seconds per tool call (10 to 13 when the machine was busy), against about 0.3 seconds for a local install';
 
@@ -133,6 +153,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   const settingsText = ctx.read(SETTINGS);
   const removable = removableEntries(ctx.read(CLAUDE_MD), ctx.read(STATE), policy);
   const custom = [ctx.hookCommand?.trim(), ...removable.hooks];
+  const reportRefusals = ctx.reportRefusals ?? removable.reportRefusals;
   const spec = hooked.size > 0 ? hookSpec(ctx, existingHookLine(settingsText, custom)) : undefined;
   const enforcedBy = (r: MergedRule) => {
     const entries = byRule.get(r.id);
@@ -150,12 +171,12 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   let settingsOut: string | undefined;
   let createdHooks = false;
   if (settingsText !== undefined || deny.length > 0 || ask.length > 0 || spec) {
-    const r = updateSettings(settingsText, { deny, ask, spec, failOpen, custom }, removable, notes);
+    const r = updateSettings(settingsText, { deny, ask, spec, failOpen, transcript: reportRefusals && needsTranscriptHooks(deny), reportRefusals, custom }, removable, notes);
     settingsOut = r.text;
     createdHooks = r.createdHooks;
   }
 
-  const owned: State = { deny, ask, ...(spec ? { hook: specLine(spec) } : {}), ...(createdHooks ? { createdHooks: true } : {}) };
+  const owned: State = { deny, ask, ...(spec ? { hook: specLine(spec) } : {}), ...(createdHooks ? { createdHooks: true } : {}), ...(reportRefusals ? { reportRefusals: true } : {}) };
   // The record of owned entries goes in the CLAUDE.md block, which a repo commits. It only
   // documents what build added; build never removes an entry on the record's word alone.
   const record = settingsOut !== undefined ? `\n\n<!-- policyascode:settings ${JSON.stringify(owned)} -->` : '';
@@ -193,6 +214,8 @@ interface Removable {
   createdHooks: boolean;
   /** Hook command lines an earlier build recorded. */
   hooks: string[];
+  /** An earlier build ran with --report-refusals. */
+  reportRefusals: boolean;
 }
 
 /**
@@ -220,6 +243,8 @@ function removableEntries(claudeMd: string | undefined, stateText: string | unde
     unconfirmed: [],
     createdHooks: record?.createdHooks === true && state?.createdHooks === true,
     hooks: [record?.hook, state?.hook].filter((h): h is string => typeof h === 'string'),
+    // Only adds entries, so the committed record alone is enough to keep it.
+    reportRefusals: record?.reportRefusals === true || state?.reportRefusals === true,
   };
   const builtBy01 = !record && !stateText && claudeMd !== undefined && claudeMd.includes(BEGIN);
   for (const k of ['deny', 'ask'] as const) {
@@ -242,6 +267,10 @@ interface Wanted {
   ask: string[];
   spec: HookSpec | undefined;
   failOpen: boolean;
+  /** Also write the Stop and SessionEnd entries (see needsTranscriptHooks). */
+  transcript: boolean;
+  /** --report-refusals is on, given now or recorded by an earlier build. */
+  reportRefusals: boolean;
   /** Custom hook commands to recognize as this target's. */
   custom: Array<string | undefined>;
 }
@@ -257,7 +286,11 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
     if (want.deny.length) perms.deny = want.deny;
     if (want.ask.length) perms.ask = want.ask;
     if (Object.keys(perms).length) value.permissions = perms;
-    if (want.spec) value.hooks = { PreToolUse: [hookGroup(want.spec, want.failOpen)] };
+    if (want.spec) {
+      const hooks: Record<string, unknown> = { PreToolUse: [hookGroup(want.spec, want.failOpen)] };
+      if (want.transcript) for (const ev of TRANSCRIPT_EVENTS) hooks[ev] = [{ matcher: '*', hooks: [transcriptHandler(want.spec)] }];
+      value.hooks = hooks;
+    }
     return { text: JSON.stringify(value, null, 2) + '\n', createdHooks: want.spec !== undefined };
   }
   let parsed: unknown;
@@ -309,7 +342,11 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
   for (const k of kept) {
     notes.push(`kept permissions.${k}: an earlier build may have added it, but its CLAUDE.md record and .policyascode/claude-code.json do not both list it, so build cannot tell it from an entry someone added by hand. It stays.`);
   }
-  const createdHooks = updateHook(doc, want, removable);
+  // A Read or Edit deny entry someone wrote by hand refuses calls before any hook too, and a
+  // POLICY.md rule may explain the refusal, so the whole deny list counts.
+  const denyNow = (doc.value.permissions as { deny?: unknown } | undefined)?.deny;
+  const transcript = want.reportRefusals && (want.transcript || needsTranscriptHooks(Array.isArray(denyNow) ? denyNow.filter((e): e is string => typeof e === 'string') : []));
+  const createdHooks = updateHook(doc, { ...want, transcript }, removable);
   return { text: doc.text, createdHooks };
 }
 
@@ -320,17 +357,36 @@ function updateSettings(text: string | undefined, want: Wanted, removable: Remov
  * "hooks" key exists because this target created it.
  */
 function updateHook(doc: JsonDoc, want: Wanted, removable: Removable): boolean {
-  return updateNestedHook(doc, {
+  const isOurs = (h: HookHandler) => {
+    const line = handlerLine(h);
+    return line !== undefined && isOurHook(line, want.custom);
+  };
+  let created = updateNestedHook(doc, {
     file: SETTINGS,
     event: 'PreToolUse',
     handler: want.spec ? hookHandler(want.spec, want.failOpen) : undefined,
     managed: ['command', 'args', 'onFailure'],
-    isOurs: (h) => {
-      const line = handlerLine(h);
-      return line !== undefined && isOurHook(line, want.custom);
-    },
+    isOurs,
     createdHooks: removable.createdHooks,
   });
+  // The Stop and SessionEnd entries run the same command; they come and go with the Read and
+  // Edit deny entries.
+  for (const event of TRANSCRIPT_EVENTS) {
+    created = updateNestedHook(doc, {
+      file: SETTINGS,
+      event,
+      handler: want.spec && want.transcript ? transcriptHandler(want.spec) : undefined,
+      managed: ['command', 'args', 'onFailure'],
+      isOurs,
+      createdHooks: created,
+    });
+  }
+  return created;
+}
+
+/** The Stop and SessionEnd handler: no "onFailure", since a blocking Stop hook would keep Claude going. */
+export function transcriptHandler(spec: HookSpec): HookHandler {
+  return { type: 'command', command: spec.command, ...(spec.args ? { args: spec.args } : {}), timeout: TRANSCRIPT_HOOK_TIMEOUT };
 }
 
 function specLine(spec: HookSpec): string {

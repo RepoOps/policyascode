@@ -99,6 +99,17 @@ For `claude-code`, where a permission pattern means exactly what a rule means, `
 writes it to `permissions.deny` or `permissions.ask` as a second check, and never a pattern
 broader than the rule.
 
+`hook claude-code` can report each call it denies to the PromptCompute ledger with the rule id
+and the policy digest (off until `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`
+are set). A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code
+hook runs, so a `PreToolUse` entry scoped with `"if"` to the same pattern would never run.
+Instead, with `--report-refusals` and such an entry in the settings, `build` adds the hook
+command under `Stop` and `SessionEnd`, and it reports those refusals from the session transcript at the end of each
+turn. Codex runs no hook for
+its own file reads, so there is nothing to scope there either; the Codex hook sees only the
+files a shell command names. See
+[Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger).
+
 "Data" means the `json` target writes the rule in full. Whether it is enforced depends on
 the program that reads the file. See [For tool builders](for-tool-builders.md). A rule or
 test written with an old action key (`git.push`, `shell.exec`) is written with its new key,

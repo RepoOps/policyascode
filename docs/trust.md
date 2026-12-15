@@ -7,13 +7,14 @@ section: Trust
 
 ## What each command reads and sends
 
-The CLI and the hook have no telemetry. Three steps make a network call, and only when you run them:
+The CLI and the hook have no telemetry. Four steps make a network call, and only when you run them or switch them on:
 
 - `say` sends your sentence and the rule field definitions to the model provider whose key you set, never to us.
 - `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
 - `mcp --connect` sends each `policy_explain` question (the action, its arguments, and the agent and workflow you name) to PromptReports' `policy_explain` with the token you give it.
+- `hook claude-code`, when you set `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`, sends one `POST` to PromptCompute's `/v1/policy/refusals` for each call it denies, and, after `build --report-refusals`, at the end of each turn for the calls Claude Code's `Read` and `Edit` deny entries refused (read from the session transcript): the action key, the rule id, the policy digest, and Claude Code's call and session ids. Never the command, the path or the file's content. It sends only to `https://api.promptcompute.ai`, or to a host named in `~/.policyascode/config.json`.
 
-The key and the token come from an environment variable or a flag for that run. The CLI never writes them to disk, and takes them out of any error or answer before it prints one. It sends them only over https, or to this machine, and follows no redirect. Every other command, the hook, and `mcp` without `--connect` keep everything on your machine.
+The key and the token come from an environment variable or a flag for that run. The CLI never writes them to disk, and takes them out of any error or answer before it prints one. It sends them only over https, or to this machine, and follows no redirect. Every other command, the hook without refusal reporting, and `mcp` without `--connect` keep everything on your machine.
 
 | Command | Reads | Writes | Sends |
 |---|---|---|---|
@@ -25,7 +26,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
 | `validate` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
-| `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. | Nothing | Nothing; its answer goes back to the tool |
+| `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. With refusal reporting on, at the end of a turn: the last 20 MB of the session transcript and `~/.policyascode/config.json`. | Nothing | Nothing; its answer goes back to the tool. With `POLICYASCODE_REPORT_REFUSALS=1`, `hook claude-code` also sends each refusal's action key, rule id and policy digest to PromptCompute |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
 | `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. From a command it prints and writes only what runs, such as `npm publish` or `rm -rf`. A suggested rule can also name a branch, a host, a folder or a file from the logs. | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
@@ -69,7 +70,7 @@ Today:
   fetches and searches, and MCP tool calls. If the hook cannot run (Node or the package is
   missing), Claude Code blocks the call when the entry has `"onFailure": "block"`, which
   `build` writes by default, and runs it unchecked otherwise. The hook reads the policy
-  files, `.git/HEAD` and the folders on the way to a path, and makes no network call. If the
+  files, `.git/HEAD` and the folders on the way to a path, and makes no network call unless you switch on refusal reporting. If the
   hook entry runs `npx`, npm may download the package; that is npm's network call.
 - Codex runs the `PreToolUse` hook that `build` adds to `.codex/hooks.json`, for shell
   commands, `apply_patch` edits and MCP tool calls, once someone trusts the project and

@@ -40,6 +40,8 @@ export interface CommandOptions {
   hookFailOpen?: boolean;
   /** build, diff and watch: install the experimental Cursor hooks. */
   cursorHook?: boolean;
+  /** build, diff and watch: write (true) or drop (false) the transcript refusal entries. */
+  reportRefusals?: boolean;
   /** Never load policy.config.*: read POLICY.md or fail. */
   noConfig?: boolean;
   io: Io;
@@ -61,13 +63,14 @@ export function onPath(name: string): boolean {
   return false;
 }
 
-export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string }; hookFailOpen?: boolean; cursorHook?: boolean } = {}): TargetContext {
+export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string }; hookFailOpen?: boolean; cursorHook?: boolean; reportRefusals?: boolean } = {}): TargetContext {
   return {
     cwd,
     ...(opts.hookCommand !== undefined ? { hookCommand: opts.hookCommand } : {}),
     ...(opts.hookCommands ? { hookCommands: opts.hookCommands } : {}),
     ...(opts.hookFailOpen ? { hookFailOpen: true } : {}),
     ...(opts.cursorHook ? { cursorHook: true } : {}),
+    ...(opts.reportRefusals !== undefined ? { reportRefusals: opts.reportRefusals } : {}),
     onPath,
     read: (rel) => {
       const p = join(cwd, rel);

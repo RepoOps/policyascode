@@ -6,6 +6,30 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `hook claude-code` can report each call it denies to the PromptCompute ledger
+  (`POST /v1/policy/refusals`, format `promptcompute-policy-refusals/v1`) with the action key,
+  the rule id and the policy digest. Off until `POLICYASCODE_REPORT_REFUSALS=1` and
+  `PROMPTCOMPUTE_API_KEY` are set. It sends no command, path or content, and never changes the
+  hook's answer.
+
+- A `Read(...)` or `Edit(...)` permission entry refuses a call before any Claude Code hook runs
+  (checked with Claude Code 2.1.321). With `--report-refusals`, when `.claude/settings.json` holds
+  one, `build` (and `build --managed`) also runs the hook on `Stop` and `SessionEnd`, where it reads the session
+  transcript and reports those refusals with the deny rule that explains each, at the end of the
+  turn. Off by default, since it costs a hook run per turn; later builds keep the choice until
+  `--no-report-refusals`.
+- Refusal reports go only to `https://api.promptcompute.ai`, or to a host named in
+  `~/.policyascode/config.json`, found through the account record; `PROMPTCOMPUTE_API_URL`,
+  `HOME` and `USERPROFILE` do not apply, because a repository can set them for its hooks.
+
+### Fixed
+
+- The hook now refuses a Grep, Glob or LS of a folder when a rule covers every file in it (such
+  as `glob(args.path, 'secrets/**')` for a search of `secrets`), as Claude Code's `Read`
+  entries do.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added
