@@ -202,7 +202,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.plan.outputs.version }}
         run: |
-          tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha 2>/dev/null || true)"
+          # matching-refs answers an empty list when there is no such tag; asking for the commit directly
+          # prints an error body to stdout. An API failure stops the step.
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq "map(select(.ref == \"refs/tags/$TAG\")) | length")"
+          tagged=""
+          if [ "$found" != 0 ]; then tagged="$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)"; fi
           if [ -n "$tagged" ] && [ "$tagged" != "$GITHUB_SHA" ]; then
             echo "::error::$TAG already points at $tagged, not at $GITHUB_SHA, the commit that was published. Check who made it."
             exit 1
