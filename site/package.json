@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && node scripts/check-agent-files.mjs && node scripts/check-page-rules.mjs",
+    "build": "npm run check:family-ui && astro build && node scripts/check-agent-files.mjs && node scripts/check-page-rules.mjs",
     "build:fixtures": "POLICYASCODE_DOCS_DIR=src/fixtures astro build",
     "preview": "astro preview",
+    "check:family-ui": "node scripts/family-ui-sync.mjs --check --dir vendor/family-ui",
     "check:dashes": "node scripts/check-dashes.mjs",
     "agent:sync": "node scripts/agent-routes.mjs",
     "check:agent": "node scripts/check-agent-files.mjs",

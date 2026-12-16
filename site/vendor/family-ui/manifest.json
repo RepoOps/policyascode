@@ -1,0 +1,11 @@
+{
+  "version": "8",
+  "origin": "https://promptreports.ai/family-ui/v8/",
+  "files": {
+    "check-prose.mjs": "7f339d989d7fe9f059aae1826076839712bd26b20a50e9c0c7977489e8c3c47e",
+    "family-ui-react.mjs": "fca1c4ff7ecafdd0176e05b06e342bfa43ae9379a8e7b5cbca147315f6ab6895",
+    "family-ui-sync.mjs": "a6d9200999117aa99a5393c227de0128f4cd660fdce42abcca5744311bd508af",
+    "family-ui.css": "6a5c401db3e693950f9401342736c639c55f2381d09d6ba37e606e0d30e24eaf",
+    "family-ui.mjs": "5f9a4affadc8cc8f99ffa791af8650bb098b6248808840232a7198f21206353f"
+  }
+}

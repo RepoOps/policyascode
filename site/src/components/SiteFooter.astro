@@ -1,4 +1,10 @@
 ---
+// The PromptReports family block (owner approval of 2026-12-16) is the shared component in
+// site/vendor/family-ui/, pinned at version 8. Never edit those files: pull a new version with
+// node scripts/family-ui-sync.mjs --pull --dir vendor/family-ui --from https://promptreports.ai/family-ui/v<n>/
+import '../../vendor/family-ui/family-ui.css';
+import { familyStages } from '../../vendor/family-ui/family-ui.mjs';
+import family from '../../vendor/family-ui/family.json';
 import Logo from './Logo.astro';
 import { GITHUB, LEGAL_PAGES_LIVE, PRICING, PROMPTCOMPUTE_SIGNUP } from '../lib/site';
 
@@ -61,6 +67,7 @@ const sibs = [
   ['https://repoops.ai/', 'Lessons from incidents become policy proposals', '#B45309', 'RepoOps learns'],
   ['https://promptreports.ai/', 'One MCP server, console and bill', '#2F5D50', 'PromptReports connects'],
 ];
+const familyBlock = familyStages(family, { here: 'policyascode' });
 ---
 <footer class="site-footer">
   <div class="wrap foot">
@@ -91,6 +98,8 @@ const sibs = [
       <a href={PRICING} class="btn btn-green btn-sm" style="font-weight:600">See PromptReports</a>
     </div>
 
+    <Fragment set:html={familyBlock} />
+
     <div class="legal">
       <span>&#169; 2026 PromptReports LLC. policyascode is part of the PromptReports family.</span>
       <span>Code under the Apache 2.0 license. Docs under CC BY 4.0.</span>
@@ -100,6 +109,12 @@ const sibs = [
 
 <style>
   .site-footer { background: var(--white); border-top: 1px solid var(--line); color: var(--ink-2); }
+  /* The family block in this site's colors and fonts, light and dark. */
+  .site-footer {
+    --fui-bg: var(--paper); --fui-bg2: var(--paper); --fui-surface: var(--paper); --fui-ink: var(--ink); --fui-ink2: var(--ink-2);
+    --fui-muted: var(--ink-3); --fui-line: var(--line); --fui-acc: var(--green); --fui-acc-soft: var(--green-soft);
+    --fui-sans: var(--sans); --fui-mono: var(--mono);
+  }
   .foot { padding-top: 48px; padding-bottom: 28px; display: flex; flex-direction: column; gap: 36px; }
   .cols { display: flex; flex-wrap: wrap; gap: 32px 40px; }
   .about { flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
