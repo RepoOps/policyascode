@@ -2,6 +2,7 @@
 // Page rules (2026-12-10), checked on the build: every table row opens the source of its
 // item (data-href) and every table has a heading row to sort by. tables.js adds the sorting
 // and the cell and code tooltips when the page loads.
+// No page has the PromptReports family bar above the site header (removed 2026-12-16).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -12,6 +13,8 @@ walk(dist);
 const problems = [];
 for (const p of pages) {
   const html = readFileSync(p, 'utf8');
+  const top = html.slice(html.indexOf('<body'), html.indexOf('<header class="site-header"'));
+  if (/PromptReports family/.test(top)) problems.push(`${p}: the PromptReports family bar is above the header`);
   for (const t of html.match(/<table[\s\S]*?<\/table>/g) ?? []) {
     if (!/<thead/.test(t)) problems.push(`${p}: a table with no heading row`);
     const body = t.match(/<tbody[\s\S]*?<\/tbody>/)?.[0] ?? '';

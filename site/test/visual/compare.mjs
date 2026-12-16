@@ -10,7 +10,7 @@
 // them there and copy them here in the same pull request as the change.
 //
 // Two kinds of check:
-// - A part, such as the family bar, is compared alone. Both sides place it at the top left
+// - A part, such as the header, is compared alone. Both sides place it at the top left
 //   of the page at the page's width, so only the part itself counts.
 // - A page is compared whole, from the top of the page to the bottom.
 //
@@ -44,9 +44,7 @@ const place = (sel) => (width) =>
 /** [name, built path, mockup file, mockup selector, built selector] */
 export function checks() {
   const c = [];
-  // The family bar above the header, on every page (13.9).
-  c.push(['part/family-bar', '/', 'header.html', 'nav[aria-label="PromptReports family"]']);
-  // The header under it, and the footer.
+  // The header and the footer.
   c.push(['part/header', '/', 'header.html', 'header']);
   c.push(['part/footer', '/', 'footer.html', 'footer']);
   for (const [name, path] of [['home', '/'], ['docs', '/docs'], ['spec', '/spec'], ['compilers', '/compilers'], ['terraform', '/terraform'], ['trust', '/trust']]) {
