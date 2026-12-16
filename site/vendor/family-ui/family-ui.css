@@ -1,0 +1,182 @@
+/* The shared family components, version 2 (wp-63-unified-messaging task 3.1; version 2 adds the
+   account and org control and the mismatch page, wp-91-org-context task 3.1; version 4 adds
+   the family block, wp-137-family-block).
+   Each site sets the surface through the --fui-* tokens; the defaults below are the
+   PromptReports colors. Light first, then dark under both theme paths: the system
+   setting unless the page sets data-theme="light", and data-theme="dark".
+   Product accents are each product's own, read from its live site (2026-11-11). */
+:root{
+  --fui-bg:#fbfaf7; --fui-bg2:#f3f1ea; --fui-surface:#fff; --fui-ink:#14161a; --fui-ink2:#3a3f47; --fui-muted:#676c75; --fui-line:#e6e3da;
+  --fui-ok:#2c734a; --fui-ok-soft:#e2f1e7; --fui-info:#3b5b9a; --fui-info-soft:#e4eaf6; --fui-acc:#2f5d50; --fui-acc-soft:#e3eee9;
+  --fui-warn:#8a5f10; --fui-warn-soft:#f7ecd5; --fui-miss:#8a3b3b; --fui-miss-soft:#f6e3e1; --fui-rec:#2f5d8a; --fui-prop:#6a4a9c; --fui-prop-soft:#eee7f7;
+  --fui-c-promptreports:#2f5d50; --fui-c-contextfile:#16695c; --fui-c-repoops:#b45309; --fui-c-sales-as-code:#047857; --fui-c-salesascode:#047857;
+  --fui-c-commitops:#2f44c9; --fui-c-promptcompute:#2447c7; --fui-c-ai-source-of-truth:#2f5d8a; --fui-c-policyascode:#3f9d7a; --fui-c-promptreports-id:#2f5d50; --fui-c-evidence-rooms:#2f5d8a;
+  --fui-radius:14px; --fui-mono:"JetBrains Mono",ui-monospace,Consolas,monospace; --fui-sans:"Inter Tight",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --fui-bg:#0d0f12; --fui-bg2:#12151a; --fui-surface:#15191f; --fui-ink:#eef0f2; --fui-ink2:#c4c9d0; --fui-muted:#8c939d; --fui-line:#252b33;
+    --fui-ok:#6fd19a; --fui-ok-soft:#163423; --fui-info:#8fb0f0; --fui-info-soft:#1b2640; --fui-acc:#6fc1a6; --fui-acc-soft:#16302a;
+    --fui-warn:#e3b45a; --fui-warn-soft:#3a2d12; --fui-miss:#ef8f86; --fui-miss-soft:#3d1c1a; --fui-rec:#8fb4dc; --fui-prop:#c3a6f0; --fui-prop-soft:#2a2040;
+    --fui-c-promptreports:#6fc1a6; --fui-c-contextfile:#6cc4b2; --fui-c-repoops:#fbbf24; --fui-c-sales-as-code:#5fd39c; --fui-c-salesascode:#5fd39c;
+    --fui-c-commitops:#93a0ff; --fui-c-promptcompute:#8ea6ff; --fui-c-ai-source-of-truth:#8fb4dc; --fui-c-policyascode:#7fd1b0; --fui-c-promptreports-id:#6fc1a6; --fui-c-evidence-rooms:#8fb4dc;
+  }
+}
+:root[data-theme="dark"]{
+  --fui-bg:#0d0f12; --fui-bg2:#12151a; --fui-surface:#15191f; --fui-ink:#eef0f2; --fui-ink2:#c4c9d0; --fui-muted:#8c939d; --fui-line:#252b33;
+  --fui-ok:#6fd19a; --fui-ok-soft:#163423; --fui-info:#8fb0f0; --fui-info-soft:#1b2640; --fui-acc:#6fc1a6; --fui-acc-soft:#16302a;
+  --fui-warn:#e3b45a; --fui-warn-soft:#3a2d12; --fui-miss:#ef8f86; --fui-miss-soft:#3d1c1a; --fui-rec:#8fb4dc; --fui-prop:#c3a6f0; --fui-prop-soft:#2a2040;
+  --fui-c-promptreports:#6fc1a6; --fui-c-contextfile:#6cc4b2; --fui-c-repoops:#fbbf24; --fui-c-sales-as-code:#5fd39c; --fui-c-salesascode:#5fd39c;
+  --fui-c-commitops:#93a0ff; --fui-c-promptcompute:#8ea6ff; --fui-c-ai-source-of-truth:#8fb4dc; --fui-c-policyascode:#7fd1b0; --fui-c-promptreports-id:#6fc1a6; --fui-c-evidence-rooms:#8fb4dc;
+}
+.fui{font-family:var(--fui-sans);color:var(--fui-ink);box-sizing:border-box}
+.fui *{box-sizing:border-box}
+.fui code{font-family:var(--fui-mono);font-size:12.5px;word-break:break-all}
+.fui-fine{font-size:12.5px;color:var(--fui-muted)}
+.fui-lbl{font:500 10.5px var(--fui-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--fui-muted)}
+.fui-dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+
+/* State chips */
+.fui-st{display:inline-flex;align-items:center;gap:5px;font:500 10.5px/1.5 var(--fui-mono);letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;white-space:nowrap;border:1px solid transparent;vertical-align:middle}
+.fui-st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.fui-st-live{background:var(--fui-ok-soft);color:var(--fui-ok)}
+.fui-st-on{background:var(--fui-info-soft);color:var(--fui-info)}
+.fui-st-built{background:var(--fui-acc-soft);color:var(--fui-acc)}
+.fui-st-partly{background:var(--fui-warn-soft);color:var(--fui-warn)}
+.fui-st-planned{background:var(--fui-bg2);color:var(--fui-muted);border-color:var(--fui-line)}
+.fui-st-proposed{background:var(--fui-prop-soft);color:var(--fui-prop)}
+.fui-st-sample{background:transparent;color:var(--fui-muted);border:1px dashed var(--fui-line)}
+.fui-st-sample::before{display:none}
+.fui-st-no{background:var(--fui-miss-soft);color:var(--fui-miss)}
+
+/* Family switcher: always dark, above the site's own header. */
+.fui-switcher{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;padding:3px 28px;background:#14161a;color:#c4c9d0;font-size:12px;line-height:1.4}
+.fui-switcher b{color:#fff;font-weight:600}
+.fui-switcher .fui-sites{display:flex;flex-wrap:wrap;gap:4px 12px}
+/* Each link is at least 24px tall, the WCAG 2.2 target size; the bar keeps its height. */
+.fui-switcher a{display:inline-flex;align-items:center;gap:5px;min-height:24px;color:#c4c9d0;text-decoration:none;border-radius:4px}
+.fui-switcher a:hover{color:#fff}
+.fui-switcher a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fui-switcher a.here{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.fui-switcher .fui-acct{margin-left:auto;color:#8c939d}
+@media (max-width:700px){.fui-switcher{padding:3px 16px}.fui-switcher .fui-acct{display:none}}
+
+/* Works with the family band */
+.fui-band{border:1px solid var(--fui-line);border-radius:var(--fui-radius);background:var(--fui-surface);overflow:hidden}
+.fui-band .fui-bh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--fui-line);font-weight:600;font-size:13px}
+.fui-band .fui-from{margin-left:auto;font-weight:400}
+.fui-band .fui-bb{display:grid;grid-template-columns:1fr auto 1fr}
+.fui-band .fui-col{padding:14px 16px;min-width:0}
+.fui-band h3{margin:0 0 8px;font:500 10.5px var(--fui-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--fui-muted)}
+.fui-band ul{list-style:none;margin:0;padding:0}
+.fui-band li{padding:8px 0;border-bottom:1px solid var(--fui-line);font-size:13.5px;color:var(--fui-ink2)}
+.fui-band li:last-child{border-bottom:0}
+.fui-band .fui-signin{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:0;padding:10px 16px;border-top:1px solid var(--fui-line);font-size:13.5px;color:var(--fui-ink2)}
+.fui-band .fui-signin .fui-who{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fui-muted)}
+.fui-band .fui-who{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--fui-ink);flex-wrap:wrap}
+.fui-band .fui-mid{display:grid;place-items:center;align-content:center;padding:14px;border-left:1px solid var(--fui-line);border-right:1px solid var(--fui-line);background:var(--fui-bg2);min-width:150px;text-align:center}
+.fui-band .fui-mid b{font-size:16px}
+.fui-band .fui-mid small{display:block;font-size:12px;color:var(--fui-muted);margin-top:2px}
+@media (max-width:820px){.fui-band .fui-bb{grid-template-columns:1fr}.fui-band .fui-mid{border:0;border-top:1px solid var(--fui-line);border-bottom:1px solid var(--fui-line)}}
+
+/* The family block (version 4, wp-137-family-block): the five stages in a site's footer and on its pricing page. */
+.fui-stages{padding:14px 0;font-size:13.5px;color:var(--fui-ink2)}
+.fui-stages .fui-sh{display:flex;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-bottom:10px;color:var(--fui-ink)}
+.fui-stages ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;counter-reset:fui-stage}
+.fui-stages li{border:1px solid var(--fui-line);border-radius:10px;padding:10px 12px;background:var(--fui-surface);min-width:0}
+.fui-stages li.here{border-color:var(--fui-acc);background:var(--fui-acc-soft)}
+.fui-stages li b{display:block;margin-bottom:4px;font-size:13px;color:var(--fui-ink)}
+.fui-stages li b::before{counter-increment:fui-stage;content:counter(fui-stage) ". ";color:var(--fui-muted);font-weight:500}
+.fui-stages .fui-site{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:24px}
+.fui-stages a{color:var(--fui-ink2)}
+.fui-stages a:focus-visible{outline:2px solid var(--fui-acc);outline-offset:2px;border-radius:3px}
+.fui-stages small{font-size:12px;color:var(--fui-muted)}
+.fui-stages .fui-here{font:500 10.5px var(--fui-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--fui-acc)}
+.fui-stages .fui-also{flex-basis:100%;padding-left:14px}
+.fui-stages .fui-outside{margin:10px 0 0}
+.fui-stages .fui-signin{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin:10px 0 0;font-size:13.5px}
+.fui-stages .fui-signin .fui-who{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fui-muted)}
+@media (max-width:820px){.fui-stages ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.fui-stages ol{grid-template-columns:1fr}}
+/* Version 8 (docs/mockups/family-footer-2026-12/footer.html): the Start box before the five stages, and each site's words under its name. */
+.fui-six ol{grid-template-columns:1.25fr repeat(5,minmax(0,1fr))}
+.fui-six li.fui-start{border-style:dashed;background:transparent}
+.fui-six li.fui-start.here{border-style:solid;background:var(--fui-acc-soft)}
+.fui-six li.fui-start b::before{content:none;counter-increment:none}
+.fui-six .fui-why{margin:0 0 6px;font-size:12.5px;line-height:1.4;color:var(--fui-muted)}
+.fui-six .fui-site{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 6px;margin-top:6px}
+.fui-six .fui-site a{font-weight:500}
+.fui-six .fui-site small,.fui-six .fui-site .fui-here{grid-column:2}
+@media (max-width:1000px){.fui-six ol{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:620px){.fui-six ol{grid-template-columns:repeat(2,minmax(0,1fr))}.fui-six li.fui-start{grid-column:1/-1}}
+@media (max-width:360px){.fui-six ol{grid-template-columns:1fr}}
+
+/* Run record badge */
+.fui-badge{display:inline-flex;align-items:stretch;border:1px solid var(--fui-rec);border-radius:6px;overflow:hidden;font:500 11.5px/1.3 var(--fui-mono);max-width:100%;flex-wrap:wrap;background:var(--fui-surface);text-decoration:none}
+.fui-badge .fui-a{background:var(--fui-rec);color:#fff;padding:5px 8px;letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center}
+.fui-badge .fui-b{padding:5px 8px;color:var(--fui-ink);display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.fui-badge .fui-b span{color:var(--fui-muted)}
+.fui-badge .fui-c{padding:5px 8px;border-left:1px solid var(--fui-rec);color:var(--fui-rec);display:flex;align-items:center}
+.fui-badge.fui-sample{border-style:dashed}
+.fui-badge:focus-visible{outline:2px solid var(--fui-rec);outline-offset:2px}
+:root[data-theme="dark"] .fui-badge .fui-a{color:#0d1520}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .fui-badge .fui-a{color:#0d1520}}
+
+/* Agent path box */
+.fui-agent{border:1px solid var(--fui-line);border-radius:var(--fui-radius);background:var(--fui-surface);overflow:hidden}
+.fui-agent .fui-xh{padding:12px 16px;border-bottom:1px solid var(--fui-line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fui-agent .fui-xh b{font-size:15px}
+.fui-agent table{width:100%;border-collapse:collapse;font-size:13.5px}
+.fui-agent th,.fui-agent td{padding:8px 16px;border-bottom:1px solid var(--fui-line);vertical-align:top;text-align:left}
+.fui-agent tr:last-child th,.fui-agent tr:last-child td{border-bottom:0}
+.fui-agent th{font-weight:600;white-space:nowrap;width:1%;color:var(--fui-ink)}
+.fui-agent td a{color:var(--fui-ink2)}
+.fui-agent td:last-child{text-align:right;width:1%}
+@media (max-width:600px){.fui-agent table,.fui-agent tbody,.fui-agent tr,.fui-agent th,.fui-agent td{display:block;width:auto}.fui-agent tr{padding:8px 16px;border-bottom:1px solid var(--fui-line)}.fui-agent tr:last-child{border-bottom:0}.fui-agent th,.fui-agent td{padding:2px 0;border:0;text-align:left!important;white-space:normal}}
+
+/* Org menu (wp-82 2.5): a <details> in the site's signed-in header. */
+.fui-orgmenu{position:relative;display:inline-block;font-size:13px}
+.fui-orgmenu summary{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 10px;border:1px solid var(--fui-line);border-radius:6px;background:var(--fui-surface);cursor:pointer;list-style:none}
+.fui-orgmenu summary::-webkit-details-marker{display:none}
+.fui-orgmenu summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+.fui-orgmenu summary:focus-visible{outline:2px solid var(--fui-ink);outline-offset:2px}
+.fui-orgmenu .fui-orgpop{position:absolute;right:0;top:calc(100% + 4px);z-index:50;min-width:240px;max-width:min(360px,calc(100vw - 32px));border:1px solid var(--fui-line);border-radius:var(--fui-radius);background:var(--fui-surface);box-shadow:0 6px 24px rgba(0,0,0,.12);overflow:hidden}
+.fui-orgmenu ul{list-style:none;margin:0;padding:4px 0}
+.fui-orgmenu .fui-org{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px;padding:6px 12px;color:var(--fui-ink);text-decoration:none}
+.fui-orgmenu a.fui-org:hover,.fui-orgmenu a.fui-org:focus-visible{background:var(--fui-bg2);outline:none}
+.fui-orgmenu .fui-org[aria-current]{font-weight:600}
+.fui-orgmenu .fui-org[aria-current]::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fui-ok);order:2}
+.fui-orgmenu .fui-orgall{display:block;padding:8px 12px;border-top:1px solid var(--fui-line);color:var(--fui-ink2);font-size:12.5px}
+.fui-orgmenu .fui-orgall:focus-visible{outline:2px solid var(--fui-ink);outline-offset:-2px}
+
+/* Account and org control (wp-91 3.1): top left of a site's header. Closed it names the org and the account. */
+.fui-acctmenu{position:relative;display:inline-block;font-size:13px;max-width:100%}
+.fui-acctmenu summary{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 28px 4px 6px;border:1px solid var(--fui-line);border-radius:8px;background:var(--fui-surface);cursor:pointer;list-style:none;position:relative;max-width:100%}
+.fui-acctmenu summary::-webkit-details-marker{display:none}
+.fui-acctmenu summary::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-70%) rotate(45deg)}
+.fui-acctmenu summary:focus-visible{outline:2px solid var(--fui-ink);outline-offset:2px}
+.fui-mark{width:26px;height:26px;border-radius:6px;flex:none;display:inline-grid;place-items:center;background:var(--fui-acc);color:var(--fui-surface);font-weight:600;font-size:13px;line-height:1;object-fit:cover}
+.fui-acctmenu .fui-who{display:grid;line-height:1.25;min-width:0;text-align:left}
+.fui-acctmenu .fui-who b{font-weight:600;color:var(--fui-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fui-acctmenu .fui-who span{font:400 11.5px var(--fui-mono);color:var(--fui-muted);overflow-wrap:anywhere}
+.fui-acctmenu .fui-acctpop{position:absolute;left:0;top:calc(100% + 4px);z-index:50;min-width:260px;max-width:min(380px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;border:1px solid var(--fui-line);border-radius:var(--fui-radius);background:var(--fui-surface);box-shadow:0 6px 24px rgba(0,0,0,.12);padding:6px 0}
+.fui-acctmenu .fui-lbl{margin:6px 12px 2px;overflow-wrap:anywhere}
+.fui-acctmenu ul{list-style:none;margin:0;padding:2px 0}
+.fui-acctmenu .fui-org{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;color:var(--fui-ink);text-decoration:none}
+.fui-acctmenu a.fui-org:hover,.fui-acctmenu a.fui-org:focus-visible,.fui-acctmenu .fui-acct:hover,.fui-acctmenu .fui-acct:focus-visible{background:var(--fui-bg2);outline:none}
+.fui-acctmenu .fui-org[aria-current]{background:var(--fui-acc-soft)}
+.fui-acctmenu .fui-org[aria-current]::after{content:"";margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--fui-ok);flex:none}
+.fui-acctmenu .fui-acct{display:block;min-height:32px;padding:6px 12px;color:var(--fui-ink);text-decoration:none;font-family:var(--fui-mono);font-size:12px;overflow-wrap:anywhere}
+.fui-acctmenu .fui-acctact{display:flex;align-items:center;min-height:36px;padding:6px 12px;border-top:1px solid var(--fui-line);color:var(--fui-ink2);font-size:13px}
+.fui-acctmenu .fui-acctact:focus-visible{outline:2px solid var(--fui-ink);outline-offset:-2px}
+@media (max-width:600px){.fui-acctmenu .fui-acctpop{width:calc(100vw - 32px);min-width:0;max-width:calc(100vw - 32px)}}
+
+/* Mismatch page (wp-91 2.2, 4.2) and the switched notice */
+.fui-mismatch{max-width:36rem;margin:48px auto;padding:24px;border:1px solid var(--fui-line);border-radius:var(--fui-radius);background:var(--fui-surface)}
+.fui-mismatch h1{margin:0 0 8px;font-size:22px;line-height:1.2}
+.fui-mismatch p{margin:0 0 16px;color:var(--fui-ink2);overflow-wrap:anywhere}
+.fui-mismatch .fui-mmacts{display:flex;flex-wrap:wrap;gap:8px}
+.fui-mismatch .fui-mmact{display:inline-flex;align-items:center;min-height:36px;padding:6px 14px;border:1px solid var(--fui-line);border-radius:8px;color:var(--fui-ink);text-decoration:none;font-weight:500}
+.fui-mismatch .fui-mmact.fui-primary{background:var(--fui-ink);border-color:var(--fui-ink);color:var(--fui-surface)}
+.fui-mismatch .fui-mmact:focus-visible{outline:2px solid var(--fui-ink);outline-offset:2px}
+.fui-notice{margin:12px 0;padding:8px 12px;border-radius:8px;background:var(--fui-ok-soft);color:var(--fui-ok);font-size:13.5px}
