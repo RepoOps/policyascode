@@ -1,5 +1,6 @@
-// Renders public/og.png (1200x630), public/favicon.png and
-// public/apple-touch-icon.png from SVG. Run once with: node scripts/make-og.mjs
+// Renders public/og.png (1200x630) from SVG. Run once with: node scripts/make-og.mjs
+// The favicon files (favicon.svg, .ico, .png, apple-touch-icon.png) match the header P mark
+// and are not made here; check-page-rules.mjs checks that they exist and the head links them.
 import sharp from 'sharp';
 
 const mark = (x, y, s, stroke = '#7BC8A4') => `
@@ -18,12 +19,5 @@ const og = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" vi
   <text x="80" y="560" font-family="Consolas, monospace" font-size="30" fill="#7BC8A4">npx policyascode</text>
 </svg>`;
 
-const icon = (size) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 28 28">
-  <rect x="1" y="1" width="26" height="26" rx="6" fill="#FFFFFF" stroke="#0B6E4F" stroke-width="2"/>
-  <path d="M8 10l4 4-4 4M14 18h6" fill="none" stroke="#0B6E4F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>`;
-
 await sharp(Buffer.from(og)).png().toFile('public/og.png');
-await sharp(Buffer.from(icon(64)), { density: 300 }).resize(64, 64).png().toFile('public/favicon.png');
-await sharp(Buffer.from(icon(180)), { density: 600 }).resize(180, 180).flatten({ background: '#FFFFFF' }).png().toFile('public/apple-touch-icon.png');
-console.log('wrote og.png, favicon.png, apple-touch-icon.png');
+console.log('wrote og.png');
