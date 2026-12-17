@@ -1,7 +1,7 @@
 {
   "about": "Facts about the PromptReports products. Each line carries its evidence and whether that evidence checked on checked_at. \"cannot tell\" means it did not. A merged change is named, not linked, because the product repos are private. roster is the one product list every family site's footer reads: list the products whose footer is true, under their group's heading, and link the company's products_page for the rest. A roster product may carry an also list of { name, site }: show each as a small link under that product's name. An also entry is not a product, so it never adds to the product count. message holds the family line, each site's job, the story order and the family plans every home page and llms.txt reads; glossary holds the shared words. One field per fact: a product's state is products[].status, a use case's state is use_cases[].state, and which products accept the PromptReports ID agent token is id_for_agents.accepted_today (id_for_agents.state and label say it for the whole family).",
-  "checked_at": "2026-12-16",
-  "claims_sha256": "1670d2272bd98e55b2335c92dde391a66394b901c7f672fc181d61a70da2bd85",
+  "checked_at": "2026-12-17",
+  "claims_sha256": "f2048e8625d7bac33c4a071e51cb539ed4e6a14c98723b9c95f90f66923cdc7f",
   "roster": {
     "company": {
       "name": "PromptReports",
@@ -32,7 +32,7 @@
         "domain": "policyascode.com",
         "group": "AI coding",
         "footer": true,
-        "footer_label": "policyascode",
+        "footer_label": "PolicyasCode",
         "footer_href": "https://policyascode.com/"
       },
       {
@@ -3283,9 +3283,9 @@
     {
       "id": "id-agent-token-repoops",
       "name": "RepoOps accepts the ID agent token",
-      "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "file",
@@ -3310,15 +3310,22 @@
           "ok": true,
           "date": null,
           "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: repoops read passed 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
         }
       ]
     },
     {
       "id": "id-agent-token-promptcompute",
       "name": "PromptCompute accepts the ID agent token",
-      "label": "MCP_ID_AGENT_TOKENS on since 2026-11-16; reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "MCP_ID_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "file",
@@ -3342,6 +3349,13 @@
           "quote": "one read answers 200 on each product's MCP: RepoOps `search_brain`, PromptCompute `whoami`, ContextFile `context_load`, AI Source of Truth `search_records`, CommitOps `whoami` and Sales as Code `published_grades`",
           "ok": true,
           "date": null,
+          "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: promptcompute read passed 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
           "url": null
         }
       ]
@@ -3382,9 +3396,9 @@
     {
       "id": "id-agent-token-salesascode",
       "name": "SalesasCode accepts the ID agent token",
-      "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "file",
@@ -3409,15 +3423,22 @@
           "ok": true,
           "date": null,
           "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: salesascode read passed 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
         }
       ]
     },
     {
       "id": "id-agent-token-commitops",
       "name": "CommitOps accepts the ID agent token",
-      "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "file",
@@ -3442,15 +3463,22 @@
           "ok": true,
           "date": null,
           "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: commitops read passed 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
         }
       ]
     },
     {
       "id": "id-agent-token-aisot",
       "name": "AI Source of Truth accepts the ID agent token",
-      "label": "AISOT_PRID_AGENT_TOKENS on since 2026-11-16; reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "AISOT_PRID_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "file",
@@ -3475,15 +3503,22 @@
           "ok": true,
           "date": null,
           "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: aisot read passed 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
         }
       ]
     },
     {
       "id": "id-agent-token-promptreports",
       "name": "PromptReports accepts the ID agent token",
-      "label": "FAMILY_MCP_ID_AGENT_TOKENS on: the family MCP takes the token (checked 2026-12-03); reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "FAMILY_MCP_ID_AGENT_TOKENS on: the family MCP takes the token (checked 2026-12-03); the daily agent journey check read it live on 2026-12-17",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "file",
@@ -3499,6 +3534,13 @@
           "quote": "promptreports: { name: \"PromptReports\", audience: \"https://promptreports.ai\", scopes: [\"promptreports:read\", \"promptreports:write\"] },",
           "ok": true,
           "date": null,
+          "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: promptreports read passed 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
           "url": null
         }
       ]
@@ -3616,8 +3658,8 @@
     {
       "id": "id-access-reviews",
       "name": "Access reviews of agent grants, each decision signed into the ledger",
-      "label": "Built, off until switched on",
-      "state": "built",
+      "label": "On in production: on 2026-12-16 the house org owner kept two grants in its first review, and each decision is a signed ledger entry",
+      "state": "live",
       "since": "2026-11-24",
       "evidence": [
         {
@@ -7873,11 +7915,11 @@
   "cosigners": {
     "source": "https://aisourceoftruth.com/status.json",
     "read_ok": true,
-    "checked_at": "2026-12-16",
+    "checked_at": "2026-12-17",
     "outside_count": 0,
     "quorum": 2,
     "block": true,
-    "checkpoint_day": "2026-12-15",
+    "checkpoint_day": "2026-12-17",
     "cosigners": [],
     "proves_allowed": false
   },
@@ -8154,9 +8196,9 @@
       "source": "openspec/changes/positioning-for-buyers (RepoOps ledger LDG-2290)"
     },
     "company_line": {
-      "text": "Software that shows its work.",
+      "text": "One record of every risky agent action.",
       "status": "approved",
-      "source": "docs/mockups/family-homepages-2026-11-11.html, #/messaging section 2"
+      "source": "the owner, 2026-12-17 (replaces Software that shows its work)"
     },
     "messages": [
       {
@@ -8350,8 +8392,8 @@
       {
         "name": "SalesasCode",
         "site": "https://salesascode.com/",
-        "beat": "Work: deals",
-        "says": "deals",
+        "beat": "Work: revenue",
+        "says": "revenue",
         "job": "Takes a product to market with your agents across nine roles: signals, lists, drafts and replies, and a person approves every send.",
         "status": "draft",
         "llms": "https://salesascode.com/llms.txt",
@@ -8406,7 +8448,7 @@
     ],
     "bar_also": [
       {
-        "name": "policyascode",
+        "name": "PolicyasCode",
         "site": "https://policyascode.com/",
         "after": "PromptReports",
         "status": "approved",
@@ -8420,7 +8462,7 @@
       "source": "docs/mockups/family-footer-2026-12/footer.html, approved by the owner on 2026-12-16",
       "sites": [
         {
-          "name": "policyascode",
+          "name": "PolicyasCode",
           "site": "https://policyascode.com/",
           "says": "agent rules"
         },
@@ -8556,7 +8598,7 @@
       },
       "outcome": {
         "status": "approved",
-        "source": "Owner decision of 2026-12-04 in openspec wp-90 task 7.2 (docs/strategy/outcome-review-2026-12-04.md): $15K setup invoiced when all three acceptance checks pass, nothing owed if they do not by day 45; $250 per traced incident, capped each month; both set again with the first design partners",
+        "source": "Owner decision of 2026-12-04 in openspec wp-90 task 7.2 (docs/strategy/outcome-review-2026-12-04.md): a setup invoiced when all three acceptance checks pass, nothing owed if they do not by day 45, and a charge per traced incident, capped each month. Owner, 2026-12-16 (wp-228): no page shows either price, and both will be set with the first design partners; promptcompute.ai still reads the two numbers here by name",
         "line": "outcome-billing",
         "switch": "OUTCOME_BILLING",
         "name": "Outcome billing",
@@ -8571,7 +8613,7 @@
           "Every agent change is traced",
           "The security sign-off report is signed"
         ],
-        "note": "Both prices will be set again with the first design partners."
+        "note": "We will set both prices with the first design partners."
       }
     }
   },
@@ -8771,16 +8813,17 @@
   },
   "id_for_agents": {
     "state": "switching on",
-    "label": "Built in every product, each switching it on",
-    "accepted_today": [],
-    "switching_on": [
+    "label": "Accepted by RepoOps, PromptCompute, SalesasCode, CommitOps, AI Source of Truth and PromptReports; built in the rest, each switching it on",
+    "accepted_today": [
       "RepoOps",
       "PromptCompute",
-      "ContextFile",
       "SalesasCode",
       "CommitOps",
       "AI Source of Truth",
       "PromptReports"
+    ],
+    "switching_on": [
+      "ContextFile"
     ],
     "source": "promptcompute.ai docs/promptreports-id.md (Issuer and endpoints, The family MCP resource, Agent tokens for family products), packages/approvals/src/product-tokens.ts, and https://accounts.promptreports.ai/.well-known/promptreports-agent-audiences.json, read 2026-11-14",
     "issuer": "https://accounts.promptreports.ai",
