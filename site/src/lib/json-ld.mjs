@@ -21,9 +21,9 @@ export function website() {
   return {
     '@type': 'WebSite',
     '@id': SITE_ID,
-    name: 'policyascode',
+    name: 'PolicyasCode',
     url: `${SITE_URL}/`,
-    description: 'Docs and spec for POLICY.md, one policy file for every AI agent, and the open source policyascode CLI.',
+    description: 'Docs and spec for POLICY.md, one policy file for every AI agent, and the open source PolicyasCode CLI.',
     inLanguage: 'en-US',
     publisher: { '@id': ORG_ID },
     license: 'https://creativecommons.org/licenses/by/4.0/',
@@ -34,7 +34,7 @@ export function software() {
   return {
     '@type': ['SoftwareApplication', 'SoftwareSourceCode'],
     '@id': APP_ID,
-    name: 'policyascode',
+    name: 'PolicyasCode',
     alternateName: '@policyascode/cli',
     description:
       'Command line tool that validates, tests and compiles POLICY.md for Claude Code, Codex, Cursor, Copilot and JSON, and serves it to MCP clients over a local stdio server.',

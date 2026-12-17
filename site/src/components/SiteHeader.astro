@@ -15,7 +15,7 @@ const isCurrent = (href: string) => path === href || (href === '/docs' && path.s
 <a class="skip-link" href="#content">Skip to content</a>
 <header class="site-header">
   <div class="wrap header-row">
-    <a href="/" class="brand"><Logo /><span>policyascode</span></a>
+    <a href="/" class="brand"><Logo /><span>PolicyasCode</span></a>
     <nav aria-label="Main" class="main-nav">
       {nav.map((n) => (
         <a href={n.href} aria-current={isCurrent(n.href) ? 'page' : undefined}>{n.name}</a>

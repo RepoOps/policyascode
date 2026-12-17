@@ -25,7 +25,7 @@
   var tools = [
     {
       name: 'list_pages',
-      title: 'List the policyascode pages',
+      title: 'List the PolicyasCode pages',
       description: 'Returns llms.txt: every page on policyascode.com with a one-line summary and the URL of its Markdown copy.',
       inputSchema: { type: 'object', properties: {} },
       annotations: { readOnlyHint: true },
@@ -60,7 +60,7 @@
     {
       name: 'get_example',
       title: 'Read an example POLICY.md',
-      description: 'Returns one of the example POLICY.md files from the policyascode repo. Each one passes policyascode test.',
+      description: 'Returns one of the example POLICY.md files from the PolicyasCode repo. Each one passes policyascode test.',
       inputSchema: {
         type: 'object',
         properties: { name: { type: 'string', enum: EXAMPLES, description: 'Which example to return.' } },

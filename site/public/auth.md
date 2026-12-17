@@ -5,7 +5,7 @@ the JSON Schema and the files under `/.well-known/` are public and served to any
 plain GET. The site has no API, no sign-in, no accounts and no API keys, so there is
 nothing for an agent to register for.
 
-The policyascode CLI and its MCP server run on your own machine with no account:
+The PolicyasCode CLI and its MCP server run on your own machine with no account:
 
 - `npx policyascode` and its commands read local files. Three steps call a service with a key
   you give them: `say` (Anthropic or OpenAI), `init --from-org` (PromptCompute) and
