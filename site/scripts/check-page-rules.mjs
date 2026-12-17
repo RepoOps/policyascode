@@ -14,9 +14,9 @@ walk(dist);
 const problems = [];
 for (const p of pages) {
   const html = readFileSync(p, 'utf8');
-  const top = html.slice(html.indexOf('<body'), html.indexOf('<header class="site-header"'));
+  const top = html.slice(html.indexOf('<body'), html.search(/<header class="site(-header)?"/));
   if (/PromptReports family/.test(top)) problems.push(`${p}: the PromptReports family bar is above the header`);
-  const footer = html.slice(html.indexOf('<footer class="site-footer"'), html.indexOf('</footer>'));
+  const footer = html.slice(html.search(/<footer class="site(-footer)?"/), html.indexOf('</footer>'));
   if (html.split('<li class="fui-start here"').length !== 2 || !footer.includes('<li class="fui-start here"')) problems.push(`${p}: the family block with its Start box is not in the footer once`);
   for (const t of html.match(/<table[\s\S]*?<\/table>/g) ?? []) {
     if (!/<thead/.test(t)) problems.push(`${p}: a table with no heading row`);

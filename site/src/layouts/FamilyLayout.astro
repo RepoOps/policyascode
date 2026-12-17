@@ -1,0 +1,56 @@
+---
+// The layout of the home page, drawn from the approved family-redesign mockup
+// (docs/mockups/family-redesign-2026-12/policyascode.html in the PromptReports repo). It has its own
+// stylesheet and does not load global.css. The other pages keep Layout.astro.
+import '../styles/family-home.css';
+import FamilyHeader from '../components/FamilyHeader.astro';
+import FamilyFooter from '../components/FamilyFooter.astro';
+import SiteHead from '../components/SiteHead.astro';
+// Inlined so agents that read the page source see the WebMCP tools.
+import webmcp from '../lib/webmcp.js?raw';
+import tables from '../lib/tables.js?raw';
+
+interface Props {
+  fullTitle: string;
+  description?: string;
+}
+const { fullTitle, description } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+<head>
+<SiteHead fullTitle={fullTitle} description={description} />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+<FamilyHeader />
+<main class="pp" id="content">
+<slot />
+</main>
+<FamilyFooter />
+<script is:inline set:html={webmcp} />
+<script is:inline set:html={tables} />
+<script is:inline>
+  // Menu button and theme switch. The page starts in the system theme; a choice is kept in this browser.
+  (function () {
+    var root = document.documentElement;
+    try { var t = localStorage.getItem('pac-theme'); if (t === 'light' || t === 'dark') root.setAttribute('data-theme', t); } catch (e) {}
+    var menu = document.getElementById('menu');
+    var nav = document.getElementById('nav');
+    if (menu && nav) menu.addEventListener('click', function () {
+      var open = nav.classList.toggle('open');
+      menu.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    var theme = document.getElementById('theme');
+    if (theme) theme.addEventListener('click', function () {
+      var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+      var next = dark ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('pac-theme', next); } catch (e) {}
+    });
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+---
+// The footer of the approved family-redesign mockup. The family block (version 8) is the shared
+// component in site/vendor/family-ui/. Never edit those files: pull a new version with
+// node scripts/family-ui-sync.mjs --pull --dir vendor/family-ui --from https://promptreports.ai/family-ui/v<n>/
+import { familyStages } from '../../vendor/family-ui/family-ui.mjs';
+import family from '../../vendor/family-ui/family.json';
+
+const familyBlock = familyStages(family, { here: 'PolicyasCode' });
+---
+<footer class="site"><div class="wrap"><Fragment set:html={familyBlock} />
+<div class="fgrid" style="grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr))"><div><a class="brand" href="/" style="padding:0;margin-bottom:12px"><span class="mark" aria-hidden="true">P</span>PolicyasCode</a><p class="muted" style="font-size:14.5px;margin:0;max-width:280px">One record of every risky agent action.</p>
+</div><div>
+<h2 class="fh">PolicyasCode</h2><a href="/docs/quickstart">Quickstart</a><a href="/spec">Spec</a><a href="/docs/cli">CLI</a><a href="/compilers">Compilers</a><a href="/trust">Trust</a>
+</div><div>
+<h2 class="fh">Where it leads</h2><a href="https://promptreports.ai/product/approvals/">Approvals</a><a href="https://promptreports.ai/product/code-history/">Code history</a><a href="https://promptreports.ai/product/memory/">Memory</a><a href="https://promptreports.ai/product/public-record/">Public record</a><a href="https://promptreports.ai/pricing/">Pricing</a>
+</div><div>
+<h2 class="fh">Company</h2><a href="https://promptreports.ai/how-it-works/">How it works</a><a href="https://promptreports.ai/capture/">What we capture</a><a href="https://promptreports.ai/trust/">Trust center</a><a href="https://promptreports.ai/blog/">Blog</a><a href="https://promptreports.ai/contact/">Contact</a></div></div>
+<div class="fbottom"><span>&copy; 2026 PromptReports LLC. Product facts on this site come from checked records.</span>
+<nav class="flegal" aria-label="Legal"><a href="https://promptreports.ai/privacy/">Privacy policy</a><a href="https://promptreports.ai/terms/">Terms of service</a><button type="button" class="linklike">Cookie settings</button></nav></div></div></footer>
