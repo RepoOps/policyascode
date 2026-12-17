@@ -4,7 +4,7 @@
 // and the cell and code tooltips when the page loads.
 // No page has the PromptReports family bar above the site header (removed 2026-12-16).
 // Every page has the family block, with its Start box, once and in its footer (added 2026-12-16).
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dist = new URL('../dist/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -12,8 +12,12 @@ const pages = [];
 const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) pages.push(p); } };
 walk(dist);
 const problems = [];
+// Favicon (2026-12-17): the icon files exist and every page's head links them.
+for (const f of ['favicon.ico', 'favicon.svg', 'favicon.png', 'apple-touch-icon.png']) if (!existsSync(join(dist, f))) problems.push(`dist/${f} is missing`);
+const iconLinks = ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/favicon.png"', 'href="/apple-touch-icon.png"'];
 for (const p of pages) {
   const html = readFileSync(p, 'utf8');
+  for (const l of iconLinks) if (!html.includes(l)) problems.push(`${p}: the head does not link ${l}`);
   const top = html.slice(html.indexOf('<body'), html.search(/<header class="site(-header)?"/));
   if (/PromptReports family/.test(top)) problems.push(`${p}: the PromptReports family bar is above the header`);
   const footer = html.slice(html.search(/<footer class="site(-footer)?"/), html.indexOf('</footer>'));
