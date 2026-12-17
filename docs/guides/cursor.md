@@ -35,7 +35,7 @@ call in your own Cursor, treat them as unverified.
 The `cursor` target writes:
 
 - **`.cursor/rules/policy.mdc`**, always: a project rule with `alwaysApply: true` in its
-  front matter, holding your policy's prose and a summary of its rules. policyascode owns
+  front matter, holding your policy's prose and a summary of its rules. PolicyasCode owns
   this whole file and rewrites it on every build; keep your own Cursor rules in other files
   in `.cursor/rules/`. With `--cursor-hook`, the block ends with an HTML comment that records
   the hook entries this build wrote.
@@ -230,4 +230,4 @@ the hooks it loaded.
 Cursor also reads hooks from an enterprise `hooks.json` (for example
 `C:\ProgramData\Cursor\hooks.json` on Windows or `/etc/cursor/hooks.json` on Linux), from
 team hooks set in its dashboard, and from `~/.cursor/hooks.json`. See Cursor's
-documentation. policyascode does not write them.
+documentation. PolicyasCode does not write them.

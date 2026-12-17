@@ -1,7 +1,7 @@
 # AGENTS.md for policyascode.com
 
 policyascode.com holds the docs and the format spec for POLICY.md, one policy file that
-says what any AI agent may do and who approves, and for the policyascode CLI that
+says what any AI agent may do and who approves, and for the PolicyasCode CLI that
 validates, tests and compiles it. The CLI and its MCP server run on your machine. The site
 is static: it has no API, no sign-in and no account.
 

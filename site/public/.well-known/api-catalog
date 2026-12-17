@@ -9,7 +9,7 @@
         },
         {
           "href": "https://policyascode.com/.well-known/mcp/server-card.json",
-          "title": "policyascode MCP server (local, stdio)"
+          "title": "PolicyasCode MCP server (local, stdio)"
         }
       ]
     },

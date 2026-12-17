@@ -26,9 +26,9 @@
 
 ---
 
-**POLICY.md tells every AI agent how to act, what it may do, and who has to approve the rest.** Write it once in your repo. policyascode turns it into the files Claude Code, Codex, Cursor and Copilot already read, and any other agent can read it as JSON or ask it over MCP.
+**POLICY.md tells every AI agent how to act, what it may do, and who has to approve the rest.** Write it once in your repo. PolicyasCode turns it into the files Claude Code, Codex, Cursor and Copilot already read, and any other agent can read it as JSON or ask it over MCP.
 
-AGENTS.md and CLAUDE.md tell an agent how to work. POLICY.md sets its limits. You keep both, and policyascode writes your rules into the files you already have.
+AGENTS.md and CLAUDE.md tell an agent how to work. POLICY.md sets its limits. You keep both, and PolicyasCode writes your rules into the files you already have.
 
 ```bash
 npx policyascode

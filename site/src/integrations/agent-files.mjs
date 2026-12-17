@@ -18,7 +18,7 @@ import { docUrl } from '../lib/remark-doc-links.mjs';
 
 const REPO_BLOB = `${GITHUB}/blob/main/`;
 const SUMMARY =
-  'POLICY.md is one policy file for every AI agent: what it may do and who approves. The policyascode CLI is free and open source (Apache 2.0). It validates and tests the file, compiles it for Claude Code, Codex, Cursor, Copilot and JSON, and serves it to any MCP client over a local stdio server.';
+  'POLICY.md is one policy file for every AI agent: what it may do and who approves. The PolicyasCode CLI is free and open source (Apache 2.0). It validates and tests the file, compiles it for Claude Code, Codex, Cursor, Copilot and JSON, and serves it to any MCP client over a local stdio server.';
 
 // ---------- pages ----------
 
@@ -64,7 +64,7 @@ function collectPages(outDir) {
     const pathname = '/' + rel.replace(/(^|\/)index\.html$/, '');
     const html = readFileSync(file, 'utf8');
     if (/<meta name="robots" content="noindex/.test(html)) continue;
-    const title = decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').replace(/ \| policyascode$/, '');
+    const title = decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').replace(/ \| PolicyasCode$/, '');
     const description = decode(/<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? '');
     const source = sourceFile(pathname);
     const doc = source?.endsWith('.md') ? readFrontMatter(readFileSync(path.join(repoRoot, source), 'utf8')) : null;
@@ -223,7 +223,7 @@ const link = (title, url, note) => `- [${title}](${url})${note ? `: ${note}` : '
 
 function llmsTxt(pages) {
   const out = [
-    '# policyascode',
+    '# PolicyasCode',
     '',
     `> ${SUMMARY}`,
     '',
@@ -243,7 +243,7 @@ function llmsTxt(pages) {
     ...groups(pages).find(([n]) => n === 'More pages')[1].map((p) => link(p.title, mdUrl(p.pathname), p.description)),
     ...MACHINE_FILES.map((f) => link(...f)),
     link('Source on GitHub', GITHUB, 'The site, the docs, the CLI and the examples, in one repo.'),
-    link('npm package', NPM, 'policyascode on npm; it runs @policyascode/cli.'),
+    link('npm package', NPM, 'PolicyasCode on npm; it runs @policyascode/cli.'),
     '',
   );
   return out.join('\n');
@@ -261,7 +261,7 @@ function exampleFiles() {
 function llmsFullTxt(pages, bodies) {
   const order = groups(pages).flatMap(([, list]) => list);
   const out = [
-    '# policyascode: full text',
+    '# PolicyasCode: full text',
     '',
     `> ${SUMMARY}`,
     '',

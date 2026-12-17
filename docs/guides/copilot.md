@@ -37,4 +37,4 @@ git commit -m "Update agent policy"
 ## Org-wide settings
 
 For instructions and policies that apply across an organization, see GitHub's Copilot
-documentation. policyascode does not write them.
+documentation. PolicyasCode does not write them.

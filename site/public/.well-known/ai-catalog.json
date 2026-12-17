@@ -1,14 +1,14 @@
 {
   "specVersion": "1.0",
   "host": {
-    "displayName": "policyascode",
+    "displayName": "PolicyasCode",
     "identifier": "did:web:policyascode.com",
     "documentationUrl": "https://policyascode.com/docs"
   },
   "entries": [
     {
       "identifier": "urn:air:policyascode.com:mcp:policyascode",
-      "displayName": "policyascode MCP server",
+      "displayName": "PolicyasCode MCP server",
       "description": "Local stdio MCP server that explains what a repository's POLICY.md decides for an action. Run it with npx -y policyascode mcp.",
       "type": "application/mcp-server-card+json",
       "url": "https://policyascode.com/.well-known/mcp/server-card.json",
@@ -20,7 +20,7 @@
     },
     {
       "identifier": "urn:air:policyascode.com:skills:index",
-      "displayName": "policyascode agent skills",
+      "displayName": "PolicyasCode agent skills",
       "description": "Agent skills index. The write-policy-md skill teaches an agent to write, test and build a POLICY.md.",
       "type": "application/json",
       "url": "https://policyascode.com/.well-known/agent-skills/index.json",

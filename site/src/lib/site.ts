@@ -1,4 +1,4 @@
-export const SITE_NAME = 'policyascode';
+export const SITE_NAME = 'PolicyasCode';
 export const SITE_URL = 'https://policyascode.com';
 export const GITHUB = 'https://github.com/RepoOps/policyascode';
 /**

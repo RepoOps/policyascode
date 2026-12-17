@@ -53,7 +53,7 @@ policy, and says "edit POLICY.md, not this file". Text outside the block is neve
 so your own instructions in `AGENTS.md` or `CLAUDE.md` stay as you wrote them. The digest
 lets a reviewer or a CI job check that the block matches the current `POLICY.md`.
 
-`.cursor/rules/policy.mdc` belongs to policyascode as a whole file. Keep your own Cursor
+`.cursor/rules/policy.mdc` belongs to PolicyasCode as a whole file. Keep your own Cursor
 rules in other files in `.cursor/rules/`.
 
 ## Enforced and advice

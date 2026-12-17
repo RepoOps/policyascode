@@ -1,6 +1,6 @@
 ---
 name: write-policy-md
-description: Write, test and build a POLICY.md with the policyascode CLI. Use when a repo needs one policy file that says what AI agents may do and who approves, compiled for Claude Code, Codex, Cursor, Copilot or JSON.
+description: Write, test and build a POLICY.md with the PolicyasCode CLI. Use when a repo needs one policy file that says what AI agents may do and who approves, compiled for Claude Code, Codex, Cursor, Copilot or JSON.
 license: CC-BY-4.0
 compatibility: Needs Node.js 20 or later and npx. The commands here run locally, make no network calls and need no account.
 metadata:
@@ -13,7 +13,7 @@ metadata:
 
 POLICY.md is a Markdown file at the root of a repo. Prose in it is guidance for agents and
 people. Fenced `rules` blocks hold rules a program can check. Fenced `tests` blocks say what
-each action should get. The policyascode CLI validates the file, runs the tests, and writes
+each action should get. The PolicyasCode CLI validates the file, runs the tests, and writes
 the files each AI tool reads.
 
 The full format is at https://policyascode.com/spec.md. The CLI reference is at
@@ -81,7 +81,7 @@ Never force push to main.
   With no default, an unmatched action gets `require_approval`.
 - `applies_to`: the targets to build, such as `[claude-code, codex]`.
 - `extends`: path to a parent `POLICY.md`, for a folder file.
-- `spec`: `"0.2"`, which needs policyascode 0.4.0 or later. A file with no `spec` is 0.1, where
+- `spec`: `"0.2"`, which needs PolicyasCode 0.4.0 or later. A file with no `spec` is 0.1, where
   `env` is a map and there is no `context`. Do not change an existing file's `spec` unasked.
 
 ## Rule fields

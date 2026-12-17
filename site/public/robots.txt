@@ -1,4 +1,4 @@
-# policyascode.com: the docs and spec for POLICY.md and the policyascode CLI.
+# policyascode.com: the docs and spec for POLICY.md and the PolicyasCode CLI.
 # The code is Apache 2.0 and the docs are CC BY 4.0. Search engines, AI answers and
 # AI training may all use this site. Content signals: https://contentsignals.org
 # Every page has a Markdown copy at the same URL plus .md, and /llms.txt lists them.

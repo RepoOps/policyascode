@@ -46,7 +46,7 @@ Examples of problems we want to hear about:
 - A crafted `POLICY.md` makes the CLI run code or read files outside the repo.
 - A weakness in how this repository builds and publishes releases.
 
-A rule that a tool treats as advice is not a security problem in policyascode. The docs and
+A rule that a tool treats as advice is not a security problem in PolicyasCode. The docs and
 the `build` output say which rules each tool enforces.
 
 ## Checking a release

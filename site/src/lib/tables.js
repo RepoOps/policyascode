@@ -44,7 +44,7 @@
     if (EFFECTS[t]) return EFFECTS[t];
     if (/^(npx|npm|policyascode|claude|git|gh|node|pnpm|yarn|terraform)\b/.test(t)) return 'A command you run in a terminal';
     if (/^(args|env)\./.test(t)) return 'A value a when expression reads';
-    if (t.slice(0, 4) === '<!--' || t.slice(-3) === '-->') return 'A marker policyascode writes around its managed block';
+    if (t.slice(0, 4) === '<!--' || t.slice(-3) === '-->') return 'A marker PolicyasCode writes around its managed block';
     if (/\.(md|mdc|json|jsonl|ts|mjs|js|toml|ya?ml|cedar|txt)$/.test(t) || /^[.~]?\//.test(t) || /\/$/.test(t)) return 'A file or folder';
     if (/^[a-z_]+:[^\s]+$/.test(t)) return 'An approver or a setting, written as kind:name';
     if (/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_*<>-]+)+$/.test(t)) return 'An action key, a field or a file name, as written in POLICY.md';

@@ -1,4 +1,4 @@
-# Build contract for policyascode v0.1
+# Build contract for PolicyasCode v0.1
 
 Internal note for the people and agents building v0.1. The public spec is `docs/spec.md`.
 Every part (CLI, docs, site) must agree with this file. Change it only by asking the owner.

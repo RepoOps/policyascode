@@ -39,7 +39,7 @@ the new files.
 
 Claude Code's `managed-settings.json` holds:
 
-- the policyascode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
+- the PolicyasCode `PreToolUse` hook, with `"onFailure": "block"`, so a hook that cannot run
   blocks the call instead of letting it through. This needs Claude Code 2.1.295 or later; in
   older versions a hook that cannot run lets the call through. The entry also uses the exec
   form (`args`), which came in Claude Code 2.1.139: a version before that ignores `args`, runs
@@ -61,7 +61,7 @@ Codex's `requirements.toml` holds:
 
 - `allow_managed_hooks_only = true`, so Codex skips user, project, session and plugin hooks;
 - `[features] hooks = true`, pinned, so a person cannot turn hooks off in `config.toml`;
-- the policyascode `PreToolUse` hook under `[[hooks.PreToolUse]]`, with `command` for macOS
+- the PolicyasCode `PreToolUse` hook under `[[hooks.PreToolUse]]`, with `command` for macOS
   and Linux and `command_windows` for Windows. A hook that cannot run exits 2, which Codex
   treats as a deny. Codex hooks can only deny, so a `require_approval` rule denies and names
   the approvers, as in the [Codex guide](codex.md).
@@ -84,12 +84,12 @@ files), so if you use more than one, either put the settings in the top one or s
 `managedSourcesBehavior` to `"merge"` there. For Codex, copy the keys and the
 `[[hooks.PreToolUse]]` block into your `requirements.toml`.
 
-## Install policyascode on each machine
+## Install PolicyasCode on each machine
 
-Do this before the files arrive. A managed hook that cannot find Node or policyascode blocks
+Do this before the files arrive. A managed hook that cannot find Node or PolicyasCode blocks
 every tool call. Try the whole setup on one machine first.
 
-The managed hook runs the copy of policyascode in an install folder, not npx and not the
+The managed hook runs the copy of PolicyasCode in an install folder, not npx and not the
 repository's `node_modules`, because a person can change those. Both vendors ask for hook code
 in a folder only an administrator can write, parent folders included. Each machine needs Node
 in such a folder too, at the path the files name (see [below](#the-hook-command)).

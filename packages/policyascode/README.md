@@ -2,9 +2,9 @@
   <a href="https://policyascode.com"><img alt="One POLICY.md for every AI agent" src="https://raw.githubusercontent.com/RepoOps/policyascode/main/assets/banner-light.svg" width="100%"></a>
 </p>
 
-# policyascode
+# PolicyasCode
 
-**One POLICY.md for every AI agent.** Tell every agent how to act, what it may do, and who has to approve the rest. policyascode turns your POLICY.md into the files Claude Code, Codex, Cursor and Copilot already read, and any other agent can read it as JSON or ask it over MCP.
+**One POLICY.md for every AI agent.** Tell every agent how to act, what it may do, and who has to approve the rest. PolicyasCode turns your POLICY.md into the files Claude Code, Codex, Cursor and Copilot already read, and any other agent can read it as JSON or ask it over MCP.
 
 [Website](https://policyascode.com) &middot; [Quickstart](https://policyascode.com/docs/quickstart) &middot; [Format spec](https://policyascode.com/spec) &middot; [GitHub](https://github.com/RepoOps/policyascode)
 

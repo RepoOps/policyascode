@@ -27,7 +27,7 @@ you already have:
   things live.
 - `POLICY.md` says what an agent may and may not do, and who approves.
 
-You do not choose between them. The policyascode compilers write a summary of `POLICY.md`
+You do not choose between them. The PolicyasCode compilers write a summary of `POLICY.md`
 into `AGENTS.md`, `CLAUDE.md` and the other files each tool reads, inside a marked block
 that leaves the rest of the file alone. Where a tool can block an action, the compiler also
 writes the setting that blocks it.
