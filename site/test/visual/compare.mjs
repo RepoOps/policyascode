@@ -4,6 +4,9 @@
 // PromptReports visual test (test/visual/compare.mjs in that repo).
 //
 // The mockup is in test/visual/mockup/: the pages in PromptReports docs/mockups/policyascode/.
+// The exception is home.html: since 2026-12-17 it is the approved family-redesign home page,
+// docs/mockups/family-redesign-2026-12/policyascode.html, copied as it is. The home page, its header
+// and its footer are built from it (src/layouts/FamilyLayout.astro and src/styles/family-home.css).
 // Since 2026-12-12 they are drawn from an approved build of this site
 // (scripts/policyascode-mockup.mjs --from-site site/dist there), under the standing yes for
 // mockups, so every page is guarded pixel for pixel. After an approved page change, redraw
@@ -44,9 +47,12 @@ const place = (sel) => (width) =>
 /** [name, built path, mockup file, mockup selector, built selector] */
 export function checks() {
   const c = [];
-  // The header and the footer.
-  c.push(['part/header', '/', 'header.html', 'header']);
-  c.push(['part/footer', '/', 'footer.html', 'footer']);
+  // The header and the footer of the pages inside the site (the old shell), shot on /404 (no menu item is current there) and /spec.
+  c.push(['part/header', '/404', 'header.html', 'header']);
+  c.push(['part/footer', '/spec', 'footer.html', 'footer']);
+  // The header and the footer of the home page (the family design), shot on the home page.
+  c.push(['part/home-header', '/', 'home.html', 'header.site']);
+  c.push(['part/home-footer', '/', 'home.html', 'footer.site']);
   for (const [name, path] of [['home', '/'], ['docs', '/docs'], ['spec', '/spec'], ['compilers', '/compilers'], ['terraform', '/terraform'], ['trust', '/trust']]) {
     c.push([`page/${name}`, path, `${name}.html`]);
   }
@@ -75,6 +81,8 @@ async function shoot(page, url, width, theme, selector) {
   await page.setViewportSize({ width, height: 900 });
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
   await page.goto(url, { waitUntil: 'networkidle' });
+  // The mockup file has a bar on top that says it is a mockup. It is not part of the page.
+  await page.addStyleTag({ content: '.mockbar{display:none!important}' });
   if (selector) await page.addStyleTag({ content: place(selector)(width) });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(150);
