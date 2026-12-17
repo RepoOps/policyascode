@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The policyascode commands, with flags and exit codes. init, build, test, diff, watch, learn, say, conformance, validate, mcp and hook, and policy.config.ts.
+description: The PolicyasCode commands, with flags and exit codes. init, build, test, diff, watch, learn, say, conformance, validate, mcp and hook, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -126,7 +126,7 @@ PromptCompute has the policy file switched on for your organization (`POLICY_FIL
 then it answers 404 and `init --from-org` says so and writes nothing. `PROMPTCOMPUTE_API_URL`
 points it at another PromptCompute host, as it does for the `promptcompute` CLI.
 
-policyascode uses the key for that one call. It never writes the key to disk and never prints
+PolicyasCode uses the key for that one call. It never writes the key to disk and never prints
 it. `--key` works too, but your shell may keep the command in its history, so the environment
 variable is the better place. `--from-org` does not read the repo or this machine, so it does
 not go with `--repo-only`.
@@ -191,7 +191,7 @@ with Node by its full path and with `NODE_OPTIONS`, `NODE_PATH`, `NODE_COMPILE_C
 | Flag | Meaning |
 |---|---|
 | `--out <dir>` | Write the files here instead of `.policyascode/managed`. |
-| `--managed-dir <dir>` | Where policyascode is installed on macOS and Linux. Default: `/opt/policyascode`. |
+| `--managed-dir <dir>` | Where PolicyasCode is installed on macOS and Linux. Default: `/opt/policyascode`. |
 | `--managed-dir-windows <dir>` | The same on Windows. Default: `C:\Program Files\policyascode`. |
 | `--managed-node <path>` | The absolute path of Node on macOS and Linux. Default: `/usr/local/bin/node`. |
 | `--managed-node-windows <path>` | The same on Windows. Default: `C:\Program Files\nodejs\node.exe`. |

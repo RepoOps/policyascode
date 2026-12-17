@@ -27,7 +27,7 @@ A rule is only as strong as the thing that checks it. There are three cases.
 
 | Where the rule lands | What happens | Example |
 |---|---|---|
-| A hook or setting the tool runs before each action | Enforced by the tool | Claude Code and Codex run the policyascode `PreToolUse` hook, which denies `git push --force origin main` |
+| A hook or setting the tool runs before each action | Enforced by the tool | Claude Code and Codex run the PolicyasCode `PreToolUse` hook, which denies `git push --force origin main` |
 | A system that holds actions for approval | Enforced by that system | PromptReports reads the same rules and holds an action until the approvers answer |
 | Text in an instructions file | Advice only | The rules summary in `.cursor/rules/policy.mdc` or `copilot-instructions.md` |
 

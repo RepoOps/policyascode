@@ -1,6 +1,6 @@
 ---
 title: Glossary
-description: The terms used in POLICY.md, the spec and the policyascode CLI, each in a sentence or two, with a link to where it is defined.
+description: The terms used in POLICY.md, the spec and the PolicyasCode CLI, each in a sentence or two, with a link to where it is defined.
 order: 6
 section: Reference
 ---
@@ -60,7 +60,7 @@ What a rule decides: `auto_approve`, `require_approval` or `deny`. When files di
 ## Enforced
 
 A rule that a tool or system checks itself, so the agent cannot skip it. Claude Code
-enforces rules on the tool calls the policyascode `PreToolUse` hook maps: shell commands
+enforces rules on the tool calls the PolicyasCode `PreToolUse` hook maps: shell commands
 (read best effort), git pushes, file tools, web fetches and MCP tool calls. See
 [Compilers](compilers.md).
 

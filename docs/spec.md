@@ -5,7 +5,7 @@ order: 1
 section: Reference
 ---
 
-This page defines the `POLICY.md` file format. It is the reference for the policyascode CLI
+This page defines the `POLICY.md` file format. It is the reference for the PolicyasCode CLI
 and for any tool that reads the file on its own. The words "must", "must not" and "should"
 mean what RFC 2119 says they mean.
 

@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The docs, the READMEs and the site write the product name as PolicyasCode in prose. Commands,
+  package names, file names, URLs and the text the CLI prints are unchanged. The CLI text changes
+  with the next release.
+
 ## [0.6.0] - 2026-12-15
 
 If you push managed settings to machines, update policyascode on each one and push the files from

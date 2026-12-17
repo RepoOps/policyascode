@@ -1,6 +1,6 @@
 ---
 title: For tool builders
-description: How any agent, framework or vendor reads POLICY.md without the policyascode CLI, plus the JSON file and the local MCP server.
+description: How any agent, framework or vendor reads POLICY.md without the PolicyasCode CLI, plus the JSON file and the local MCP server.
 order: 4
 section: Reference
 ---
