@@ -77,6 +77,40 @@ for (const p of pages) {
   if (md.split('---\n').slice(2).join('').trim().length < 200) fail(`${markdownPath(p)}: almost no content`);
 }
 
+// ---- the home page keeps what an agent follows (the 2026-12 redesign hides it from the eye) ----
+{
+  const html = read('index.html');
+  const md = read('index.md');
+  const links = [
+    '/docs/for-tool-builders',
+    '/docs/why',
+    '/docs/cli',
+    '/spec',
+    '/llms.txt',
+    '/llms-full.txt',
+    '/AGENTS.md',
+    '/.well-known/mcp/server-card.json',
+    '/.well-known/ai-catalog.json',
+    'https://github.com/RepoOps/policyascode',
+    'https://www.npmjs.com/package/policyascode',
+  ];
+  for (const l of links) {
+    if (!html.includes(`href="${l}"`)) fail(`home page: no link to ${l} in its agent links`);
+    const abs = l.startsWith('http') ? l : `${SITE}${l}`;
+    if (!md.includes(`(${abs})`)) fail(`index.md: no link to ${abs}`);
+  }
+  for (const needle of ['npx policyascode mcp', 'policy_explain', 'policy.json']) {
+    if (!md.includes(needle)) fail(`index.md: lacks "${needle}"`);
+  }
+  if (!html.includes('<link rel="ai-catalog" href="/.well-known/ai-catalog.json"')) fail('home page: no ai-catalog link');
+  const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const app = ld.find((n) => [n['@type']].flat().includes('SoftwareApplication'));
+  if (!app?.codeRepository || !app?.installUrl) fail('home page: the SoftwareApplication JSON-LD has no codeRepository or installUrl');
+  for (const f of ['.well-known/mcp/server-card.json', '.well-known/ai-catalog.json', 'llms-full.txt', 'AGENTS.md']) read(f);
+  const mw = readFileSync(path.join(siteDir, 'middleware.js'), 'utf8');
+  if (!/Vary: 'Accept'/.test(mw)) fail('middleware.js no longer sends Vary: Accept');
+}
+
 // ---- llms.txt, llms-full.txt, sitemap.md ----
 const llms = read('llms.txt');
 if (llms) {
