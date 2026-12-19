@@ -3,6 +3,7 @@
 // item (data-href) and every table has a heading row to sort by. tables.js adds the sorting
 // and the cell and code tooltips when the page loads.
 // No page has the PromptReports family bar above the site header (removed 2026-12-16).
+// Every page uses the family header and footer (2026-12-19); the old site-header and site-footer are gone.
 // Every page has the family block, with its Start box, once and in its footer (added 2026-12-16).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,9 +19,9 @@ const iconLinks = ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/favicon
 for (const p of pages) {
   const html = readFileSync(p, 'utf8');
   for (const l of iconLinks) if (!html.includes(l)) problems.push(`${p}: the head does not link ${l}`);
-  const top = html.slice(html.indexOf('<body'), html.search(/<header class="site(-header)?"/));
+  const top = html.slice(html.indexOf('<body'), html.search(/<header class="site"/));
   if (/PromptReports family/.test(top)) problems.push(`${p}: the PromptReports family bar is above the header`);
-  const footer = html.slice(html.search(/<footer class="site(-footer)?"/), html.indexOf('</footer>'));
+  const footer = html.slice(html.search(/<footer class="site"/), html.indexOf('</footer>'));
   if (html.split('<li class="fui-start here"').length !== 2 || !footer.includes('<li class="fui-start here"')) problems.push(`${p}: the family block with its Start box is not in the footer once`);
   for (const t of html.match(/<table[\s\S]*?<\/table>/g) ?? []) {
     if (!/<thead/.test(t)) problems.push(`${p}: a table with no heading row`);

@@ -1,32 +1,46 @@
 ---
-// The layout of the home page, drawn from the approved family-redesign mockup
-// (docs/mockups/family-redesign-2026-12/policyascode.html in the PromptReports repo). It has its own
-// stylesheet and does not load global.css. The other pages keep Layout.astro.
-import '../styles/family-home.css';
+// The one layout of every page on policyascode.com. The header and the footer are the family header and
+// footer drawn from the approved family-redesign mockup (docs/mockups/family-redesign-2026-12/policyascode.html
+// in the PromptReports repo), the same markup on every page. The home page ("home") adds its own stylesheet
+// (family-home.css) and wraps its content in main.pp. Every other page ("doc") adds doc.css, which is scoped
+// to main.doc, so the docs, spec, compilers, Terraform, trust and 404 pages keep their own content styles.
+import '../styles/family-shell.css';
 import FamilyHeader from '../components/FamilyHeader.astro';
 import FamilyFooter from '../components/FamilyFooter.astro';
 import SiteHead from '../components/SiteHead.astro';
+import { SITE_NAME } from '../lib/site';
 // Inlined so agents that read the page source see the WebMCP tools.
 import webmcp from '../lib/webmcp.js?raw';
 import tables from '../lib/tables.js?raw';
 
 interface Props {
-  fullTitle: string;
+  /** The whole tab title. Defaults to "title | PolicyasCode". */
+  fullTitle?: string;
+  title?: string;
   description?: string;
+  ogType?: 'website' | 'article';
+  /** False for pages with no Markdown copy, such as the 404 page. */
+  markdown?: boolean;
+  variant?: 'home' | 'doc';
 }
-const { fullTitle, description } = Astro.props;
+const { title, description, ogType, markdown, variant = 'home' } = Astro.props;
+const fullTitle = Astro.props.fullTitle ?? (title ? `${title} | ${SITE_NAME}` : `${SITE_NAME}: one POLICY.md for every AI agent`);
+const fonts = variant === 'doc'
+  ? 'https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap'
+  : 'https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap';
 ---
 <!doctype html>
 <html lang="en">
 <head>
-<SiteHead fullTitle={fullTitle} description={description} />
+<SiteHead fullTitle={fullTitle} title={title ?? fullTitle} description={description} ogType={ogType} markdown={markdown} />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link href={fonts} rel="stylesheet" />
 </head>
 <body>
+<a class="skip-link" href="#content">Skip to content</a>
 <FamilyHeader />
-<main class="pp" id="content">
+<main class={variant === 'doc' ? 'doc' : 'pp'} id="content">
 <slot />
 </main>
 <FamilyFooter />
@@ -54,3 +68,7 @@ const { fullTitle, description } = Astro.props;
 </script>
 </body>
 </html>
+<style is:global>
+  .skip-link { position: absolute; left: -9999px; top: 0; z-index: 100; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 0 0 8px 0; font-size: 15px; text-decoration: none; }
+  .skip-link:focus { left: 0; }
+</style>

@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
-import Layout from '../layouts/Layout.astro';
+import FamilyLayout from '../layouts/FamilyLayout.astro';
+import '../styles/doc.css';
 import DocArticle from '../components/DocArticle.astro';
 import { docSlug } from '../lib/docs';
 import { GITHUB } from '../lib/site';
@@ -14,7 +15,7 @@ const description =
   'POLICY.md is Markdown with optional YAML front matter. Prose is guidance, rules blocks are enforced, tests blocks prove the rules do what you meant.';
 const Content = rendered?.Content;
 ---
-<Layout title={title} description={description} ogType="article">
+<FamilyLayout variant="doc" title={title} description={description} ogType="article">
   <DocArticle
     title={title}
     description={description}
@@ -26,4 +27,4 @@ const Content = rendered?.Content;
       <p>The spec is published with the docs in the repo. Read <a href={`${GITHUB}/blob/main/docs/spec.md`}>docs/spec.md on GitHub</a>.</p>
     )}
   </DocArticle>
-</Layout>
+</FamilyLayout>

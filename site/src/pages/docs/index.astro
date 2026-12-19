@@ -1,5 +1,6 @@
 ---
-import Layout from '../../layouts/Layout.astro';
+import FamilyLayout from '../../layouts/FamilyLayout.astro';
+import '../../styles/doc.css';
 import Badge from '../../components/Badge.astro';
 import { docSections, docHref } from '../../lib/docs';
 import { GITHUB, commandSource } from '../../lib/site';
@@ -29,7 +30,7 @@ const cli = [
   ['preview', 'Replays 30 days of real decisions against a change', 'pr'],
 ] as const;
 ---
-<Layout title="Documentation library" description="Write a POLICY.md, compile it for Claude Code, Codex, Cursor and Copilot, and serve it to any agent. The docs live in the same GitHub repo as the code.">
+<FamilyLayout variant="doc" title="Documentation library" description="Write a POLICY.md, compile it for Claude Code, Codex, Cursor and Copilot, and serve it to any agent. The docs live in the same GitHub repo as the code.">
   <section class="band-white top">
     <div class="wrap stack hero">
       <span class="eyebrow">{`DOCS \u00b7 format ${SPEC_VERSION} \u00b7 CLI v${CLI_VERSION}`}</span>
@@ -165,7 +166,7 @@ npx @policyascode/cli</pre>
       </section>
     </div>
   </div>
-</Layout>
+</FamilyLayout>
 
 <script>
   const input = document.getElementById('docsearch') as HTMLInputElement | null;

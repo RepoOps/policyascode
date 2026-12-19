@@ -1,10 +1,11 @@
 ---
-import Layout from '../layouts/Layout.astro';
+import FamilyLayout from '../layouts/FamilyLayout.astro';
+import '../styles/doc.css';
 import Badge from '../components/Badge.astro';
 import { GITHUB, commandSource } from '../lib/site';
 import { CLI_VERSION } from '../lib/changelog';
 ---
-<Layout title="Trust" description="What the PolicyasCode CLI reads, what it sends and to which hosts, and which rules are enforced and which are advice. License and how to report a security issue.">
+<FamilyLayout variant="doc" title="Trust" description="What the PolicyasCode CLI reads, what it sends and to which hosts, and which rules are enforced and which are advice. License and how to report a security issue.">
   <section class="band-white top">
     <div class="wrap stack hero">
       <span class="eyebrow">TRUST</span>
@@ -82,7 +83,7 @@ import { CLI_VERSION } from '../lib/changelog';
       </div>
     </section>
   </div>
-</Layout>
+</FamilyLayout>
 <style>
   .hero { padding-top: 48px; padding-bottom: 40px; gap: 14px; }
   .body { padding-top: 48px; padding-bottom: 72px; display: flex; flex-direction: column; gap: 48px; font-size: 16px; line-height: 1.6; color: var(--ink-2); }
