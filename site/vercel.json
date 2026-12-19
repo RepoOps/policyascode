@@ -428,6 +428,28 @@
       ]
     },
     {
+      "source": "/docs/guides/onboarding",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "</docs/guides/onboarding.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/api-catalog>; rel=\"api-catalog\"; type=\"application/linkset+json\", </.well-known/mcp/server-card.json>; rel=\"service-desc\"; type=\"application/json\", </docs>; rel=\"service-doc\"; type=\"text/html\""
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/guides/onboarding.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://policyascode.com/docs/guides/onboarding>; rel=\"canonical\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+        }
+      ]
+    },
+    {
       "source": "/docs/guides/other-agents",
       "headers": [
         {
@@ -468,6 +490,28 @@
         {
           "key": "Link",
           "value": "<https://policyascode.com/docs/quickstart>; rel=\"canonical\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+        }
+      ]
+    },
+    {
+      "source": "/docs/scan-threat-model",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "</docs/scan-threat-model.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/api-catalog>; rel=\"api-catalog\"; type=\"application/linkset+json\", </.well-known/mcp/server-card.json>; rel=\"service-desc\"; type=\"application/json\", </docs>; rel=\"service-doc\"; type=\"text/html\""
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/scan-threat-model.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://policyascode.com/docs/scan-threat-model>; rel=\"canonical\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\""
         }
       ]
     },

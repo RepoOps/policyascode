@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: The PolicyasCode commands, with flags and exit codes. init, build, test, diff, watch, learn, say, conformance, validate, mcp and hook, and policy.config.ts.
+description: The PolicyasCode commands, with flags and exit codes. init, scan, build, test, diff, watch, learn, say, conformance, validate, mcp and hook, and policy.config.ts.
 order: 2
 section: Reference
 ---
@@ -130,6 +130,42 @@ PolicyasCode uses the key for that one call. It never writes the key to disk and
 it. `--key` works too, but your shell may keep the command in its history, so the environment
 variable is the better place. `--from-org` does not read the repo or this machine, so it does
 not go with `--repo-only`.
+
+## scan
+
+```sh
+policyascode scan
+policyascode scan --write
+policyascode scan --json
+```
+
+`scan` finds what is on this machine and what an agent could reach through it, then builds the
+list a new user needs. It reads the AI tools installed, the MCP servers each is configured with,
+the git repos in the usual code folders, what the machine is signed in to (GitHub, AWS, Google
+Cloud, Azure, Kubernetes, Docker, npm, SSH and others), and the environment variable names and
+`.env` file variable names of the services it knows. It prints:
+
+- the inventory, as names and counts only. No value from a file or a variable is printed;
+- the gaps, each with a fix (a live key in a `.env` file, a secret written into an MCP config, a
+  tool that reads POLICY.md as advice, a machine with no managed settings, repos with no hook);
+- suggested rules with a test for each, for the risky actions of what it found;
+- the steps to start with the PromptReports family, marked done when it finds them.
+
+It is read only, makes no network call, and runs no program from a repo. `--write` adds the
+rules to `POLICY.md` under "Found on this machine", but only after checking that the file loads
+and every test in it passes; otherwise it writes nothing and exits 1. See
+[Onboarding with scan](guides/onboarding.md) for what it reads, what it cannot see and the
+inventory format.
+
+| Flag | Meaning |
+|---|---|
+| `--write` | Add the suggested rules to `POLICY.md` (or write one at spec 0.2), and save the inventory to `~/.policyascode/inventory.json`. |
+| `--json` | Print the inventory as JSON, format `policyascode-scan/v1`. |
+| `--roots <dirs>` | Look for repos here instead of the usual code folders. |
+| `--depth <n>` | How many folders deep to look for repos. Default 3. |
+| `--repo-only` | Look at this folder only, not at the machine. |
+| `--approver <a>` | The approver on each rule that asks. Default `role:approver`. |
+| `--verbose` | List every repo, MCP server and gap. |
 
 ## build
 

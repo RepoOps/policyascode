@@ -25,6 +25,11 @@ with tests. If a `POLICY.md` already exists, `init` leaves it alone.
 [what changed](spec.md#what-changed-in-02). Both work, and everything on this page is the same in
 each.
 
+Starting on a new machine? Run `npx policyascode scan` first. It finds the AI tools, MCP servers,
+repos, logins and environment variable names on the machine, lists what is unguarded, and
+`scan --write` adds rules with tests for the risky actions it found. See
+[Onboarding with scan](guides/onboarding.md).
+
 ## 2. Read it and add a rule
 
 Open `POLICY.md`. Prose is guidance. A fenced `rules` block holds rules a program can

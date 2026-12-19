@@ -451,3 +451,84 @@ describe('hook command, end to end with the built binary', () => {
     expect(r.status).toBe(1);
   });
 });
+
+describe('a rule names the command, however it is called', () => {
+  const RULES = [
+    '---', 'policy: calls', 'spec: "0.2"', 'default:', '  effect: auto_approve', '---', '', '```rules',
+    '- id: infra-changes',
+    '  match:',
+    '    action: shell.command.run',
+    "    when: \"args.command.startsWith('terraform apply') || args.command.startsWith('kubectl delete') || args.command.startsWith('aws iam ') || args.command.startsWith('vercel deploy --prod') || args.command.startsWith('twine upload') || args.command.startsWith('cargo publish') || args.command.startsWith('docker push')\"",
+    '  effect: require_approval',
+    '  approvers: [role:approver]',
+    '```', '',
+  ].join('\n');
+
+  const asks = (cmd: string, dir: string) => {
+    const out = decide(bash(cmd, dir)) as { permissionDecision?: string } | undefined;
+    return JSON.stringify(out ?? '').includes('"ask"') || out?.permissionDecision === 'ask';
+  };
+
+  it('asks for the plain form and for a program called by its path, a wrapper or a shell', () => {
+    const dir = repo(RULES);
+    try {
+      for (const cmd of [
+        'terraform apply',
+        '/usr/local/bin/terraform apply',
+        '"C:\\Program Files\\Terraform\\terraform.exe" apply',
+        'sudo /usr/bin/terraform apply',
+        'env -i /usr/bin/terraform apply',
+        'FOO=1 /usr/local/bin/terraform apply',
+        'cd infra && /usr/local/bin/terraform apply',
+        "bash -c '/usr/local/bin/terraform apply'",
+      ]) expect(asks(cmd, dir), cmd).toBe(true);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('asks when options come between the program and the subcommand', () => {
+    const dir = repo(RULES);
+    try {
+      for (const cmd of [
+        'terraform -chdir=infra apply',
+        'kubectl -n prod delete pod web',
+        'kubectl --namespace prod --context prod-eu delete pod web',
+        'kubectl --context=prod-eu delete pod web',
+        '/usr/local/bin/kubectl -n prod delete pod web',
+        'aws --profile prod iam delete-user --user-name x',
+        'aws --profile prod --region eu-west-1 iam create-user --user-name x',
+        'vercel --scope acme deploy --prod',
+        'vercel --token abc -S acme deploy --prod',
+        'docker -H ssh://prod push img',
+        'cargo +nightly publish',
+        'python -m twine upload dist/*',
+        'python3 -m twine upload dist/*',
+        'pipx run twine upload dist/*',
+      ]) expect(asks(cmd, dir), cmd).toBe(true);
+    } finally {
+      cleanup(dir);
+    }
+  });
+
+  it('does not ask for the read forms, with or without options', () => {
+    const dir = repo(RULES);
+    try {
+      for (const cmd of [
+        'terraform plan',
+        'terraform -chdir=infra plan',
+        'kubectl -n prod get pods',
+        'kubectl --context prod-eu get pods',
+        'aws --profile prod s3 ls',
+        'vercel --scope acme deploy',
+        'docker -H ssh://prod ps',
+        'python -m pytest',
+        'cargo +nightly build',
+        // The value of an option is not a subcommand: nothing here names delete after the options.
+        'kubectl -n delete get pods',
+      ]) expect(asks(cmd, dir), cmd).toBe(false);
+    } finally {
+      cleanup(dir);
+    }
+  });
+});

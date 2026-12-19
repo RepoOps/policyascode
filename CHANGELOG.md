@@ -6,6 +6,36 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `scan`: finds what is on this machine and builds the list a new user needs. It reads the AI
+  tools, the MCP servers each is configured with, the git repos in the usual code folders, the
+  logins (GitHub, AWS, Google Cloud, Azure, Kubernetes, Docker, npm, SSH and others), and the
+  names of environment variables and `.env` file variables. It prints the inventory, the gaps
+  (a live key in a `.env` file, a secret written into an MCP config, a tool that reads POLICY.md as
+  advice, a machine with no managed settings), suggested rules with a test each, and the steps to
+  start with the PromptReports family. Read only, no network call, no value from a file or
+  variable printed or stored. `--json` prints the inventory (format `policyascode-scan/v1`).
+  `--write` adds the rules to POLICY.md under "Found on this machine", only after the file loads
+  and every test in it passes. See [Onboarding with scan](docs/guides/onboarding.md).
+
+### Fixed
+
+- The hook reads options placed before the subcommand for the CLIs scan writes rules for, so a rule on
+  `terraform apply`, `kubectl delete`, `aws iam` or `vercel deploy --prod` also catches
+  `terraform -chdir=infra apply`, `kubectl -n prod delete`, `aws --profile prod iam` and
+  `vercel --scope acme deploy --prod`. It also reads `cargo +nightly publish`, `python -m twine upload`
+  and `pipx run twine upload` as the program they run. Before this, each of those slipped past a rule
+  that named the command.
+
+### Security
+
+- `scan` skips a `.env` that is a link, prints no control or bidirectional character from a name a repo or
+  config chose, and saves the inventory with mode 0600 in a folder with mode 0700.
+- A test fails the build if `scan`'s source imports a network, process or `vm` module, calls `fetch` or
+  `eval`, or uses a dynamic import, and if it names a family variable the public docs do not publish.
+- New [threat model for scan](docs/scan-threat-model.md).
+
 ### Changed
 
 - The docs, the READMEs and the site write the product name as PolicyasCode in prose. Commands,

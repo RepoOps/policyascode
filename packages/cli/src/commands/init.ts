@@ -67,10 +67,16 @@ export function demoteHeadings(text: string, minLevel: number): string {
 export interface StarterExtras {
   /** Rules made from settings already in place, in order. */
   settings?: SettingsImport;
+  /** A prepared section (scan --write) added after the imported prose. */
+  section?: string;
+  /** Leave out the two starter rules, because the section carries them. */
+  noStarterRules?: boolean;
+  /** The spec version to write. Default 0.1. */
+  spec?: string;
 }
 
 export function starterPolicy(name: string, detected: string[], imported: Imported[], extras: StarterExtras = {}): string {
-  const fm = ['---', `policy: ${yamlString(name)}`, 'spec: "0.1"'];
+  const fm = ['---', `policy: ${yamlString(name)}`, `spec: "${extras.spec ?? '0.1'}"`];
   if (detected.length) fm.push(`applies_to: [${detected.join(', ')}]`);
   fm.push(
     '# Anything no rule covers is allowed. To lock down, change auto_approve to',
@@ -129,6 +135,9 @@ export function starterPolicy(name: string, detected: string[], imported: Import
       );
     }
   }
+
+  if (extras.section) body.push('', extras.section);
+  if (extras.noStarterRules) return fm.join('\n') + body.join('\n') + '\n';
 
   body.push(
     '',

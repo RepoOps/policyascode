@@ -679,6 +679,21 @@ function fromWords(words: string[], text: string, ctx: Ctx, writes: string[] = [
     const rest = dropLeadingOptions(args, GIT_VALUE_OPTIONS);
     if (rest.length !== args.length) cmd.alts.push([prog, ...rest]);
   }
+  // Infrastructure, cloud and deploy CLIs take options before the subcommand: kubectl -n prod delete,
+  // terraform -chdir=infra apply, aws --profile prod iam. A rule names the command without them.
+  const globals = CLI_GLOBAL_OPTIONS[lc];
+  if (globals) {
+    const rest = dropLeadingOptions(args, globals);
+    if (rest.length !== args.length) cmd.alts.push([prog, ...rest]);
+  }
+  // cargo +nightly publish: the toolchain word comes before the subcommand.
+  if ((lc === 'cargo' || lc === 'rustup') && args[0]?.startsWith('+')) cmd.alts.push([prog, ...args.slice(1)]);
+  // python -m twine upload runs twine: name it as a program, so a rule on twine upload sees it.
+  if ((lc === 'python' || lc === 'python3' || lc === 'py' || lc === 'pipx') && args.length >= 2) {
+    const m = lc === 'pipx' ? (args[0] === 'run' ? 1 : -1) : args.findIndex((a) => a === '-m');
+    const mod = m >= 0 ? args[lc === 'pipx' ? m : m + 1] : undefined;
+    if (mod && /^[A-Za-z0-9_.-]+$/.test(mod)) cmd.alts.push([mod, ...args.slice((lc === 'pipx' ? m : m + 1) + 1)]);
+  }
   if (prog === 'cd' || prog === 'pushd' || lc === 'set-location' || lc === 'sl' || lc === 'chdir') {
     const target = nonOptions(args, ['-path', '-literalpath'])[0] ?? args.find((a, i) => /^-(path|literalpath)$/i.test(args[i - 1] ?? ''));
     if (target) cmd.cd = target;
@@ -702,6 +717,30 @@ function scanCode(raw: string, ctx: Ctx): void {
     }
   }
 }
+
+/** Options that take a value, before the subcommand, for CLIs that act on infrastructure, clouds and deploys. A `--name=value` option is one word and needs no entry. */
+const CLI_GLOBAL_OPTIONS: Record<string, string[]> = {
+  terraform: [],
+  tofu: [],
+  kubectl: ['-n', '--namespace', '--context', '--kubeconfig', '-s', '--server', '--cluster', '--user', '--as', '--as-group', '--token', '--certificate-authority', '--client-certificate', '--client-key', '--request-timeout', '-v', '--v', '--cache-dir', '--profile'],
+  helm: ['-n', '--namespace', '--kube-context', '--kubeconfig', '--kube-apiserver', '--kube-as-user', '--kube-token', '--kube-ca-file', '--registry-config', '--repository-cache', '--repository-config', '--burst-limit'],
+  aws: ['--profile', '--region', '--endpoint-url', '--output', '--query', '--color', '--ca-bundle', '--cli-read-timeout', '--cli-connect-timeout'],
+  gcloud: ['--project', '--account', '--format', '--impersonate-service-account', '--configuration', '--billing-project', '--verbosity'],
+  az: ['--subscription', '--output', '-o', '--query'],
+  docker: ['-H', '--host', '--context', '-c', '--config', '-l', '--log-level', '--tlscacert', '--tlscert', '--tlskey'],
+  podman: ['--connection', '-c', '--url', '--root', '--runroot', '--log-level'],
+  vercel: ['--scope', '-S', '--token', '-t', '--cwd', '-A', '--local-config', '-Q', '--global-config'],
+  netlify: ['--auth', '--site', '-s', '--filter'],
+  fly: ['-a', '--app', '-c', '--config', '-t', '--access-token', '-o', '--org'],
+  flyctl: ['-a', '--app', '-c', '--config', '-t', '--access-token', '-o', '--org'],
+  heroku: ['-a', '--app', '-r', '--remote'],
+  pulumi: ['--cwd', '-C', '--stack', '-s', '--color'],
+  supabase: ['--workdir'],
+  stripe: ['--api-key', '--project-name', '-p', '--config', '--color', '--log-level', '--device-name'],
+  wrangler: ['-c', '--config', '-e', '--env', '--cwd'],
+  gh: ['-R', '--repo', '--hostname'],
+  glab: ['-R', '--repo'],
+};
 
 function dropLeadingOptions(args: string[], valued: string[]): string[] {
   let i = 0;
