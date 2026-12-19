@@ -102,8 +102,9 @@ function write(opts: ScanOptions, report: ScanReport, env: ScanEnv): number {
   writeFileSync(target, next, 'utf8');
   // A repo-only scan sees too little of the machine to be the inventory.
   if (!opts.repoOnly) {
-    mkdirSync(join(env.home, dirname(INVENTORY_FILE)), { recursive: true });
-    writeFileSync(join(env.home, INVENTORY_FILE), JSON.stringify(report, null, 2) + '\n', 'utf8');
+    // Only the owner reads it: it names every repo and service on the machine.
+    mkdirSync(join(env.home, dirname(INVENTORY_FILE)), { recursive: true, mode: 0o700 });
+    writeFileSync(join(env.home, INVENTORY_FILE), JSON.stringify(report, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
   }
   say(`${existing === undefined ? 'wrote' : 'updated'} ${file}: ${rules.length} rule${rules.length === 1 ? '' : 's'} with tests, all passing${skipped ? `; ${skipped} already in the file` : ''}`);
   if (!opts.repoOnly) say(`wrote ~/${INVENTORY_FILE}: what scan found, names and counts only. It stays on this machine.`);

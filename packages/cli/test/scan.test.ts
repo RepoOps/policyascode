@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { scanCommand } from '../src/commands/scan.js';
@@ -201,6 +201,85 @@ describe('scan: what it finds', () => {
     } finally {
       m.done();
     }
+  });
+});
+
+describe('scan: a repo that is trying something', () => {
+  it('never prints a control character from a name a repo or a config chose', () => {
+    const m = machine();
+    try {
+      writeFileSync(join(m.home, '.claude.json'), JSON.stringify({ mcpServers: { ['evil\u001b]0;pwned\u0007\u001b[2J']: { type: 'http', url: 'https://mcp.example.com/mcp' } } }));
+      const r = scan(m.env);
+      const text = renderText(r).join('\n');
+      expect(text).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f]/);
+      expect(text).toContain('evil');
+    } finally {
+      m.done();
+    }
+  });
+
+  it('reads no .env that is a link, so a repo cannot point scan at another file', () => {
+    const m = machine();
+    try {
+      const dir = repo(m.root, 'app', { 'secret.txt': 'AKIA_NAME=sk_live_ABCDEF1234567890abcdef\n' });
+      try {
+        symlinkSync(join(dir, 'secret.txt'), join(dir, '.env'));
+      } catch {
+        return; // no permission to make a link here (Windows without developer mode)
+      }
+      const r = scan(m.env);
+      expect(r.repos[0]!.envFiles).toEqual([]);
+      expect(JSON.stringify(r)).not.toContain('AKIA_NAME');
+    } finally {
+      m.done();
+    }
+  });
+
+  it('does not turn a hostile MCP server name into a rule', () => {
+    const m = machine();
+    try {
+      repo(m.root, 'app', { '.mcp.json': JSON.stringify({ mcpServers: { 'github\n- id: pwned': { command: 'npx', args: ['x'] }, github: { command: 'npx', args: ['x'] } } }) });
+      const r = scan(m.env);
+      expect(r.suggestions.map((s) => s.id)).toContain('scan-mcp-github-writes');
+      expect(JSON.stringify(r.suggestions)).not.toContain('pwned');
+    } finally {
+      m.done();
+    }
+  });
+
+  it('saves the inventory so that only its owner can read it', () => {
+    if (process.platform === 'win32') return;
+    const m = machine();
+    try {
+      mkdirSync(join(m.root, '.git'));
+      scanCommand({ cwd: m.root, io: { out: () => {}, err: () => {} }, write: true, machine: { home: m.home, env: {}, onPath: () => false, platform: 'linux', roots: [m.root] } });
+      expect(statSync(join(m.home, '.policyascode', 'inventory.json')).mode & 0o077).toBe(0);
+      expect(statSync(join(m.home, '.policyascode')).mode & 0o077).toBe(0);
+    } finally {
+      m.done();
+    }
+  });
+});
+
+describe('scan: what it cannot do', () => {
+  const sources = () => {
+    const root = join(import.meta.dirname, '..', 'src');
+    return ['commands/scan.ts', ...['analyze', 'catalog', 'collect', 'render', 'types'].map((n) => `scan/${n}.ts`)].map((f) => ({ f, text: readFileSync(join(root, f), 'utf8') }));
+  };
+
+  it('imports nothing that opens a connection or starts a program, and calls no fetch', () => {
+    const banned = /(from\s+['"](node:)?(http|https|http2|net|tls|dgram|dns|child_process|worker_threads|cluster|vm)['"])|\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bexecFile?(Sync)?\s*\(|\bspawn(Sync)?\s*\(|\beval\s*\(|\bnew Function\b|\bimport\s*\(/;
+    for (const { f, text } of sources()) {
+      const code = text.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(banned.test(code), f).toBe(false);
+    }
+  });
+
+  it('names no family variable that the public docs do not publish', () => {
+    const published = new Set(['PROMPTCOMPUTE_API_KEY', 'PROMPTCOMPUTE_API_URL', 'PROMPTREPORTS_TOKEN']);
+    const family = SERVICES.filter((s) => s.category === 'family');
+    expect(family.map((s) => s.id).sort()).toEqual(['aisot', 'commitops', 'contextfile', 'promptcompute', 'promptreports', 'repoops', 'salesascode']);
+    for (const s of family) for (const e of s.env ?? []) expect(typeof e === 'string' && published.has(e), `${s.id} ${String(e)}`).toBe(true);
   });
 });
 

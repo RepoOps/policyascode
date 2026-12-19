@@ -4,6 +4,11 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 const list = (xs: string[], max: number) => (xs.length > max ? `${xs.slice(0, max).join(', ')}, and ${xs.length - max} more` : xs.join(', '));
 
 /** The report as plain text. Names and counts only: no value from any file or variable appears here. */
+/** A name from a repo, a config or a login file can hold terminal escape codes. Control characters never reach the screen. */
+export function plain(s: string): string {
+  return s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '?');
+}
+
 export function renderText(r: ScanReport, opts: { verbose?: boolean } = {}): string[] {
   const out: string[] = [];
   const h = (t: string) => out.push('', t);
@@ -67,7 +72,7 @@ export function renderText(r: ScanReport, opts: { verbose?: boolean } = {}): str
     if (f.state !== 'done') out.push(`      ${f.how}`);
   }
   for (const n of r.notes) out.push('', `note: ${n}`);
-  return out;
+  return out.map(plain);
 }
 
 const q = (s: string) => JSON.stringify(s);

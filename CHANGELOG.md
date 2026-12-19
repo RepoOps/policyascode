@@ -19,6 +19,23 @@ All notable changes to this project are listed here. The format follows
   `--write` adds the rules to POLICY.md under "Found on this machine", only after the file loads
   and every test in it passes. See [Onboarding with scan](docs/guides/onboarding.md).
 
+### Fixed
+
+- The hook reads options placed before the subcommand for the CLIs scan writes rules for, so a rule on
+  `terraform apply`, `kubectl delete`, `aws iam` or `vercel deploy --prod` also catches
+  `terraform -chdir=infra apply`, `kubectl -n prod delete`, `aws --profile prod iam` and
+  `vercel --scope acme deploy --prod`. It also reads `cargo +nightly publish`, `python -m twine upload`
+  and `pipx run twine upload` as the program they run. Before this, each of those slipped past a rule
+  that named the command.
+
+### Security
+
+- `scan` skips a `.env` that is a link, prints no control or bidirectional character from a name a repo or
+  config chose, and saves the inventory with mode 0600 in a folder with mode 0700.
+- A test fails the build if `scan`'s source imports a network, process or `vm` module, calls `fetch` or
+  `eval`, or uses a dynamic import, and if it names a family variable the public docs do not publish.
+- New [threat model for scan](docs/scan-threat-model.md).
+
 ### Changed
 
 - The docs, the READMEs and the site write the product name as PolicyasCode in prose. Commands,

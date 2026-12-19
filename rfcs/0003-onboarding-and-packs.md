@@ -31,8 +31,9 @@ actions of those services, and expect to be told what is still open. Today:
   MCP servers, logins, environment or repos, so it writes the same two starter rules for a
   hobby project and for a machine signed in to production AWS and live Stripe.
 - Every risky action beyond a push, a file and a fetch is a shell command, matched by
-  `args.command.startsWith(...)`. That misses a program called by its full path
-  (`/usr/local/bin/terraform apply`) and cannot tell `kubectl delete` in staging from production.
+  `args.command.startsWith(...)`. The hook already sees through a program's path, `sudo`, `env` and
+  quoting, and options before the subcommand for the CLIs `scan` writes rules for. It cannot tell
+  `kubectl delete` in staging from production.
 - A rule per service, written out by `scan --write`, is correct on the day it is written and
   stale the day after: the catalog improves, a new service appears, a verb is added. The file
   holds 30 rules nobody chose.
@@ -104,7 +105,7 @@ sets it to the empty string.
 `policyascode-scan/v1`, as `scan --json` prints it. Names and counts only. PromptReports reads it
 to prefill an account: the connections to expect, the agents to register, the keys to move into
 the broker, the repos to attach. It is uploaded only when the person runs
-`policyascode scan --upload`, which is not part of this RFC and needs a route on the hub.
+`policyascode scan --upload`, which is not part of this RFC. It sends data off the machine, so it needs its own RFC and a security review first: an explicit flag, a list of the exact fields shown before anything is sent, no value from any file, and a route on the hub that accepts nothing else.
 
 ## How tools read it
 

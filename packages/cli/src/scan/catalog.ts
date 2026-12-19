@@ -278,14 +278,18 @@ export const SERVICES: ServiceDef[] = [
   { id: 'work', label: 'Work tracking and docs', category: 'work', env: ['LINEAR_API_KEY', 'JIRA_API_TOKEN', 'ATLASSIAN_API_TOKEN', 'NOTION_TOKEN', 'NOTION_API_KEY', 'ASANA_ACCESS_TOKEN', 'CLICKUP_API_TOKEN', 'AIRTABLE_API_KEY', 'AIRTABLE_PAT'], mcp: /linear|jira|atlassian|notion|asana|clickup|airtable|confluence/i },
   { id: 'observability', label: 'Monitoring and analytics', category: 'observability', env: ['SENTRY_AUTH_TOKEN', 'SENTRY_DSN', 'DATADOG_API_KEY', 'DD_API_KEY', 'POSTHOG_API_KEY', 'NEW_RELIC_LICENSE_KEY', 'GRAFANA_API_KEY', 'PAGERDUTY_API_KEY', 'MIXPANEL_TOKEN'], home: ['.sentryclirc'], mcp: /sentry|datadog|posthog|newrelic|grafana|pagerduty|mixpanel/i },
 
-  // The PromptReports family
+  // The PromptReports family. Detection uses only names the public docs already give: the two
+  // variables in docs/cli.md (PROMPTCOMPUTE_API_KEY, PROMPTCOMPUTE_API_URL, PROMPTREPORTS_TOKEN), the
+  // product names in an MCP server's name or host, and the programs promptcompute and contextfile.
+  // Do not add a variable name here that the docs do not publish: scan would then tell a reader of
+  // this file which names mark a customer. The test in test/scan.test.ts pins the list.
   { id: 'promptcompute', label: 'PromptCompute', category: 'family', env: ['PROMPTCOMPUTE_API_KEY', 'PROMPTCOMPUTE_API_URL'], bins: ['promptcompute', 'pc'], mcp: /promptcompute/i },
   { id: 'promptreports', label: 'PromptReports', category: 'family', env: ['PROMPTREPORTS_TOKEN'], mcp: /promptreports/i },
-  { id: 'contextfile', label: 'ContextFile', category: 'family', env: [/^CONTEXTFILE_.*(KEY|TOKEN|SECRET)$/], bins: ['contextfile'], mcp: /contextfile/i },
-  { id: 'repoops', label: 'RepoOps', category: 'family', env: [/^REPOOPS_.*(KEY|TOKEN|SECRET)$/], mcp: /repoops/i },
-  { id: 'commitops', label: 'CommitOps', category: 'family', env: [/^COMMITOPS_.*(KEY|TOKEN|SECRET)$/], mcp: /commitops/i },
-  { id: 'salesascode', label: 'SalesasCode', category: 'family', env: [/^SALESASCODE_.*(KEY|TOKEN|SECRET)$/], mcp: /salesascode/i },
-  { id: 'aisot', label: 'AI Source of Truth', category: 'family', env: [/^AISOT_.*(KEY|TOKEN|SECRET)$/], mcp: /aisot|aisourceoftruth/i },
+  { id: 'contextfile', label: 'ContextFile', category: 'family', bins: ['contextfile'], mcp: /contextfile/i },
+  { id: 'repoops', label: 'RepoOps', category: 'family', mcp: /repoops/i },
+  { id: 'commitops', label: 'CommitOps', category: 'family', mcp: /commitops/i },
+  { id: 'salesascode', label: 'SalesasCode', category: 'family', mcp: /salesascode/i },
+  { id: 'aisot', label: 'AI Source of Truth', category: 'family', mcp: /aisot|aisourceoftruth/i },
 ];
 
 /** Rules that make sense on any machine with an agent on it, whatever else is found. */

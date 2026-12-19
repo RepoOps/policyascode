@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { hasSecret, looksLikeValue } from '../redact.js';
@@ -380,7 +380,7 @@ export function findRepos(env: ScanEnv): { repos: string[]; worktrees: number; t
       return;
     }
     if (depth >= maxDepth) return;
-    let names: import('node:fs').Dirent[];
+    let names: Dirent[];
     try {
       names = readdirSync(dir, { withFileTypes: true });
     } catch {
@@ -522,6 +522,12 @@ export function inspectRepo(repo: string, env: ScanEnv): RepoFinding {
   };
   const addEnv = (rel: string) => {
     if (/\.(example|sample|template|dist)$/i.test(rel)) return;
+    // A .env that is a link can point at any file on the machine, such as an SSH key. A repo is not trusted to choose what is read.
+    try {
+      if (lstatSync(join(repo, rel)).isSymbolicLink()) return;
+    } catch {
+      return;
+    }
     const t = readText(join(repo, rel), 128 * 1024);
     if (t === undefined) return;
     const p = parseEnvFile(t);

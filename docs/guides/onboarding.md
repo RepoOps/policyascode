@@ -71,6 +71,22 @@ the hook off. See [Managed devices](managed-devices.md).
 machine. It is not written into a repo, because it names every other repo on the machine. A
 `--repo-only` scan does not write it.
 
+## Before you run it
+
+`scan` reads the most sensitive places on a machine, so check you are running the real package. The
+names are `policyascode` and `@policyascode/cli`, and nothing else. A name one letter off is not ours.
+
+```sh
+npm view policyascode dist.tarball repository.url
+npm audit signatures
+```
+
+Each release is built in public CI with npm provenance and carries signed attestations and a software
+bill of materials; [Trust](../trust.md#how-releases-are-built) has the `gh attestation verify` command. The package
+has no install script and no runtime dependency. `scan` makes no network call and starts no program,
+and a test fails the build if its code imports a way to do either. See the
+[threat model](../scan-threat-model.md).
+
 ## Options
 
 | Flag | Meaning |
@@ -103,10 +119,12 @@ The only files it writes are the ones `--write` names.
 
 ## What scan cannot see
 
-- A rule matches the start of a shell command. The hook looks through `cd x && ...`, `sudo`,
-  a variable prefix and `npx`, but not a program called by its full path, such as
-  `/usr/local/bin/terraform apply`. A shell is too expressive to read completely; see
-  [Trust](../trust.md#enforced-and-advice).
+- A rule matches the start of a shell command. The hook looks through `cd x && ...`, `sudo`, `env`,
+  a variable prefix, `npx`, a program called by its path (`/usr/local/bin/terraform apply`), a
+  quoted Windows path, and, for the CLIs scan writes rules for, options before the subcommand
+  (`kubectl -n prod delete`, `terraform -chdir=infra apply`). It does not see a binary that was
+  copied or linked under another name, or a script kept in a file. A shell is too expressive to read
+  completely; see [Trust](../trust.md#enforced-and-advice).
 - MCP tool names are matched by their first word (`create`, `delete`, `send`, `merge`). Check each
   against the server's real tool list; the rule is a starting point.
 - Scan sees a login, not what the login may do. A GitHub login could be read only or an admin.
