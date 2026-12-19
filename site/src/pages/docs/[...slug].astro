@@ -1,4 +1,5 @@
 ---
+import { CLI_VERSION, SPEC_VERSION } from '../../lib/changelog';
 import { render } from 'astro:content';
 import Layout from '../../layouts/Layout.astro';
 import DocArticle from '../../components/DocArticle.astro';
@@ -22,7 +23,7 @@ const section = doc.data.section ? doc.data.section.toUpperCase() : 'DOCS';
   <DocArticle
     title={doc.data.title}
     description={doc.data.description}
-    eyebrow={`${section} \u00b7 spec v0.2`}
+    eyebrow={`${section} \u00b7 format ${SPEC_VERSION} \u00b7 CLI v${CLI_VERSION}`}
     headings={headings}
     sourcePath={`docs/${doc.id.replace(/\\/g, '/').replace(/\.md$/i, '')}.md`}
   >

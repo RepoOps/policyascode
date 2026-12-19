@@ -3,6 +3,7 @@ import Layout from '../../layouts/Layout.astro';
 import Badge from '../../components/Badge.astro';
 import { docSections, docHref } from '../../lib/docs';
 import { GITHUB, commandSource } from '../../lib/site';
+import { CLI_VERSION, SPEC_VERSION, releases } from '../../lib/changelog';
 
 const sections = await docSections();
 const reserved = new Set(['start', 'overviews', 'cli', 'mcp', 'examples', 'contributing', 'changelog']);
@@ -10,6 +11,7 @@ for (const s of sections) if (reserved.has(s.id)) s.id = `docs-${s.id}`;
 
 const cli = [
   ['init', 'Finds your AI tools and writes a starter POLICY.md. Never overwrites one.', 'live'],
+  ['scan', 'Finds the AI tools, MCP servers, repos, logins and environment variable names on this machine, lists the gaps and suggests rules with tests. Read only; --write adds them to POLICY.md after checking they pass', 'live'],
   ['init --from-org', 'Writes POLICY.md from your organization\'s PromptCompute policy, with one of its API keys', 'live'],
   ['build', 'Validates, merges and writes each tool\'s files, then prints what is enforced and what is advice. --target json writes policy.json', 'live'],
   ['build --managed', 'Writes the Claude Code and Codex settings that device management installs on every machine', 'live'],
@@ -30,7 +32,7 @@ const cli = [
 <Layout title="Documentation library" description="Write a POLICY.md, compile it for Claude Code, Codex, Cursor and Copilot, and serve it to any agent. The docs live in the same GitHub repo as the code.">
   <section class="band-white top">
     <div class="wrap stack hero">
-      <span class="eyebrow">DOCS &#183; spec v0.2</span>
+      <span class="eyebrow">{`DOCS \u00b7 format ${SPEC_VERSION} \u00b7 CLI v${CLI_VERSION}`}</span>
       <h1 class="h1-page">Documentation library</h1>
       <p class="lead-sm">Everything you need to write a POLICY.md, compile it for your tools, and serve it to any agent. The docs live in the same GitHub repo as the code, so you can fix one with a pull request.</p>
       <form role="search" class="search" onsubmit="return false">
@@ -157,11 +159,7 @@ npx @policyascode/cli</pre>
       <section id="changelog">
         <h2 class="h2-md">Changelog</h2>
         <div class="card">
-          <div class="row"><code class="ver">v0.4.0</code><span>Spec 0.2: env is a word and context is the map, * works in any part of an action key, critical actions come from one shared list, and the org default counts in every merge. Files that say 0.1, or name no spec, are read as before. validate --for-push checks a file the way PromptCompute will.</span></div>
-          <div class="row"><code class="ver">v0.3.0</code><span>Not published on npm; 0.4.0 includes it. A Codex hook, experimental Cursor hooks, and managed settings for device management. New commands: learn, say, watch and conformance. init reads the tools on your machine or your org's policy, and a policy can be written as code. The action keys git.push and shell.exec are now code.branch.push and shell.command.run; the old names still work, with a warning.</span></div>
-          <div class="row"><code class="ver">v0.2.0</code><span>A Claude Code PreToolUse hook that enforces deny and require_approval rules for the tool calls it maps, with built-in protections for POLICY.md, the Claude Code settings and the hook's own code. Both packages are one bundle with no runtime dependencies.</span></div>
-          <div class="row"><code class="ver">v0.1.1</code><span>Released from GitHub Actions with npm provenance and a software bill of materials. 0.1.2 put the full README on the npm page.</span></div>
-          <div class="row"><code class="ver">v0.1.0</code><span>First release: the format, the CLI, compilers for Claude Code, Codex, Cursor and Copilot, policy.json and the local MCP server.</span></div>
+          {releases().map((r) => <div class="row"><code class="ver">v{r.version}</code><span>{r.summary}</span></div>)}
           <a href={`${GITHUB}/blob/main/CHANGELOG.md`}>The full changelog</a>
         </div>
       </section>

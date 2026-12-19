@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
+Adds `scan`, the first command to run on a new machine. If your repos pin the hook to 0.6.0 in their
+generated files, run `policyascode build` to move them to 0.7.0 and get the hook fix below; a machine
+that runs the hook from a managed install gets it by updating the package.
+
 ### Added
 
 - `scan`: finds what is on this machine and builds the list a new user needs. It reads the AI
