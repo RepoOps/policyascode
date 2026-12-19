@@ -19,6 +19,7 @@ export const source = (path: string) => `${GITHUB}/blob/main/${path}`;
 /** Where each CLI command's code lives, for table rows that open their source. */
 export const COMMAND_SOURCE: Record<string, string> = {
   init: 'packages/cli/src/commands/init.ts',
+  scan: 'packages/cli/src/commands/scan.ts',
   build: 'packages/cli/src/commands/build.ts',
   test: 'packages/cli/src/commands/test.ts',
   diff: 'packages/cli/src/commands/diff.ts',

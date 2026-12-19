@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Three steps make a network call, and only when you run them: `say`, to the model provider whose key you set; `init --from-org`, to PromptCompute; and `mcp --connect`, to PromptReports. See [Trust](trust.md).
+No command sends telemetry. Four steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `init --from-org`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.

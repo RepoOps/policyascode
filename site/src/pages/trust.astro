@@ -2,6 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 import Badge from '../components/Badge.astro';
 import { GITHUB, commandSource } from '../lib/site';
+import { CLI_VERSION } from '../lib/changelog';
 ---
 <Layout title="Trust" description="What the PolicyasCode CLI reads, what it sends and to which hosts, and which rules are enforced and which are advice. License and how to report a security issue.">
   <section class="band-white top">
@@ -20,6 +21,7 @@ import { GITHUB, commandSource } from '../lib/site';
           <thead><tr><th scope="col">Command</th><th scope="col">Reads</th><th scope="col">Sends</th></tr></thead>
           <tbody>
             <tr data-href={commandSource('init')} title="Opens the source of init"><td class="mono">init</td><td>Your AI tools' files in the repo. On this machine, which AI tools are installed (their config folders, programs on PATH, VS Code extensions). It counts the entries in your personal Claude Code settings and copies none unless you pass <code>--include-personal</code>, and then only commands with no values in them, and file rules. <code>--repo-only</code> skips the machine.</td><td><strong class="ink">Nothing. Runs on your machine.</strong></td></tr>
+            <tr data-href={commandSource('scan')} title="Opens the source of scan"><td class="mono">scan</td><td>Config folders and login files under your home folder (the names inside them, never a token or key), programs on PATH, MCP config files, the names of environment variables and .env variables, and in each repo under your code folders its agent files, workflows, .gitignore and git index. A value is read in memory for one check, whether a key starts with a live prefix, and is never printed or stored.</td><td><strong class="ink">Nothing. Runs on your machine.</strong> With <code>--write</code> it saves POLICY.md and one file in your home folder.</td></tr>
             <tr data-href={commandSource('init --from-org')} title="Opens the source of init --from-org"><td class="mono">init --from-org</td><td>The PromptCompute API key you give it (PROMPTCOMPUTE_API_KEY or --key). Nothing in the repo or on this machine.</td><td>One GET to <strong class="ink">api.promptcompute.ai</strong> with the key. It writes the answer as POLICY.md.</td></tr>
             <tr data-href={commandSource('build, test, diff, validate')} title="Opens the source of build, test, diff, validate"><td class="mono">build, test, diff, validate</td><td>POLICY.md and its extends chain; build and diff also read the files they update</td><td><strong class="ink">Nothing.</strong></td></tr>
             <tr data-href={commandSource('hook claude-code')} title="Opens the source of hook claude-code"><td class="mono">hook claude-code, codex, cursor</td><td>One tool call from that tool, the policy files, .git/HEAD and the folders on the way to a path. It runs git to check commands that could change a protected file.</td><td><strong class="ink">Nothing,</strong> unless you switch on refusal reporting (see below). Its answer goes back to the tool.</td></tr>
@@ -33,7 +35,7 @@ import { GITHUB, commandSource } from '../lib/site';
           </tbody>
         </table>
       </div>
-      <p>This table describes version 0.6.0. Only <code>say</code>, <code>init --from-org</code> and <code>mcp --connect</code> make a network call, and only when you run them, plus <code>hook claude-code</code> once you switch on refusal reporting. It then sends PromptCompute the action key, the rule id, the policy digest and Claude Code's call and session ids for each call it denies, never the command, the path or the file's content. Keys come from an environment variable or a flag, and the CLI never stores them. It takes them out of any error or answer it prints, sends them only over https, and follows no redirect. The CLI and the hook collect no usage data, so there is no telemetry to turn off. When you run policyascode through npx, npm may download the package from the npm registry; that is npm's network call, not ours.</p>
+      <p>This table describes version {CLI_VERSION}. Only <code>say</code>, <code>init --from-org</code> and <code>mcp --connect</code> make a network call, and only when you run them, plus <code>hook claude-code</code> once you switch on refusal reporting. It then sends PromptCompute the action key, the rule id, the policy digest and Claude Code's call and session ids for each call it denies, never the command, the path or the file's content. Keys come from an environment variable or a flag, and the CLI never stores them. It takes them out of any error or answer it prints, sends them only over https, and follows no redirect. The CLI and the hook collect no usage data, so there is no telemetry to turn off. When you run policyascode through npx, npm may download the package from the npm registry; that is npm's network call, not ours.</p>
     </section>
 
     <section id="code">
