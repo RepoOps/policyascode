@@ -1,9 +1,10 @@
 ---
-import Layout from '../layouts/Layout.astro';
+import FamilyLayout from '../layouts/FamilyLayout.astro';
+import '../styles/doc.css';
 import Badge from '../components/Badge.astro';
 import { source } from '../lib/site';
 ---
-<Layout title="Terraform provider (planned)" description="Planned: a Terraform and OpenTofu provider that publishes POLICY.md to PromptReports and sets the guardrails in your own systems. Not released yet.">
+<FamilyLayout variant="doc" title="Terraform provider (planned)" description="Planned: a Terraform and OpenTofu provider that publishes POLICY.md to PromptReports and sets the guardrails in your own systems. Not released yet.">
   <div class="wrap ref">
     <nav aria-label="Terraform sections" class="ref-nav">
       <a href="/docs" class="back">&#8592; Docs library</a>
@@ -96,7 +97,7 @@ resource "promptreports_agent_key_broker" "stripe" {"{"}
       </section>
     </div>
   </div>
-</Layout>
+</FamilyLayout>
 <style>
   .tag-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .ref-head .notice { font-size: 15px; }

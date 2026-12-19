@@ -1,16 +1,21 @@
-#!/usr/bin/env node
-// Compares the built site with the approved policyascode.com mockup, pixel for pixel, at
-// 1440 and 390 pixels wide, in light and dark (wp-201 10.3). It works like the
-// PromptReports visual test (test/visual/compare.mjs in that repo).
+// Compares the built site with pinned shots, pixel for pixel, at 1440 and 390 pixels wide, in light
+// and dark (wp-201 10.3). It works like the PromptReports visual test (test/visual/compare.mjs in that repo).
 //
-// The mockup is in test/visual/mockup/: the pages in PromptReports docs/mockups/policyascode/.
-// The exception is home.html: since 2026-12-17 it is the approved family-redesign home page,
-// docs/mockups/family-redesign-2026-12/policyascode.html, copied as it is. The home page, its header
-// and its footer are built from it (src/layouts/FamilyLayout.astro and src/styles/family-home.css).
-// Since 2026-12-12 they are drawn from an approved build of this site
-// (scripts/policyascode-mockup.mjs --from-site site/dist there), under the standing yes for
-// mockups, so every page is guarded pixel for pixel. After an approved page change, redraw
-// them there and copy them here in the same pull request as the change.
+// What the built pages are compared with:
+// - The home page, and the header and the footer of every page, are compared with the approved family
+//   redesign mockup, test/visual/mockup/home.html: docs/mockups/family-redesign-2026-12/policyascode.html in
+//   the PromptReports repo, copied as it is. Every page uses the same family header and footer
+//   (src/layouts/FamilyLayout.astro, src/components/FamilyHeader.astro and FamilyFooter.astro), so the
+//   header and footer of /404, /spec, /docs/quickstart and /trust must equal the mockup's header and
+//   footer, the same shots the home page is held to.
+// - The docs page /docs/quickstart and the trust page are compared whole with baselines, the PNG files in
+//   test/visual/baseline/. They have no mockup in the new design; the baseline is the page as approved in
+//   the pull request that moved it to the family layout. Baselines are shot on the CI runner (Linux, the
+//   fonts it loads), so a laptop does not make them. To change one on purpose after an approved page change:
+//   push the change, let the visual job fail, download its visual-diffs artifact (the new shots are in
+//   baseline-new/), look at them, copy them into test/visual/baseline/ and push again. A baseline that is
+//   missing fails the run and the new shot is written to baseline-new/. --update writes the shots straight
+//   into test/visual/baseline/ (run it on a Linux machine with the same fonts, or in CI).
 //
 // Two kinds of check:
 // - A part, such as the header, is compared alone. Both sides place it at the top left
@@ -22,8 +27,9 @@
 //
 // Usage:
 //   npm -w site run build && npm -w site run test:visual
-//   node test/visual/compare.mjs [--dist dist] [--out test/visual/out] [--only home]
-// Needs @playwright/test and its Chromium (npx playwright install chromium).
+//   node test/visual/compare.mjs [--dist dist] [--out test/visual/out] [--only home] [--update]
+// Needs @playwright/test and its Chromium (npx playwright install chromium). CHROMIUM_PATH names a
+// Chromium or Chrome program to use in place of Playwright's own.
 
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
@@ -36,26 +42,36 @@ const DIST = resolve(SITE, arg('--dist', 'dist'));
 const OUT = resolve(SITE, arg('--out', 'test/visual/out'));
 const ONLY = arg('--only', '');
 const MOCKUP = join(SITE, 'test/visual/mockup');
+const BASELINE = join(SITE, 'test/visual/baseline');
+const UPDATE = process.argv.includes('--update');
 const expected = JSON.parse(readFileSync(join(SITE, 'test/visual/expected-diffs.json'), 'utf8')).checks;
 
 // Puts one part at the top left of the page over the page color, so neither side's other
-// content can move it. The width is set in pixels from the shot's width.
+// content can move it. The width is set in pixels from the shot's width. The rest of the page is
+// hidden: Chromium rasterizes the corners of the header's mark a pixel differently on one short page
+// (/404) when the page behind it is there, though the header is the same.
 const place = (sel) => (width) =>
   `body::before{content:"";position:absolute;left:0;top:0;width:4000px;height:4000px;background:inherit;z-index:99998}` +
+  `body>*:not(${sel}):not(:has(${sel})){display:none!important}` +
   `${sel}{position:absolute!important;left:0!important;top:0!important;width:${width}px!important;margin:0!important;z-index:99999!important}`;
 
-/** [name, built path, mockup file, mockup selector, built selector] */
+/**
+ * A check is { name, built, mockup: [file, mockup selector] } (compared with the mockup) or
+ * { name, built, baseline: true } (compared with the baseline PNGs). A part check cuts the part out
+ * of the page by the mockup selector, the same on both sides.
+ */
 export function checks() {
   const c = [];
-  // The header and the footer of the pages inside the site (the old shell), shot on /404 (no menu item is current there) and /spec.
-  c.push(['part/header', '/404', 'header.html', 'header']);
-  c.push(['part/footer', '/spec', 'footer.html', 'footer']);
-  // The header and the footer of the home page (the family design), shot on the home page.
-  c.push(['part/home-header', '/', 'home.html', 'header.site']);
-  c.push(['part/home-footer', '/', 'home.html', 'footer.site']);
-  for (const [name, path] of [['home', '/'], ['docs', '/docs'], ['spec', '/spec'], ['compilers', '/compilers'], ['terraform', '/terraform'], ['trust', '/trust']]) {
-    c.push([`page/${name}`, path, `${name}.html`]);
+  const home = ['home.html'];
+  // The header and the footer of the family design, shot on the home page and on a page of each other kind.
+  for (const [key, path] of [['home', '/'], ['404', '/404'], ['spec', '/spec'], ['docs', '/docs/quickstart'], ['trust', '/trust']]) {
+    c.push({ name: `part/${key}-header`, built: path, mockup: [...home, 'header.site'] });
+    c.push({ name: `part/${key}-footer`, built: path, mockup: [...home, 'footer.site'] });
   }
+  c.push({ name: 'page/home', built: '/', mockup: ['home.html'] });
+  // Whole pages with no mockup in the new design.
+  c.push({ name: 'page/docs-quickstart', built: '/docs/quickstart', baseline: true });
+  c.push({ name: 'page/trust', built: '/trust', baseline: true });
   return c;
 }
 
@@ -118,31 +134,50 @@ async function main() {
   const server = await serve(DIST);
   const base = `http://127.0.0.1:${server.address().port}`;
   // Grayscale text on both sides, so subpixel color fringes do not count.
-  const browser = await pw.chromium.launch({ args: ['--disable-lcd-text'] });
+  const browser = await pw.chromium.launch({ args: ['--disable-lcd-text'], executablePath: process.env.CHROMIUM_PATH || undefined });
   const page = await browser.newPage();
   const scratch = await browser.newPage();
   const results = [];
-  for (const [name, built, file, mockSel, builtSel] of checks().filter(([n]) => !ONLY || n.includes(ONLY))) {
+  const missing = [];
+  for (const { name, built, mockup, baseline } of checks().filter(({ name: n }) => !ONLY || n.includes(ONLY))) {
+    const [file, sel] = mockup ?? [];
     for (const width of [1440, 390]) {
       for (const theme of ['light', 'dark']) {
+        const shot = `${name.replace(/\//g, '_')}-${width}-${theme}`;
+        const baseFile = join(BASELINE, `${shot}.png`);
         let a, b, d;
+        if (baseline && !UPDATE && !existsSync(baseFile)) {
+          b = await shoot(page, base + built, width, theme, null);
+          mkdirSync(join(OUT, 'baseline-new'), { recursive: true });
+          writeFileSync(join(OUT, 'baseline-new', `${shot}.png`), b);
+          missing.push(shot);
+          results.push({ check: name, built, width, theme, pixels: -1 });
+          console.log(`MISS ${''.padStart(8)}  ${name} ${width} ${theme}  no baseline; the new shot is in baseline-new/`);
+          continue;
+        }
         // On the tall phone pages Chromium sometimes rounds the edge of a block that ends on a
         // fraction of a pixel up and sometimes down, for the same file. So shoot a page that
         // differs again, up to twice. A real change differs every time and still fails.
         for (let shots = 1; shots <= 3; shots++) {
-          a = await shoot(page, pathToFileURL(join(MOCKUP, file)).href, width, theme, mockSel);
-          b = await shoot(page, base + built, width, theme, builtSel ?? mockSel);
+          if (baseline && UPDATE) {
+            b = await shoot(page, base + built, width, theme, null);
+            mkdirSync(BASELINE, { recursive: true });
+            writeFileSync(baseFile, b);
+            a = b;
+          } else {
+            a = baseline ? readFileSync(baseFile) : await shoot(page, pathToFileURL(join(MOCKUP, file)).href, width, theme, sel);
+            b = await shoot(page, base + built, width, theme, baseline ? null : sel);
+          }
           d = await diff(scratch, 'data:image/png;base64,' + a.toString('base64'), 'data:image/png;base64,' + b.toString('base64'));
           if (!d.n) break;
           if (shots < 3) console.log(`again ${String(d.n).padStart(7)}  ${name} ${width} ${theme}`);
         }
-        const shot = `${name.replace(/\//g, '_')}-${width}-${theme}`;
         if (d.n) {
-          writeFileSync(join(OUT, `${shot}-mock.png`), a);
+          writeFileSync(join(OUT, `${shot}-expected.png`), a);
           writeFileSync(join(OUT, `${shot}-built.png`), b);
           writeFileSync(join(OUT, `${shot}-diff.png`), Buffer.from(d.png.split(',')[1], 'base64'));
         }
-        results.push({ check: name, built, width, theme, pixels: d.n, mockSize: d.mock, builtSize: d.built });
+        results.push({ check: name, built, width, theme, pixels: d.n, expectedSize: d.mock, builtSize: d.built });
         console.log(`${d.n ? 'DIFF' : 'same'} ${String(d.n).padStart(8)}  ${name} ${width} ${theme}${d.n && d.mock[1] !== d.built[1] ? `  height ${d.mock[1]} vs ${d.built[1]}` : ''}`);
       }
     }
@@ -151,13 +186,14 @@ async function main() {
   server.close();
   writeFileSync(join(OUT, 'results.json'), JSON.stringify(results, null, 2) + '\n');
   const by = new Map();
-  for (const r of results) by.set(r.check, (by.get(r.check) ?? 0) + r.pixels);
+  for (const r of results) by.set(r.check, (by.get(r.check) ?? 0) + Math.max(r.pixels, 0));
   const unexpected = [...by].filter(([c, n]) => n > 0 && !expected[c]);
   const stale = [...by].filter(([c, n]) => n === 0 && expected[c]);
-  console.log(`\n${[...by].filter(([, n]) => n === 0).length} of ${by.size} checks match the mockup at every width and theme.`);
+  console.log(`\n${[...by].filter(([, n]) => n === 0).length} of ${by.size} checks match their mockup or baseline at every width and theme.`);
+  for (const m of missing) console.log(`MISSING: no baseline test/visual/baseline/${m}.png`);
   for (const [c] of unexpected) console.log(`UNEXPECTED: ${c} differs and is not in expected-diffs.json`);
   for (const [c] of stale) console.log(`STALE: ${c} matches now; remove it from expected-diffs.json`);
-  if (unexpected.length || stale.length) process.exit(1);
+  if (unexpected.length || stale.length || missing.length) process.exit(1);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

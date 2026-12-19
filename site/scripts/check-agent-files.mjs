@@ -77,6 +77,26 @@ for (const p of pages) {
   if (md.split('---\n').slice(2).join('').trim().length < 200) fail(`${markdownPath(p)}: almost no content`);
 }
 
+// ---- every page uses the same family header and footer, byte for byte (2026-12-19) ----
+{
+  const cut = (html, open, close) => { const i = html.indexOf(open); const j = html.indexOf(close, i); return i < 0 || j < 0 ? '' : html.slice(i, j + close.length); };
+  const htmlFiles = [];
+  const walk = (d) => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.html')) htmlFiles.push(p); } };
+  walk(dist);
+  const ref = readFileSync(path.join(dist, 'index.html'), 'utf8');
+  const header = cut(ref, '<header class="site">', '</header>');
+  const footer = cut(ref, '<footer class="site">', '</footer>');
+  if (!header || !footer) fail('home page: no family header or footer');
+  for (const f of htmlFiles) {
+    const html = readFileSync(f, 'utf8');
+    const rel = path.relative(dist, f);
+    if (cut(html, '<header class="site">', '</header>') !== header) fail(`${rel}: the header is not the family header of the home page`);
+    if (cut(html, '<footer class="site">', '</footer>') !== footer) fail(`${rel}: the footer is not the family footer of the home page`);
+    if (/class="site-(header|footer)"/.test(html)) fail(`${rel}: still has the old site header or footer`);
+    if (!html.includes('<a class="skip-link" href="#content">') || !html.includes('<main class="') || !html.includes('id="content"')) fail(`${rel}: no skip link or no main landmark with id content`);
+  }
+}
+
 // ---- the home page keeps what an agent follows (the 2026-12 redesign hides it from the eye) ----
 {
   const html = read('index.html');

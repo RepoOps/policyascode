@@ -1,7 +1,8 @@
 ---
 import { CLI_VERSION, SPEC_VERSION } from '../../lib/changelog';
 import { render } from 'astro:content';
-import Layout from '../../layouts/Layout.astro';
+import FamilyLayout from '../../layouts/FamilyLayout.astro';
+import '../../styles/doc.css';
 import DocArticle from '../../components/DocArticle.astro';
 import { allDocs, docSlug, type Doc } from '../../lib/docs';
 
@@ -19,7 +20,7 @@ const { doc } = Astro.props as { doc: Doc };
 const { Content, headings } = await render(doc);
 const section = doc.data.section ? doc.data.section.toUpperCase() : 'DOCS';
 ---
-<Layout title={doc.data.title} description={doc.data.description} ogType="article">
+<FamilyLayout variant="doc" title={doc.data.title} description={doc.data.description} ogType="article">
   <DocArticle
     title={doc.data.title}
     description={doc.data.description}
@@ -29,4 +30,4 @@ const section = doc.data.section ? doc.data.section.toUpperCase() : 'DOCS';
   >
     <Content />
   </DocArticle>
-</Layout>
+</FamilyLayout>

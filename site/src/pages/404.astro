@@ -1,10 +1,11 @@
 ---
-import Layout from '../layouts/Layout.astro';
+import FamilyLayout from '../layouts/FamilyLayout.astro';
+import '../styles/doc.css';
 ---
-<Layout title="Page not found" description="This page does not exist on policyascode.com." markdown={false}>
+<FamilyLayout variant="doc" title="Page not found" description="This page does not exist on policyascode.com." markdown={false}>
   <section class="wrap" style="padding-top:72px;padding-bottom:96px;display:flex;flex-direction:column;gap:18px;max-width:760px">
     <span class="eyebrow">404</span>
     <h1 class="h1-page">No page here</h1>
     <p class="lead-sm">The link may be old, or the page may not be written yet. Try the <a href="/docs">documentation library</a> or the <a href="/">home page</a>.</p>
   </section>
-</Layout>
+</FamilyLayout>

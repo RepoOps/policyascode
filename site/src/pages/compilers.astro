@@ -1,12 +1,13 @@
 ---
-import Layout from '../layouts/Layout.astro';
+import FamilyLayout from '../layouts/FamilyLayout.astro';
+import '../styles/doc.css';
 import Badge from '../components/Badge.astro';
 import { GITHUB, source } from '../lib/site';
 import { targetRows, SAMPLE_PATH } from '../lib/targets-table';
 
 const targets = targetRows();
 ---
-<Layout title="Compiler interface" description="A compiler turns one merged POLICY.md into the files a tool reads. See the targets for Claude Code, Codex, Cursor, Copilot and JSON, and what each one enforces.">
+<FamilyLayout variant="doc" title="Compiler interface" description="A compiler turns one merged POLICY.md into the files a tool reads. See the targets for Claude Code, Codex, Cursor, Copilot and JSON, and what each one enforces.">
   <div class="wrap ref">
     <nav aria-label="Compiler sections" class="ref-nav">
       <a href="/docs" class="back">&#8592; Docs library</a>
@@ -108,7 +109,7 @@ interface Target &#123;
       </section>
     </div>
   </div>
-</Layout>
+</FamilyLayout>
 <style>
   h2 :global(.badge) { font-size: 12px; margin-left: 6px; }
 </style>
