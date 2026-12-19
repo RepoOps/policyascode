@@ -189,6 +189,21 @@ describe('scan: what it finds', () => {
     }
   });
 
+  it('counts a remote as GitHub only when its host is github.com', () => {
+    const m = machine();
+    try {
+      repo(m.root, 'fake', {});
+      writeFileSync(join(m.root, 'fake', '.git', 'config'), '[remote "origin"]\n\turl = https://github.com.evil.example/acme/app.git\n');
+      const fake = scan(m.env);
+      expect(fake.repos[0]!.remote).toBe('github.com.evil.example/acme/app');
+      expect(fake.family.some((f) => f.product === 'RepoOps')).toBe(false);
+      writeFileSync(join(m.root, 'fake', '.git', 'config'), '[remote "origin"]\n\turl = git@github.com:acme/app.git\n');
+      expect(scan(m.env).family.some((f) => f.product === 'RepoOps')).toBe(true);
+    } finally {
+      m.done();
+    }
+  });
+
   it('gives the sign-up link and the connect command when nothing is set up', () => {
     const m = machine();
     try {

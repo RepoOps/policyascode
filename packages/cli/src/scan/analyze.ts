@@ -192,7 +192,7 @@ function familySteps(a: { env: ScanEnv; tools: FoundTool[]; repos: RepoFinding[]
   const hasEnv = (n: string) => a.envNames.some((e) => e.name === n);
   const claude = tools.some((t) => t.target === 'claude-code');
   const policyRepos = repos.filter((r) => r.policy !== 'none');
-  const github = have.has('github') || repos.some((r) => r.remote?.startsWith('github.com'));
+  const github = have.has('github') || repos.some((r) => r.remote?.split('/')[0] === 'github.com');
   const risky = a.services.filter((s) => SENSITIVE.includes(s.category) && s.category !== 'source');
 
   steps.push({
