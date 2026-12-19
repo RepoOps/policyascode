@@ -30,6 +30,12 @@ Commands:
               an existing POLICY.md. (default)
               --from-org writes it from your organization's current PromptCompute
               policy instead, with PROMPTCOMPUTE_API_KEY or --key.
+  scan        Find what is on this machine and build the list a new user needs: the AI
+              tools, MCP servers, repos, logins, environment variable names (never
+              values) and the services they reach. Prints the gaps, suggests rules with
+              tests for each risky action found, and lists the steps to start with the
+              PromptReports family. Read only; --write adds the rules to POLICY.md after
+              checking they pass. --json prints the whole inventory.
   build       Validate, merge and write each target's files, then print which rules
               each target enforces and which it can only pass on as advice.
               --managed writes the device-management form instead.
@@ -113,11 +119,17 @@ Options:
   --managed-node-windows <path>
                      build --managed: the same on Windows (default
                      C:\\Program Files\\nodejs\\node.exe)
-  --repo-only        init: look only in the repo, not at the tools and settings on
-                     this machine
+  --repo-only        init and scan: look only in the repo, not at the tools and settings
+                     on this machine
   --include-personal init: also turn the deny and ask entries in your personal settings
                      (.claude/settings.local.json, ~/.claude/settings.json) into rules.
                      Entries that look like they hold a secret are always left out.
+  --json             scan: print the inventory as JSON (format policyascode-scan/v1)
+  --roots <dirs>     scan: look for repos here instead of the usual code folders
+                     (comma separated, or repeat the option)
+  --depth <n>        scan: how many folders deep to look for repos (default 3)
+  --approver <a>     scan --write: the approver on each rule that asks (default role:approver)
+  --verbose          scan: list every repo and MCP server
   --from-org         init: write POLICY.md from your organization's PromptCompute policy
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
   --key <key>        init --from-org: a PromptCompute API key (default: PROMPTCOMPUTE_API_KEY);
@@ -128,7 +140,7 @@ Options:
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model)
   --days <n>         learn: read sessions from the last n days (default 14)
-  --write            learn and say: add the rules to POLICY.md
+  --write            learn, say and scan: add the rules to POLICY.md
   --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
@@ -139,7 +151,7 @@ say, to the model provider whose key you set; init --from-org, to PromptCompute;
 mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.`;
 
-const COMMANDS = ['init', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -179,6 +191,11 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         'from-org': { type: 'boolean' },
         key: { type: 'string' },
         days: { type: 'string' },
+        json: { type: 'boolean' },
+        roots: { type: 'string', multiple: true },
+        depth: { type: 'string' },
+        approver: { type: 'string' },
+        verbose: { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -216,8 +233,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --provider and --model work with say');
     return 1;
   }
-  if (values.write && command !== 'say' && command !== 'learn') {
-    io.err('error: --write works with learn and say');
+  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan') {
+    io.err('error: --write works with learn, say and scan');
     return 1;
   }
   if ((values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook']) && !['build', 'diff', 'watch'].includes(command)) {
@@ -245,12 +262,20 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: build --managed writes the Claude Code and Codex managed files only; --target, --hook-command, --hook-fail-open and --cursor-hook do not apply');
     return 1;
   }
-  if (values['repo-only'] && command !== 'init') {
-    io.err('error: --repo-only works with init');
+  if (values['repo-only'] && command !== 'init' && command !== 'scan') {
+    io.err('error: --repo-only works with init and scan');
     return 1;
   }
   if (values['include-personal'] && (command !== 'init' || values['from-org'])) {
     io.err('error: --include-personal works with init, without --from-org');
+    return 1;
+  }
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan') {
+    io.err('error: --json, --roots, --depth, --approver and --verbose work with scan');
+    return 1;
+  }
+  if (values.depth !== undefined && !/^[0-9]+$/.test(values.depth)) {
+    io.err('error: --depth takes a whole number, such as 3');
     return 1;
   }
   if (values.connect && command !== 'mcp') {
@@ -370,6 +395,19 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         ...(values.provider !== undefined ? { provider: values.provider } : {}),
         ...(values.model !== undefined ? { model: values.model } : {}),
         write: Boolean(values.write),
+      });
+    }
+    case 'scan': {
+      const { scanCommand } = await import('./commands/scan.js');
+      return scanCommand({
+        ...opts,
+        json: Boolean(values.json),
+        write: Boolean(values.write),
+        verbose: Boolean(values.verbose),
+        repoOnly: Boolean(values['repo-only']),
+        ...(values.roots ? { roots: values.roots.flatMap((r) => r.split(',')).filter(Boolean) } : {}),
+        ...(values.depth !== undefined ? { depth: Number(values.depth) } : {}),
+        ...(values.approver !== undefined ? { approver: values.approver } : {}),
       });
     }
     case 'learn': {

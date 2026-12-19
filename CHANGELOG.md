@@ -6,6 +6,19 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `scan`: finds what is on this machine and builds the list a new user needs. It reads the AI
+  tools, the MCP servers each is configured with, the git repos in the usual code folders, the
+  logins (GitHub, AWS, Google Cloud, Azure, Kubernetes, Docker, npm, SSH and others), and the
+  names of environment variables and `.env` file variables. It prints the inventory, the gaps
+  (a live key in a `.env` file, a secret written into an MCP config, a tool that reads POLICY.md as
+  advice, a machine with no managed settings), suggested rules with a test each, and the steps to
+  start with the PromptReports family. Read only, no network call, no value from a file or
+  variable printed or stored. `--json` prints the inventory (format `policyascode-scan/v1`).
+  `--write` adds the rules to POLICY.md under "Found on this machine", only after the file loads
+  and every test in it passes. See [Onboarding with scan](docs/guides/onboarding.md).
+
 ### Changed
 
 - The docs, the READMEs and the site write the product name as PolicyasCode in prose. Commands,

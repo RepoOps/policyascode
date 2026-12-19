@@ -134,6 +134,7 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | Command | What it does |
 |---|---|
 | `policyascode` or `policyascode init` | Finds your AI tools in the repo and on your machine and writes a starter POLICY.md from what is already set. Never overwrites one. `--from-org` starts from your organization's PromptCompute policy instead. |
+| `policyascode scan` | Finds the AI tools, MCP servers, repos, logins and environment variable names on this machine (names only, never values), lists the gaps, suggests rules with tests for each risky action it found, and lists the steps to start with the PromptReports family. Read only; `--write` adds the rules to POLICY.md after checking they pass. |
 | `policyascode build [--target name]` | Writes each tool's files and prints what each tool enforces. `--managed` writes the Claude Code and Codex managed settings for device management instead. |
 | `policyascode test` | Runs every `tests` block. Exits 1 on a miss, so it fits in CI. |
 | `policyascode diff` | Shows what `build` would change. |
@@ -195,7 +196,7 @@ claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 
 ## Roadmap
 
-Live: the format, `init`, `build`, `test`, `diff`, `watch`, `learn`, `say`, `conformance`, `validate`, `mcp`, the Claude Code and Codex hooks, the experimental Cursor hooks (`--cursor-hook`), `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
+Live: the format, `init`, `scan`, `build`, `test`, `diff`, `watch`, `learn`, `say`, `conformance`, `validate`, `mcp`, the Claude Code and Codex hooks, the experimental Cursor hooks (`--cursor-hook`), `policy.config.ts`, and targets for Claude Code, Codex, Cursor, Copilot and JSON.
 
 Coming next:
 - A Cedar target, parsers for Python and Go, and a Terraform provider.
