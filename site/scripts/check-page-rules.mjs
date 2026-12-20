@@ -15,6 +15,8 @@ walk(dist);
 const problems = [];
 // Favicon (2026-12-17): the icon files exist and every page's head links them.
 for (const f of ['favicon.ico', 'favicon.svg', 'favicon.png', 'apple-touch-icon.png']) if (!existsSync(join(dist, f))) problems.push(`dist/${f} is missing`);
+// The icon letter stands upright (2026-12-20): no italic in the source svg.
+if (existsSync(join(dist, 'favicon.svg')) && /font-style\s*=\s*["']?italic|font-style\s*:\s*italic/i.test(readFileSync(join(dist, 'favicon.svg'), 'utf8'))) problems.push('dist/favicon.svg sets the letter in italic');
 const iconLinks = ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/favicon.png"', 'href="/apple-touch-icon.png"'];
 for (const p of pages) {
   const html = readFileSync(p, 'utf8');
