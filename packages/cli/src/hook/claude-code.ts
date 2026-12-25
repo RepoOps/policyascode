@@ -66,6 +66,16 @@ function fromCursor(input: HookInput): boolean {
 export interface HookRun {
   out: string;
   refusal?: Refusal;
+  /** A POLICY.md require_approval rule held the call ("ask"). The org bridge (approval.ts) files it in PromptCompute. */
+  held?: Held;
+}
+
+/** One call a require_approval rule holds, with what the bridge needs to file it. */
+export interface Held {
+  rule: string;
+  action: string;
+  approvers: string[];
+  toolName: string;
 }
 
 /** Read the hook input, decide, and return what to print (an empty string for no decision). */
@@ -98,7 +108,11 @@ export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
             ...(typeof input.session_id === 'string' ? { sessionId: input.session_id } : {}),
           }
         : undefined;
-    return { out: JSON.stringify(out), ...(refusal ? { refusal } : {}) };
+    const held: Held | undefined =
+      v?.effect === 'ask' && v.rule && v.action && out.hookSpecificOutput.permissionDecision === 'ask' && typeof input.tool_name === 'string'
+        ? { rule: v.rule, action: v.action, approvers: v.approvers ?? [], toolName: input.tool_name }
+        : undefined;
+    return { out: JSON.stringify(out), ...(refusal ? { refusal } : {}), ...(held ? { held } : {}) };
   } catch (e) {
     return { out: JSON.stringify(forMode(toOutput(failed(e)), input.permission_mode)) };
   }

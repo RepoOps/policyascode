@@ -59,6 +59,11 @@ Commands:
               policy://current resource. Read only. --connect answers from the live
               org policy in PromptReports (PROMPTREPORTS_TOKEN or --key), and from
               POLICY.md when PromptReports cannot answer.
+  connect     Connect this repo to the organization of a PromptCompute API key
+              (PROMPTCOMPUTE_API_KEY or --key). Says what it will send first, sends one
+              GET /v1/me, and writes .policyascode/connection.json with the org id and
+              never the key. Then a require_approval rule files its request in
+              PromptCompute, through "promptcompute hook claude-code", and waits.
   hook claude-code|codex|cursor
               The hook for that tool: reads one tool call as JSON on stdin and prints
               deny or ask (Codex: deny only) when a POLICY.md rule says so. build
@@ -135,7 +140,7 @@ Options:
                      the file only when none exists; POLICY.md is not touched
   --from-org         init: write POLICY.md from your organization's PromptCompute policy
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
-  --key <key>        init --from-org: a PromptCompute API key (default: PROMPTCOMPUTE_API_KEY);
+  --key <key>        init --from-org and connect: a PromptCompute API key (default: PROMPTCOMPUTE_API_KEY);
                      mcp --connect: a PromptReports token (default: PROMPTREPORTS_TOKEN).
                      Used for that run only, never stored. An environment variable keeps
                      it out of your shell history.
@@ -152,9 +157,11 @@ Options:
 policyascode sends no telemetry. It makes a network call only when you ask for one:
 say, to the model provider whose key you set; init --from-org, to PromptCompute; and
 mcp --connect, to PromptReports. Only preview, init --from-org and
-mcp --connect need a PromptReports account.`;
+mcp --connect need a PromptReports account.
+connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
+require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -302,8 +309,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --from-org and --repo-only do not go together: --from-org reads no repo files');
     return 1;
   }
-  if (values.key !== undefined && !(command === 'init' && values['from-org']) && !(command === 'mcp' && values.connect)) {
-    io.err('error: --key works with init --from-org and mcp --connect');
+  if (values.key !== undefined && !(command === 'init' && values['from-org']) && !(command === 'mcp' && values.connect) && command !== 'connect') {
+    io.err('error: --key works with init --from-org and mcp --connect, and with connect');
     return 1;
   }
   if (values.days !== undefined && command !== 'learn') {
@@ -473,9 +480,24 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
           if (sent.problem) io.err(sent.problem);
           return 0;
         }
+        if (run.held) {
+          // With the repo connected to an org, the call is filed in PromptCompute and waits there;
+          // without a connection this returns nothing and the "ask" below stands.
+          const { fileApproval } = await import('./hook/approval.js');
+          const dir = hookOpts.projectDir ?? (typeof input !== 'string' && typeof input.cwd === 'string' ? input.cwd : opts.cwd);
+          const filed = fileApproval(stdin, run.held, { env: process.env, projectDir: dir });
+          if (filed) {
+            io.out(filed);
+            return 0;
+          }
+        }
       }
       if (out) io.out(out);
       return 0;
+    }
+    case 'connect': {
+      const { connectCommand } = await import('./commands/connect.js');
+      return connectCommand({ ...opts, ...(values.key !== undefined ? { key: values.key } : {}) });
     }
     case 'preview':
       io.err(PREVIEW_NEEDS_ACCOUNT);

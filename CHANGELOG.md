@@ -8,6 +8,14 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `connect` connects a repo to the organization a PromptCompute API key belongs to. It prints what
+  it will send (one `GET /v1/me`, no repo file, none of `POLICY.md`) before it sends it, and writes
+  `.policyascode/connection.json` with the organization id and environment, never the key. In a
+  connected repo, the Claude Code hook files a call a `require_approval` rule holds in PromptCompute
+  through `promptcompute hook claude-code` and waits for a person there. The approval runs the call
+  once with the approved arguments; a refusal, a timeout, a missing key or program, or an
+  unreachable service refuses it, with the reason. With no connection file nothing changes. See
+  [connect](docs/cli.md#connect).
 - `scan --security-md` prints a first draft of `docs/SECURITY.md` under three headings (what we
   protect, what we accept, what we do not defend), from what scan found, by name only. With
   `--write` it adds the file only when none exists: it never overwrites one, and it refuses to

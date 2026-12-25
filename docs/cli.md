@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Four steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `init --from-org`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Five steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -531,6 +531,56 @@ answer comes from the local `POLICY.md`, as without `--connect`, with `source: "
 `mcp --connect` says it needs a PromptReports account, links to sign-up, and exits with code 1.
 The token is used for those calls only and never stored.
 
+## connect
+
+```sh
+PROMPTCOMPUTE_API_KEY=pc_live_... policyascode connect
+```
+
+Connects this repo to the organization a PromptCompute API key belongs to, so a `require_approval`
+rule holds a call until a person decides it in PromptCompute. It first prints what it will do,
+then does it:
+
+- It sends one request, `GET /v1/me`, with the key in the `authorization` header. No file of the
+  repo and none of `POLICY.md` is sent.
+- It writes `.policyascode/connection.json` with your organization id and the environment name. It
+  never writes the key, to the repo or anywhere else.
+
+With no key set, it prints the same plan, sends nothing and exits 1. Run it again and it reports
+that the repo is already connected. To disconnect, delete `.policyascode/connection.json`.
+
+The key stays in `PROMPTCOMPUTE_API_KEY` in the shell that starts the agent. The host is
+`https://api.promptcompute.ai` unless your own `~/.policyascode/config.json` names another
+(`refusals_api_url`); the environment cannot change it, so a repo's settings cannot send your key
+elsewhere.
+
+| Flag | Meaning |
+|---|---|
+| `--key <key>` | The PromptCompute API key for this run. Default: `PROMPTCOMPUTE_API_KEY`. |
+
+### What the hook does in a connected repo
+
+In a repo with `.policyascode/connection.json`, a call a `require_approval` rule holds is filed in
+PromptCompute and waits there, through `promptcompute hook claude-code` (install it with
+`npm install -g promptcompute`). The request carries the tool name, the rule's action key as its
+action, the call's arguments (for a shell command, the command text), the session id and the
+repo's `owner/name`. Push the same `POLICY.md` to the organization so the rule's approvers decide
+it, and a person cannot approve their own request.
+
+- An approval lets the call run once, with the arguments the approver approved. If the approver
+  edited them, the edited ones run.
+- A refusal, no decision in time, a missing key, a missing program or a service that cannot be
+  reached all refuse the call, and the reason says which. The hook never allows a call it could
+  not file.
+- The wait is 50 seconds by default, because Claude Code stops the hook entry after 60. Set
+  `POLICYASCODE_APPROVAL_WAIT_SECONDS` (5 to 600) and raise the hook entry's timeout together to
+  wait longer. An open request can be decided later; the agent asks again.
+- Each call is its own request. An approval is never reused for the next call.
+- The `promptcompute` program can be named in `~/.policyascode/config.json` as
+  `promptcompute_command`, one name or path with no spaces.
+- With no `.policyascode/connection.json`, nothing here runs: no program starts, no network call
+  is made, and the rule asks at the terminal as before.
+
 ## hook
 
 ```sh
@@ -598,7 +648,7 @@ merges. Those decisions live in PromptReports, so `preview` needs a PromptReport
 Today the command says so, links to sign-up and pricing, and exits with code 1. It makes no
 network call.
 
-`preview`, `init --from-org` and `mcp --connect` are the only steps that need an account.
+`preview`, `init --from-org`, `connect` and `mcp --connect` are the only steps that need an account.
 Every other command runs on your machine with none.
 
 ## say

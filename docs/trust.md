@@ -7,12 +7,14 @@ section: Trust
 
 ## What each command reads and sends
 
-The CLI and the hook have no telemetry. Four steps make a network call, and only when you run them or switch them on:
+The CLI and the hook have no telemetry. Six steps make a network call, and only when you run them or switch them on:
 
 - `say` sends your sentence and the rule field definitions to the model provider whose key you set, never to us.
 - `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
+- `connect` makes one `GET` to PromptCompute's `/v1/me` with the API key you give it, and sends nothing else. It writes `.policyascode/connection.json` (organization id and environment name, never the key).
 - `mcp --connect` sends each `policy_explain` question (the action, its arguments, and the agent and workflow you name) to PromptReports' `policy_explain` with the token you give it.
 - `hook claude-code`, when you set `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`, sends one `POST` to PromptCompute's `/v1/policy/refusals` for each call it denies, and, after `build --report-refusals`, at the end of each turn for the calls Claude Code's `Read` and `Edit` deny entries refused (read from the session transcript): the action key, the rule id, the policy digest, and Claude Code's call and session ids. Never the command, the path or the file's content. It sends only to `https://api.promptcompute.ai`, or to a host named in `~/.policyascode/config.json`.
+- `hook claude-code`, in a repo with `.policyascode/connection.json` (made by `connect`), runs `promptcompute hook claude-code` for a call a `require_approval` rule holds. That program files one approval request in PromptCompute with the tool name, the rule's action key, the call's arguments (for a shell command, the command text), the session id and the repo's `owner/name`, then waits for a person to decide. The key is passed to that program only, and the host is the same fixed one. With no connection file nothing runs.
 
 The key and the token come from an environment variable or a flag for that run. The CLI never writes them to disk, and takes them out of any error or answer before it prints one. It sends them only over https, or to this machine, and follows no redirect. Every other command, the hook without refusal reporting, and `mcp` without `--connect` keep everything on your machine.
 

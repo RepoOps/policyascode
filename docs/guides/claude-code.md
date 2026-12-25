@@ -65,6 +65,10 @@ a default of `require_approval` would otherwise ask about every file read.
 Claude Code asks the person at the keyboard. It cannot route the request to the approvers a
 rule names; the reason names them so that person knows who should decide.
 
+To send the request to the approvers instead, connect the repo to your PromptCompute organization
+with `policyascode connect`. The hook then files each held call there, waits for a person to
+decide, and refuses the call on a timeout or an unreachable service. See [connect](../cli.md#connect).
+
 What happens to an "ask" depends on the session's permission mode. We tested each mode with
 Claude Code 2.1.321 in `claude -p`, where no person can answer:
 
