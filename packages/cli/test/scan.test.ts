@@ -9,6 +9,7 @@ import { BASELINE_RULES, SERVICES, mcpWriteRule } from '../src/scan/catalog.js';
 import { scan } from '../src/scan/analyze.js';
 import { parseCodexMcp, parseEnvFile, modeOf } from '../src/scan/collect.js';
 import { renderBlocks, renderText } from '../src/scan/render.js';
+import { renderSecurityMd, SECURITY_MD_HEADINGS } from '../src/scan/securitymd.js';
 import type { ScanEnv } from '../src/scan/types.js';
 import { cleanup, cli, policyFrom, tempDir } from './helpers.js';
 
@@ -279,7 +280,7 @@ describe('scan: a repo that is trying something', () => {
 describe('scan: what it cannot do', () => {
   const sources = () => {
     const root = join(import.meta.dirname, '..', 'src');
-    return ['commands/scan.ts', ...['analyze', 'catalog', 'collect', 'render', 'types'].map((n) => `scan/${n}.ts`)].map((f) => ({ f, text: readFileSync(join(root, f), 'utf8') }));
+    return ['commands/scan.ts', ...['analyze', 'catalog', 'collect', 'render', 'securitymd', 'types'].map((n) => `scan/${n}.ts`)].map((f) => ({ f, text: readFileSync(join(root, f), 'utf8') }));
   };
 
   it('imports nothing that opens a connection or starts a program, and calls no fetch', () => {
@@ -482,5 +483,136 @@ describe('scan on the command line', () => {
     }
     expect((await cli(['scan', '--depth', 'x'])).err).toContain('whole number');
     expect((await cli(['--help'])).out).toContain('scan ');
+  });
+});
+
+describe('scan --security-md', () => {
+  const secrets = { STRIPE_SECRET_KEY: SECRET_VALUES[0], GITHUB_TOKEN: SECRET_VALUES[1], MY_PASSWORD: SECRET_VALUES[2], AWS_ACCESS_KEY_ID: SECRET_VALUES[3] };
+  const run = (m: ReturnType<typeof machine>, extra: Partial<Parameters<typeof scanCommand>[0]> = {}) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = scanCommand({ cwd: m.root, io: { out: (l) => out.push(l), err: (l) => err.push(l) }, securityMd: true, machine: m.env, ...extra });
+    return { code, out: out.join('\n'), err: err.join('\n') };
+  };
+
+  it('prints a draft with the three headings, marked as a draft, and writes nothing', () => {
+    const m = machine({ env: secrets });
+    try {
+      const r = run(m);
+      expect(r.code).toBe(0);
+      const headings = [...r.out.matchAll(/^## (.+)$/gm)].map((x) => x[1]);
+      expect(headings).toEqual([...SECURITY_MD_HEADINGS]);
+      expect(r.out).toMatch(/^# Security/m);
+      expect(r.out).toMatch(/Draft written by/);
+      expect(r.out).toMatch(/Nobody has decided yet/);
+      expect(existsSync(join(m.root, 'docs', 'SECURITY.md'))).toBe(false);
+      expect(existsSync(join(m.root, 'POLICY.md'))).toBe(false);
+      expect(existsSync(join(m.home, '.policyascode'))).toBe(false);
+    } finally {
+      m.done();
+    }
+  });
+
+  it('names the variables it found and no value of any of them', () => {
+    const m = machine({ env: secrets });
+    try {
+      repo(m.root, 'app', { '.env': 'STRIPE_SECRET_KEY=' + SECRET_VALUES[0] + '\n' });
+      const text = renderSecurityMd(scan(m.env));
+      for (const v of SECRET_VALUES) expect(text).not.toContain(v);
+      expect(text).toContain('STRIPE_SECRET_KEY');
+      expect(text).not.toContain(m.home);
+      expect(text).not.toContain(m.root);
+    } finally {
+      m.done();
+    }
+  });
+
+  it('with --write adds docs/SECURITY.md with a trailing newline and mode 0644, and leaves POLICY.md and the inventory alone', () => {
+    const m = machine({ env: secrets });
+    try {
+      const r = run(m, { write: true });
+      expect(r.code).toBe(0);
+      const file = join(m.root, 'docs', 'SECURITY.md');
+      const text = readFileSync(file, 'utf8');
+      expect(text.endsWith('\n') && !text.endsWith('\n\n')).toBe(true);
+      expect(text).toContain('## What we protect');
+      if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o644);
+      for (const v of SECRET_VALUES) expect(text).not.toContain(v);
+      expect(existsSync(join(m.root, 'POLICY.md'))).toBe(false);
+      expect(existsSync(join(m.home, '.policyascode'))).toBe(false);
+    } finally {
+      m.done();
+    }
+  });
+
+  it('never overwrites an existing file, and says so and exits 0', () => {
+    const m = machine();
+    try {
+      mkdirSync(join(m.root, 'docs'), { recursive: true });
+      writeFileSync(join(m.root, 'docs', 'SECURITY.md'), 'our own text\n');
+      const r = run(m, { write: true });
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/already exists, so scan left it alone/);
+      expect(readFileSync(join(m.root, 'docs', 'SECURITY.md'), 'utf8')).toBe('our own text\n');
+    } finally {
+      m.done();
+    }
+  });
+
+  it('refuses a link at the path and a link in place of docs, and writes through neither', () => {
+    const m = machine();
+    const elsewhere = tempDir();
+    try {
+      writeFileSync(join(elsewhere, 'target.md'), 'outside\n');
+      mkdirSync(join(m.root, 'docs'), { recursive: true });
+      try {
+        symlinkSync(join(elsewhere, 'target.md'), join(m.root, 'docs', 'SECURITY.md'));
+      } catch {
+        return; // links need a privilege on this machine
+      }
+      const a = run(m, { write: true });
+      expect(a.code).toBe(1);
+      expect(a.err).toMatch(/is a link/);
+      expect(readFileSync(join(elsewhere, 'target.md'), 'utf8')).toBe('outside\n');
+    } finally {
+      cleanup(elsewhere);
+      m.done();
+    }
+    const n = machine();
+    const away = tempDir();
+    try {
+      try {
+        symlinkSync(away, join(n.root, 'docs'), 'dir');
+      } catch {
+        return;
+      }
+      const b = run(n, { write: true });
+      expect(b.code).toBe(1);
+      expect(b.err).toMatch(/docs is a link/);
+      expect(existsSync(join(away, 'SECURITY.md'))).toBe(false);
+    } finally {
+      cleanup(away);
+      n.done();
+    }
+  });
+
+  it('strips control characters from names', () => {
+    const m = machine();
+    try {
+      writeFileSync(join(m.home, '.claude.json'), JSON.stringify({ mcpServers: { ['bad\u001b[31mname']: { command: 'node', args: ['x.js'], env: { API_KEY: '${API_KEY}' } } } }));
+      const text = renderSecurityMd(scan(m.env));
+      expect(text).not.toMatch(/\u001b/);
+    } finally {
+      m.done();
+    }
+  });
+
+  it('is refused with --json or --approver, and without scan', async () => {
+    const a = await cli(['scan', '--security-md', '--json']);
+    expect(a.code).toBe(1);
+    expect(a.err).toMatch(/--security-md/);
+    const b = await cli(['build', '--security-md']);
+    expect(b.code).toBe(1);
+    expect(b.err).toMatch(/--security-md works with scan/);
   });
 });

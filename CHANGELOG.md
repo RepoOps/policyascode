@@ -8,6 +8,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `scan --security-md` prints a first draft of `docs/SECURITY.md` under three headings (what we
+  protect, what we accept, what we do not defend), from what scan found, by name only. With
+  `--write` it adds the file only when none exists: it never overwrites one, and it refuses to
+  write through a link. `POLICY.md` and the saved inventory are not touched. See
+  [scan](docs/cli.md#scan).
 - `test` and `validate` warn when an earlier rule makes a later one useless. A later rule that an
   earlier rule in the same file already decides every call of is a `rules/shadowed` warning, or a
   `rules/contradiction` when its effect is different (an earlier approval above a later deny, for

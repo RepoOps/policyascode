@@ -7,6 +7,7 @@ import { formatDiagnostic } from '../schema/index.js';
 import { TARGETS } from '../targets/index.js';
 import { scan } from '../scan/analyze.js';
 import { BLOCK_END, BLOCK_START, renderSection, renderText } from '../scan/render.js';
+import { renderSecurityMd, SECURITY_MD_FILE, writeSecurityMd } from '../scan/securitymd.js';
 import type { ScanEnv, ScanReport, Suggestion } from '../scan/types.js';
 import { fsContext, onPath, POLICY_FILE, type CommandOptions } from './shared.js';
 import { hasPolicyFrontMatter, starterPolicy } from './init.js';
@@ -15,6 +16,8 @@ export interface ScanOptions extends CommandOptions {
   json?: boolean;
   write?: boolean;
   verbose?: boolean;
+  /** Draft docs/SECURITY.md from what scan found. With write, add it only when no such file exists. POLICY.md and the inventory are left alone. */
+  securityMd?: boolean;
   repoOnly?: boolean;
   roots?: string[];
   depth?: number;
@@ -50,6 +53,7 @@ function idsOutsideBlock(text: string): Set<string> {
 export function scanCommand(opts: ScanOptions): number {
   const env = scanEnvFor(opts);
   const report = scan(env);
+  if (opts.securityMd) return securityMd(opts, report);
   if (opts.json) {
     opts.io.out(JSON.stringify(report, null, 2));
     return opts.write ? write(opts, report, env) : 0;
@@ -58,6 +62,26 @@ export function scanCommand(opts: ScanOptions): number {
   if (!opts.write) return 0;
   opts.io.out('');
   return write(opts, report, env);
+}
+
+/** The draft of docs/SECURITY.md. Printed, or with --write added to the repo when the file is not there yet. */
+function securityMd(opts: ScanOptions, report: ScanReport): number {
+  const draft = renderSecurityMd(report);
+  if (!opts.write) {
+    for (const line of draft.replace(/\n$/, '').split('\n')) opts.io.out(line);
+    return 0;
+  }
+  const result = writeSecurityMd(opts.cwd, draft);
+  if (result.status === 'written') {
+    opts.io.out(`wrote ${SECURITY_MD_FILE}: a draft, names only. Read it, fill in what you accept and what you do not defend, then commit it.`);
+    return 0;
+  }
+  if (result.status === 'exists') {
+    opts.io.out(`${SECURITY_MD_FILE} already exists, so scan left it alone. Run "policyascode scan --security-md" to print a new draft and compare.`);
+    return 0;
+  }
+  opts.io.err(`error: ${result.reason ?? 'could not write'}`);
+  return 1;
 }
 
 function write(opts: ScanOptions, report: ScanReport, env: ScanEnv): number {
