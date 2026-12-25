@@ -1,4 +1,5 @@
 import { evaluate } from '../eval/index.js';
+import { formatRuleLint, lintRules } from '../lint/shadow.js';
 import { runGtmTests } from '../gtm/index.js';
 import type { MergedPolicy, MergedTest } from '../types.js';
 import { loadOrReport, type CommandOptions } from './shared.js';
@@ -22,8 +23,11 @@ export async function testCommand(opts: CommandOptions): Promise<number> {
   const policy = await loadOrReport(opts, true);
   if (!policy) return 1;
   const gtmTests = policy.gtm?.tests ?? [];
+  // wp-201 16.2: rules an earlier rule makes useless. A warning only: it never changes the exit code.
+  const lint = lintRules(policy);
   if (policy.tests.length === 0 && gtmTests.length === 0) {
     opts.io.out(`${policy.source} has no tests blocks. Add one to check what the rules decide.`);
+    for (const l of lint) opts.io.out(formatRuleLint(l));
     return 0;
   }
   const results = runTests(policy, opts.envWord);
@@ -43,6 +47,7 @@ export async function testCommand(opts: CommandOptions): Promise<number> {
     if (r.pass) opts.io.out(`pass  ${policy.file} ${label} -> ${r.got}`);
     else opts.io.out(`FAIL  ${policy.file} ${label}: expected ${r.test.expect}, got ${r.got}`);
   });
+  for (const l of lint) opts.io.out(formatRuleLint(l));
   const failed = results.filter((r) => !r.pass).length + gtmResults.filter((r) => !r.pass).length;
   opts.io.out(`${results.length + gtmResults.length - failed} passed, ${failed} failed`);
   return failed ? 1 : 0;

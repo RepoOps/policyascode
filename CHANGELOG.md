@@ -6,6 +6,15 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `test` and `validate` warn when an earlier rule makes a later one useless. A later rule that an
+  earlier rule in the same file already decides every call of is a `rules/shadowed` warning, or a
+  `rules/contradiction` when its effect is different (an earlier approval above a later deny, for
+  one). A rule whose condition the check cannot compare with an earlier rule on the same action is
+  listed in one `rules/not-compared` note, never reported as fine. The lines never change an exit
+  code or what any rule decides. See [test](docs/cli.md#test).
+
 ## [0.7.0] - 2026-12-19
 
 Adds `scan`, the first command to run on a new machine. If your repos pin the hook to 0.6.0 in their
