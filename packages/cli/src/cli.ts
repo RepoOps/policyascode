@@ -130,6 +130,9 @@ Options:
   --depth <n>        scan: how many folders deep to look for repos (default 3)
   --approver <a>     scan --write: the approver on each rule that asks (default role:approver)
   --verbose          scan: list every repo and MCP server
+  --security-md      scan: print a first draft of docs/SECURITY.md (what we protect, what
+                     we accept, what we do not defend), names only. With --write it adds
+                     the file only when none exists; POLICY.md is not touched
   --from-org         init: write POLICY.md from your organization's PromptCompute policy
   --connect          mcp: serve the live org policy from PromptReports (needs an account)
   --key <key>        init --from-org: a PromptCompute API key (default: PROMPTCOMPUTE_API_KEY);
@@ -196,6 +199,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         depth: { type: 'string' },
         approver: { type: 'string' },
         verbose: { type: 'boolean' },
+        'security-md': { type: 'boolean' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -272,6 +276,14 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan') {
     io.err('error: --json, --roots, --depth, --approver and --verbose work with scan');
+    return 1;
+  }
+  if (values['security-md'] && command !== 'scan') {
+    io.err('error: --security-md works with scan');
+    return 1;
+  }
+  if (values['security-md'] && (values.json || values.approver !== undefined)) {
+    io.err('error: --security-md prints a draft of docs/SECURITY.md; --json and --approver are for the inventory and the rules');
     return 1;
   }
   if (values.depth !== undefined && !/^[0-9]+$/.test(values.depth)) {
@@ -404,6 +416,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         json: Boolean(values.json),
         write: Boolean(values.write),
         verbose: Boolean(values.verbose),
+        securityMd: Boolean(values['security-md']),
         repoOnly: Boolean(values['repo-only']),
         ...(values.roots ? { roots: values.roots.flatMap((r) => r.split(',')).filter(Boolean) } : {}),
         ...(values.depth !== undefined ? { depth: Number(values.depth) } : {}),

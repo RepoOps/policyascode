@@ -137,6 +137,8 @@ not go with `--repo-only`.
 policyascode scan
 policyascode scan --write
 policyascode scan --json
+policyascode scan --security-md
+policyascode scan --security-md --write
 ```
 
 `scan` finds what is on this machine and what an agent could reach through it, then builds the
@@ -166,6 +168,13 @@ inventory format.
 | `--repo-only` | Look at this folder only, not at the machine. |
 | `--approver <a>` | The approver on each rule that asks. Default `role:approver`. |
 | `--verbose` | List every repo, MCP server and gap. |
+| `--security-md` | Print a first draft of `docs/SECURITY.md` under three headings: what we protect, what we accept, what we do not defend. With `--write` it adds the file only when none exists, and never overwrites one or writes through a link. `POLICY.md` and the inventory are not touched. See below. |
+
+### The SECURITY.md draft
+
+`scan --security-md` turns the inventory into a first draft of `docs/SECURITY.md`. "What we protect" lists, by name only, the services, login stores, credential variables and MCP servers that hold a credential. "What we accept" and "What we do not defend" say nobody has decided yet, because a scan cannot know a decision nobody has made; a person fills them in. No value, path, user name or address from the machine is in the draft. It names things found on the machine that ran the scan, so check each name before you commit the file to a public repo, or run it with `--repo-only` to look at this repo alone. A review tool such as RepoOps can read the finished file and post a finding it accepts at a lower severity. A rule in `POLICY.md` still applies in full.
+
+`--security-md` does not work with `--json` or `--approver`.
 
 ## build
 
