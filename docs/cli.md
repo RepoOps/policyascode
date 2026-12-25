@@ -250,6 +250,26 @@ policyascode test --cwd examples/support-agent
 each case whose effect differs from its `expect`, with the rule that decided, and exits
 with code 1 if there is any such case.
 
+`test` and `validate` also look at the order of the rules, because the first matching rule in a
+file decides. They print one line for each finding, before the summary:
+
+```text
+POLICY.md:14:3 rules/contradiction contradiction: rule "deny-it" denies but never applies: rule "allow-it" at POLICY.md:11 comes first, matches every call it could match and approves, so the stricter answer is never given. Move "deny-it" above "allow-it" or narrow "allow-it".
+```
+
+| Level | Code | Meaning |
+|---|---|---|
+| contradiction | `rules/contradiction` | A later rule with a different effect that an earlier rule in the same file already decides every call of. When the later rule is the stricter one, the stricter answer never applies. |
+| warning | `rules/shadowed` | A later rule with the same effect that an earlier rule in the same file already decides every call of. |
+| note | `rules/not-compared` | Rules whose conditions differ from an earlier rule on the same action, so the check could not tell whether the earlier rule hides them. They are not reported as fine. |
+
+A rule is hidden when an earlier rule matches every action the later one matches and either has no
+`when`, or has a `when` that parses to the same expression. The check reports only what it can
+prove, so it can miss a hidden rule and never invents one. Files are read one at a time: across an
+`extends` chain each file answers for itself and the strictest answer wins, so a rule in a folder
+file is not hidden by one in its parent. These lines never change an exit code and never change
+what a rule decides.
+
 ## diff
 
 ```sh
@@ -438,7 +458,7 @@ POLICY.md:24:7 unknown-function match.when calls matches(), which is not in the 
 ```
 
 The form is `file:line:column code message`. It exits with code 1 if there is any error.
-Warnings print in the same form and do not fail the run.
+Warnings print in the same form and do not fail the run. The rule order findings described under [test](#test) print here too, and do not fail the run.
 
 | Flag | Meaning |
 |---|---|

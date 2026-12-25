@@ -6,6 +6,7 @@ export { loadPolicy, digestOf, canonicalPolicy, hasErrors } from './merge/index.
 export { TARGETS, SECTION_TARGETS, getTarget, claudeCode, codex, cursor, copilot, json, salesascode, salesascodeRules, SALESASCODE_RULES, GTM_SCHEMA_URL, permissionsFor, policyJson, upsertBlock, renderBody, BEGIN, END } from './targets/index.js';
 export type { Target, TargetContext, OutputFile } from './targets/index.js';
 export { runTests } from './commands/test.js';
+export { lintRules, formatRuleLint, type RuleLint, type RuleLintLevel, type RuleLintCode } from './lint/shadow.js';
 export { explain, createPolicyServer } from './mcp/server.js';
 export { definePolicy, renderConfig, loadConfigFile, CONFIG_FILES } from './config/index.js';
 export type { PolicyConfig, ConfigSection, RuleInput, TestInput } from './config/index.js';
