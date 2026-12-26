@@ -4,6 +4,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { parsePolicy } from '../parse/index.js';
 import { canonicalAction, matchAction, patternsOverlap } from '../eval/index.js';
 import { durationSeconds, specOf, validateParsed } from '../schema/index.js';
+import { findPack, packDigest, packProblem, parsePackRef } from '../packs/index.js';
 import { checkGtm, gtmFingerprint, listsRead, pickGtmRule, GTM_SCHEMA, type GtmRule, type GtmTest, type MergedGtm, type MergedGtmRule } from '../gtm/index.js';
 import type {
   Diagnostic,
@@ -82,6 +83,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
   const ids = new Map<string, string>();
   const layers: MergedPolicy['layers'] = [];
   const children: Array<{ rule: MergedRule; depth: number; loc: Loc }> = [];
+  const packs: NonNullable<MergedPolicy['packs']> = [];
   chain.forEach((p, depth) => {
     const parentName = depth > 0 ? nameOf(chain[depth - 1]!) : undefined;
     if (depth > 0 && p.frontMatter.default !== undefined) {
@@ -114,6 +116,38 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
       rules.push(rule);
       layer.rules.push(rule);
       if (depth > 0 && rule.effect === 'require_approval') children.push({ rule, depth, loc: r.keyLocs['approvers'] ?? r.loc });
+    }
+    // Rule packs (spec 0.2) come after the file's own rules, in the order written, so a rule of the
+    // file's own that comes first wins. A file that does not name a pack gets nothing added.
+    const named = specOf(p) !== '0.1' && Array.isArray(p.frontMatter.packs) ? (p.frontMatter.packs as unknown[]) : [];
+    const packLoc = p.frontMatterKeyLocs['packs'] ?? { file: p.file, line: 1, column: 1 };
+    for (const ref of named) {
+      if (packProblem(ref) !== undefined) continue;
+      const { name, major } = parsePackRef(ref as string)!;
+      if (packs.some((k) => k.name === name)) continue; // listed twice: validateParsed reports it
+      const pack = findPack(name, major)!;
+      const section: Section = { heading: pack.title, level: 2, prose: pack.prose, line: packLoc.line };
+      sections.push({ ...section, file: p.file });
+      const added = sections[sections.length - 1]!;
+      packs.push({ name, major, digest: packDigest(pack), file: p.file });
+      for (const b of pack.rules) {
+        const prior = ids.get(b.id);
+        if (prior) {
+          diagnostics.push({ ...packLoc, severity: 'error', code: 'merge/duplicate-id', message: `pack ${name}@${major} adds rule id "${b.id}", which ${prior} already defines` });
+          continue;
+        }
+        ids.set(b.id, p.file);
+        const rule: MergedRule = {
+          ...pickRule({ id: b.id, match: { action: b.action, when: b.when }, effect: b.effect, risk: b.risk, note: b.note }),
+          file: p.file,
+          policy: nameOf(p),
+          loc: packLoc,
+          section: added,
+          pack: `${name}@${major}`,
+        };
+        rules.push(rule);
+        layer.rules.push(rule);
+      }
     }
   });
 
@@ -164,6 +198,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
     tests,
     sections,
     ...(gtm ? { gtm } : {}),
+    ...(packs.length ? { packs } : {}),
     diagnostics: sortDiagnostics(diagnostics),
   };
   return { ...merged, digest: digestOf(merged) };

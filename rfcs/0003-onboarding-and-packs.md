@@ -1,6 +1,6 @@
 # RFC 0003: Onboarding from the machine, rule packs and a derived `target`
 
-- Status: draft
+- Status: section 1 (`packs`) accepted by the owner on 2026-12-26 and built in the CLI; sections 2 and 3 are still draft
 - Author: the policyascode maintainers
 - Spec version it changes: 0.2, adding one optional front matter key and two derived arguments. `scan` itself (0.7.0) changes no spec.
 - Pull request: the one that adds this file
@@ -61,6 +61,11 @@ lives in the CLI misses the next server, and a file that carries a copy of it go
 ## Proposal
 
 ### 1. `packs`
+
+Accepted 2026-12-26 as written below: packs ship with the CLI, are pinned to a major version, are
+expanded after the file's own rules, and load only when POLICY.md names them. The first pack is
+`deploys-only-through-the-deploy-workflow@1`. The spec text is in [Rule packs](../docs/spec.md#rule-packs).
+The pull request that builds it needs the maintainer's review, because it changes the spec.
 
 ````md
 ---

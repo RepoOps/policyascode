@@ -65,6 +65,7 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `spec` | string | for 0.2 | Format version: `"0.2"` for this version. A file without it is 0.1. Every file in an `extends` chain must use the same version. |
 | `agent_policy`, `spend`, `request_conditions`, `client_trust`, `toolsets`, `egress_hosts`, `critical_classes` | settings | no | Settings the hub (PromptCompute) applies. See [Settings sections](#settings-sections). Since 0.2. |
 | `gtm` | map | no | Routing rules a sales tool runs before any model call. See [The gtm section](#the-gtm-section). Since 0.2. |
+| `packs` | list of strings | no | Rule packs the CLI ships, each pinned to a major version, such as `deploys-only-through-the-deploy-workflow@1`. See [Rule packs](#rule-packs). Since 0.2. |
 
 Because `policy` is required, a file needs front matter to pass validation. A folder file must
 not set `default`; it inherits the org file's.
@@ -84,6 +85,35 @@ ignore what it says, and must not let it change a decision.
 | `toolsets` | `toolset/v1` documents. |
 | `egress_hosts` | The hosts each agent or workflow may reach. |
 | `critical_classes` | Read only: the [critical key list](#critical-classes). The hub refuses a changed one. |
+
+### Rule packs
+
+A rule pack is a named, versioned list of rules that ships inside the CLI. A file loads a pack
+only when its front matter names it, as `name@major`:
+
+```yaml
+packs:
+  - deploys-only-through-the-deploy-workflow@1
+```
+
+A reader expands each pack after the file's own rules, in the order written, so a rule of the
+file's own that comes first wins, as it does for any two rules. The pack's rules are ordinary
+rules from then on: they merge, evaluate and compile like the rest, and each carries the pack's
+name as its origin. A file that names no pack decides exactly as it did before. The major version
+is pinned: a later minor version of a pack may add a rule that denies or asks, and never one that
+allows. A reader that does not know `packs` warns and goes on, and so misses those rules. The hub
+does not read `packs` yet, and `validate --for-push` refuses a file that has the key.
+
+An entry that is not `name@major`, names a pack the CLI does not ship, names a major version it
+does not ship, or repeats a pack is an error. `policyascode build` writes the name, major version
+and a digest of each pack's rules into `.policyascode/policy.json`.
+
+The one pack in this version is `deploys-only-through-the-deploy-workflow@1`. It denies a direct
+production deploy from a vendor CLI: `vercel` or `netlify deploy` with a production flag,
+`railway up`, `kubectl apply`, `helm upgrade`, `fly deploy`, `firebase deploy` and
+`wrangler deploy`. It names no deploy command of the repository's own, so that command matches no
+pack rule and is decided by the file's own rules and its default. A file whose default asks adds an
+`auto_approve` rule for its own command above the packs.
 
 ### The gtm section
 
@@ -470,6 +500,7 @@ The CLI reads 0.2 from version 0.4.0 and still reads a 0.1 file by the 0.1 rules
 | Settings sections in front matter | Ignored, with a warning | Checked for shape |
 | `gtm` section | Ignored, with a warning | Routing rules for a sales tool's router ([RFC 0002](../rfcs/0002-gtm-section.md)) |
 | `spec` in a chain | Not checked | The same in every file |
+| `packs` in front matter | Ignored, with a warning | Rule packs the CLI ships ([RFC 0003](../rfcs/0003-onboarding-and-packs.md), section 1) |
 
 To move a file to 0.2, set `spec: "0.2"` in every file of its chain, change `env.<name>` to
 `context.<name>` in rules and tests, and run `policyascode validate`. Where a `deny` on an absolute
