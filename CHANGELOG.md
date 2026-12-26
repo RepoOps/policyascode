@@ -8,6 +8,14 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `connect` connects a repo to the organization a PromptCompute API key belongs to. It prints what
+  it will send (one `GET /v1/me`, no repo file, none of `POLICY.md`) before it sends it, and writes
+  `.policyascode/connection.json` with the organization id and environment, never the key. In a
+  connected repo, the Claude Code hook files a call a `require_approval` rule holds in PromptCompute
+  through `promptcompute hook claude-code` and waits for a person there. The approval runs the call
+  once with the approved arguments; a refusal, a timeout, a missing key or program, or an
+  unreachable service refuses it, with the reason. With no connection file nothing changes. See
+  [connect](docs/cli.md#connect).
 - Rule packs (spec 0.2, RFC 0003 section 1). A `packs:` front matter key names rule packs that ship
   with the CLI, each pinned to a major version. A pack loads only when the file names it, and its
   rules come after the file's own. A file that names none decides as before. The first pack,

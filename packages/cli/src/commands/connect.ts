@@ -1,0 +1,121 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { ConnectError, ENV } from '../connect/promptcompute.js';
+import { cleanKey, hostProblem, noRedirects, withoutKey } from '../connect/safe.js';
+import { CONNECTION_FILE, CONNECTION_FORMAT, readConnection, WAIT_ENV } from '../hook/approval.js';
+import { accountHome, refusalsHost } from '../hook/report.js';
+import { VERSION } from '../version.js';
+import { POLICY_FILE, type CommandOptions } from './shared.js';
+
+export interface ConnectOptions extends CommandOptions {
+  /** The API key given with --key. Read before PROMPTCOMPUTE_API_KEY. */
+  key?: string;
+  /** Environment to read the key from. Default: process.env. */
+  env?: Record<string, string | undefined>;
+  /** The person's home folder, for ~/.policyascode/config.json. Default: from the account record. */
+  home?: string;
+  fetch?: typeof fetch;
+}
+
+/**
+ * `policyascode connect`: connect this repo to the organization a PromptCompute API key belongs
+ * to, so a `require_approval` rule files its request there (see hook/approval.ts). It says what it
+ * will send and write first. The one call is `GET /v1/me` with the key in the header: no file of
+ * the repo and no policy text leaves. It writes `.policyascode/connection.json` with the
+ * organization id and the environment name, and never the key, which stays in the environment.
+ */
+export async function connectCommand(opts: ConnectOptions): Promise<number> {
+  const io = opts.io;
+  const env = opts.env ?? process.env;
+  const file = opts.file ?? POLICY_FILE;
+  if (!existsSync(resolve(opts.cwd, file))) {
+    io.err(`error: there is no ${file} here to connect. Run "policyascode init" first.`);
+    return 1;
+  }
+  const host = refusalsHost(opts.home ?? accountHome());
+  if ('problem' in host) {
+    io.err(`error: ${host.problem}`);
+    return 1;
+  }
+  const bad = hostProblem(host.base, 'the PromptCompute host');
+  if (bad) {
+    io.err(`error: ${bad}`);
+    return 1;
+  }
+  const url = `${host.base}/v1/me`;
+  const target = join(opts.cwd, CONNECTION_FILE);
+  io.out('policyascode connect will do exactly this:');
+  io.out(`  send   one request, GET ${url}, with your PromptCompute API key in the authorization header.`);
+  io.out('         It sends no file from this repository and none of POLICY.md.');
+  io.out(`  write  ${CONNECTION_FILE}, holding your organization id and environment name. Never the key.`);
+  io.out('After that, when a require_approval rule holds a Claude Code call, the hook files a request in PromptCompute with:');
+  io.out('  the tool name, the rule\'s action key, the call\'s arguments (for a shell command, the command text),');
+  io.out('  the session id and this repo\'s owner/name from its git remote. It waits for a person there to decide.');
+  io.out(`The key stays in ${ENV.apiKey} in the shell that starts the agent. A request not decided in time, or one PromptCompute cannot be reached for, refuses the call.`);
+  io.out('');
+  const given = opts.key ?? env[ENV.apiKey];
+  if (!given) {
+    io.err(`Nothing was sent: no key is set. Set ${ENV.apiKey} in this shell (any live key of your organization), or pass --key, then run it again.`);
+    return 1;
+  }
+  const clean = cleanKey(given, opts.key !== undefined ? '--key' : ENV.apiKey);
+  if ('problem' in clean) {
+    io.err(`error: ${clean.problem}`);
+    return 1;
+  }
+  const key = clean.key;
+  const safe = (t: string) => withoutKey(t, key);
+  let me: { org_id?: unknown; env?: unknown };
+  try {
+    me = await whoami({ key, url, base: host.base, ...(opts.fetch ? { fetch: opts.fetch } : {}) });
+  } catch (e) {
+    if (e instanceof ConnectError) {
+      io.err(`error: ${safe(e.message)}`);
+      return 1;
+    }
+    throw e;
+  }
+  const org = typeof me.org_id === 'string' ? me.org_id : '';
+  if (!org || !/^[A-Za-z0-9_-]{3,100}$/.test(org)) {
+    io.err(`error: ${url} did not name the organization of this key, so nothing was written.`);
+    return 1;
+  }
+  const envName = typeof me.env === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(me.env) ? me.env : '';
+  const before = readConnection(opts.cwd);
+  const body = `${JSON.stringify({ format: CONNECTION_FORMAT, org, env: envName }, null, 2)}\n`;
+  if (before && !('problem' in before) && before.org === org && before.env === envName && existsSync(target) && readFileSync(target, 'utf8') === body) {
+    io.out(`already connected to ${org}${envName ? ` (${envName})` : ''}; nothing changed.`);
+  } else {
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, body, 'utf8');
+    io.out(`connected to ${org}${envName ? ` (${envName})` : ''}; wrote ${CONNECTION_FILE}.`);
+  }
+  io.out('');
+  io.out('next:');
+  io.out('  1. Install the PromptCompute CLI if it is not on this machine (npm install -g promptcompute): the hook runs it.');
+  io.out(`  2. Keep ${ENV.apiKey} set in the shell that starts the agent. The hook waits ${WAIT_ENV} seconds (default 50) for a decision.`);
+  io.out('  3. Push this policy so the rules that hold calls name their approvers there (promptcompute policy push).');
+  io.out(`To disconnect, delete ${CONNECTION_FILE}. The rules then ask at the terminal again.`);
+  return 0;
+}
+
+async function whoami(o: { key: string; url: string; base: string; fetch?: typeof fetch }): Promise<{ org_id?: unknown; env?: unknown }> {
+  const f = noRedirects(o.fetch);
+  const safe = (t: string) => withoutKey(t, o.key);
+  let res: Response;
+  try {
+    res = await f(o.url, { headers: { authorization: `Bearer ${o.key}`, accept: 'application/json', 'user-agent': `policyascode/${VERSION}` }, signal: AbortSignal.timeout(15_000) });
+  } catch (e) {
+    throw new ConnectError(safe(`could not reach ${o.base}: ${(e as Error).message}`));
+  }
+  const text = await res.text();
+  if (res.status === 401 || res.status === 403) throw new ConnectError(`${o.base} did not accept the key (${res.status}). It must be a live key of your organization.`);
+  if (!res.ok) throw new ConnectError(safe(`${o.base} answered ${res.status}`));
+  try {
+    const j = JSON.parse(text) as unknown;
+    if (j && typeof j === 'object') return j as { org_id?: unknown; env?: unknown };
+  } catch {
+    // fall through
+  }
+  throw new ConnectError(`${o.url} answered something that is not JSON`);
+}
