@@ -6,6 +6,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
+Adds rule packs, `connect` with the approval bridge, `scan --security-md` and rule warnings. No
+break: a file that names no pack and a repo with no connection file decide as before. If your
+repos pin the hook to 0.7.0 in their generated files, run `policyascode build` to move them to 0.8.0.
+
 ### Added
 
 - `connect` connects a repo to the organization a PromptCompute API key belongs to. It prints what
