@@ -6,6 +6,7 @@ import { EFFECTS, SPECS } from '../types.js';
 import { checkActionPattern, oldKeysIn, OLD_ACTION_KEYS } from '../eval/index.js';
 import { checkExpr, hostedIn, parseExpr, rootNames, ExprError, HOSTED_NAMES, type Expr } from '../eval/expr.js';
 import { criticalClasses, listedKeysDecided, someKeys, touchesCritical } from './critical.js';
+import { packProblem, parsePackRef } from '../packs/index.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
 import { checkGtm } from '../gtm/index.js';
 
@@ -134,6 +135,30 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', '"gtm" needs spec: "0.2"; a 0.1 file ignores it');
       continue;
     }
+    if (key === 'packs') {
+      if (!v02) {
+        warn(at, 'front-matter/unknown-key', '"packs" needs spec: "0.2"; a 0.1 file ignores it');
+        continue;
+      }
+      const list = fm.packs;
+      if (!Array.isArray(list) || list.length === 0) {
+        err(at, 'packs/list', '"packs" must be a list of pack references such as deploys-only-through-the-deploy-workflow@1');
+        continue;
+      }
+      const names = new Set<string>();
+      for (const ref of list) {
+        const problem = packProblem(ref);
+        if (problem) {
+          err(at, 'packs/unknown', problem);
+          continue;
+        }
+        const name = parsePackRef(ref as string)!.name;
+        if (names.has(name)) err(at, 'packs/duplicate', `pack "${name}" is listed twice; pin one major version`);
+        names.add(name);
+      }
+      if (opts.forPush) err(at, 'push/packs', 'the hub does not read packs yet and refuses a file with a key it does not know. Remove "packs" before a push');
+      continue;
+    }
     if ((SETTINGS_SECTIONS as readonly string[]).includes(key)) {
       if (v02) {
         for (const problem of checkSection(key as SettingsSection, fm[key])) err(at, 'front-matter/section', problem);
@@ -143,7 +168,7 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', `"${key}" needs spec: "0.2"; a 0.1 file ignores it`);
       continue;
     }
-    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm'] : [])].join(', ')}`);
+    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : [])].join(', ')}`);
   }
   if (fm.default !== undefined) {
     const loc = fmLoc('default');

@@ -21,6 +21,7 @@ export function policyJson(policy: MergedPolicy): Record<string, unknown> {
     digest: policy.digest,
     generated_by: GENERATED_LINE,
     note: 'Edit POLICY.md, not this file.',
+    ...(policy.packs ? { packs: policy.packs.map((k) => ({ name: k.name, major: k.major, digest: k.digest, source: k.file })) } : {}),
     files: policy.layers.map((l) => ({ path: l.file, policy: l.policy })),
     ...(policy.appliesTo ? { applies_to: policy.appliesTo } : {}),
     evaluation:
@@ -33,7 +34,7 @@ export function policyJson(policy: MergedPolicy): Record<string, unknown> {
     ...(c.default ? { default: c.default } : {}),
     rules: policy.rules.map((r, i) => {
       const rule = c.rules[i]!;
-      return { ...rule, match: { ...rule.match, action: canonicalAction(rule.match.action) }, source: r.file, line: r.loc.line };
+      return { ...rule, match: { ...rule.match, action: canonicalAction(rule.match.action) }, source: r.file, line: r.loc.line, ...(r.pack ? { pack: r.pack } : {}) };
     }),
     tests: policy.tests.map((t) => ({ ...(t.name ? { name: t.name } : {}), action: canonicalAction(t.action), args: t.args, ...(t.env !== undefined ? { env: t.env } : {}), ...(t.context !== undefined ? { context: t.context } : {}), expect: t.expect })),
     sections: policy.sections.map((s) => ({
