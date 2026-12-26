@@ -33,5 +33,5 @@ Secrets stay out of agent context.
 
 If no rule matches: require approval from group:eng.
 
-<!-- policyascode:codex-hooks {"hook":"npx -y --prefer-offline policyascode@0.7.0 hook codex || exit 2","createdHooks":true} -->
+<!-- policyascode:codex-hooks {"hook":"npx -y --prefer-offline policyascode@0.8.0 hook codex || exit 2","createdHooks":true} -->
 <!-- policyascode:end -->
