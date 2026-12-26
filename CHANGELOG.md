@@ -8,6 +8,12 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- Rule packs (spec 0.2, RFC 0003 section 1). A `packs:` front matter key names rule packs that ship
+  with the CLI, each pinned to a major version. A pack loads only when the file names it, and its
+  rules come after the file's own. A file that names none decides as before. The first pack,
+  `deploys-only-through-the-deploy-workflow@1`, denies a direct production deploy from a vendor CLI
+  (`vercel` or `netlify deploy` with a production flag, `railway up`, `kubectl apply` and others) and
+  leaves the repo's own deploy command to the file's own rules. See [the spec](docs/spec.md#rule-packs).
 - `scan --security-md` prints a first draft of `docs/SECURITY.md` under three headings (what we
   protect, what we accept, what we do not defend), from what scan found, by name only. With
   `--write` it adds the file only when none exists: it never overwrites one, and it refuses to

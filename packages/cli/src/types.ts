@@ -133,6 +133,8 @@ export interface MergedRule extends Rule {
   policy: string;
   loc: Loc;
   section: Section;
+  /** Set on a rule a pack added, as `name@major`. */
+  pack?: string;
 }
 
 export interface MergedTest {
@@ -163,6 +165,8 @@ export interface MergedPolicy {
   sections: Array<Section & { file: string }>;
   /** Spec 0.2: the merged `gtm` section, when a file in the chain has one. */
   gtm?: MergedGtm;
+  /** The rule packs the files name, in the order loaded. Left out when no file names one. */
+  packs?: Array<{ name: string; major: number; digest: string; file: string }>;
   digest: string;
   diagnostics: Diagnostic[];
 }
