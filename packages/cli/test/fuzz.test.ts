@@ -1,6 +1,6 @@
 // Property tests (fast-check): random and near-valid input against the code that reads files
 // other people wrote. A failure prints the smallest input that breaks the property and its seed.
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parsePolicy } from '../src/parse/index.js';
 import { redact } from '../src/redact.js';
