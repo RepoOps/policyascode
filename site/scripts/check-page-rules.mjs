@@ -20,10 +20,12 @@ if (existsSync(join(dist, 'favicon.svg')) && /font-style\s*=\s*["']?italic|font-
 // No italic second sentence in headings (owner decision 2026-12-28): a heading is one plain style.
 const ITALIC_RULE = /(?:^|[}\s,])(?:h[1-6]|\.lead|\.kicker|\.phero)[^{}]*\s(?:em|i|cite)\s*[,{][^}]*font-style\s*:\s*(?:italic|oblique)/i;
 const ITALIC_IN_HEADING = /<(?:h[1-6]|p class="lead[^"]*")[^>]*>[^<]*<(?:em|i|cite)>/i;
+const ITALIC_LINE = /\.(?:title|sub|subtitle|tagline|line|kicker|lead)\b[^{}]*\{[^}]*font-style\s*:\s*(?:italic|oblique)/i;
 const iconLinks = ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/favicon.png"', 'href="/apple-touch-icon.png"'];
 for (const p of pages) {
   const html = readFileSync(p, 'utf8');
   if (ITALIC_IN_HEADING.test(html)) problems.push(`${p}: a heading or lead line has an italic part`);
+  if (ITALIC_LINE.test(html)) problems.push(`${p}: a title, sub or lead line is italic`);
   if (ITALIC_RULE.test(html)) problems.push(`${p}: a css rule makes part of a heading or lead line italic`);
   for (const l of iconLinks) if (!html.includes(l)) problems.push(`${p}: the head does not link ${l}`);
   const top = html.slice(html.indexOf('<body'), html.search(/<header class="site"/));
