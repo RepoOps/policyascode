@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "stack": "node-generic",
+  "revision": "9ed8e106c8783b6b845b2a220f4777aabd0522df",
+  "sources": [
+    {
+      "path": "package.json",
+      "sha256": "3712fb9f2d91a06976f832822478d8525a78e07b819f0b9f4dbd3de951c9a8e9"
+    }
+  ],
+  "facts": [],
+  "enrichment": "not-requested"
+}

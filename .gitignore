@@ -5,6 +5,10 @@ dist/
 .policyascode/
 /.claude/*
 !/.claude/settings.json
+!/.claude/hooks/
+!/.claude/brain/
+/.claude/brain/sessions/
+/.claude/brain/dreams/
 THIRD_PARTY_NOTICES.md
 packages/policyascode/policy.schema.json
 packages/policyascode/policy.schema.v0.1.json

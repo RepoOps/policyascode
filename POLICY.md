@@ -70,6 +70,29 @@ RFC in `rfcs/` and need a maintainer.
   approvers: [role:maintainer]
 ```
 
+## The brain
+
+`.claude/brain/` is this repository's memory: decisions, errors, anti-patterns and lessons that
+the SessionStart briefing hands to every agent. Read `.claude/brain/INDEX.md` first. When the
+brain and the code disagree, the code and its tests win, and the brain page is stale: say so.
+
+- When you fix a bug, a failed check or a repeated mistake, add an entry to
+  `.claude/brain/errors.md` with what broke, the fix and the check that keeps it fixed.
+- A lesson you write goes in `.claude/brain/lessons/lessons.jsonl` with `"active": false`. Only a
+  person sets it to true, because an active lesson is copied into CLAUDE.md and AGENTS.md.
+- The hooks in `.claude/hooks/` run code at the start and end of every session. A change to
+  them needs a maintainer.
+- Never write a credential, a token or a person's account id into the brain or into this file.
+
+```rules
+- id: brain-hooks-need-a-maintainer
+  match:
+    action: file.write
+    when: "glob(args.path, '.claude/hooks/**')"
+  effect: require_approval
+  approvers: [role:maintainer]
+```
+
 ## Secrets
 
 Agents never create, read or rotate credentials. Ask a person.
@@ -102,6 +125,12 @@ Agents never create, read or rotate credentials. Ask a person.
   expect: require_approval
 - action: file.write
   args: { path: "docs/quickstart.md" }
+  expect: auto_approve
+- action: file.write
+  args: { path: ".claude/hooks/repoops-briefing.mjs" }
+  expect: require_approval
+- action: file.write
+  args: { path: ".claude/brain/errors.md" }
   expect: auto_approve
 - action: credentials.read
   expect: deny
