@@ -1,4 +1,5 @@
 {
+  "autoMemoryEnabled": true,
   "permissions": {
     "deny": [
       "Bash(npm publish:*)",
@@ -9,7 +10,8 @@
     ],
     "ask": [
       "Edit(/.github/workflows/**)",
-      "Edit(/docs/spec.md)"
+      "Edit(/docs/spec.md)",
+      "Edit(/.claude/hooks/**)"
     ]
   },
   "hooks": {
@@ -21,6 +23,48 @@
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/packages/cli/dist/cli.js\" hook claude-code",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh .claude/hooks/repoops-run.sh repoops-pre-edit-context.mjs"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh .claude/hooks/repoops-run.sh repoops-briefing.mjs"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh .claude/hooks/repoops-run.sh repoops-session-end.mjs"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh .claude/hooks/repoops-run.sh repoops-session-end.mjs"
           }
         ]
       }
