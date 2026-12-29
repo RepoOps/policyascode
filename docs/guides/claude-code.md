@@ -242,6 +242,35 @@ These are limits of 0.2. Keep important rules in review and tests as well.
   edit: the CLAUDE.md comment and `.policyascode/claude-code.json`. Someone who changes both
   the same way can make `build` remove an entry; `build` prints each removal.
 
+### Lessons from the brain
+
+A repository that keeps a brain can hand a lesson back to the agent that is about to repeat a
+mistake. The hook reads `.claude/brain/lessons/lessons.jsonl`. A lesson with a `match`, and that a
+person turned on with `"active": true`, is added to a tool call it matches as context for the agent:
+
+```json
+{ "id": "lesson-pac-003", "active": true,
+  "what_went_wrong": "Those files are generated from POLICY.md.",
+  "fix": "Edit POLICY.md, then run npm run policy:build.",
+  "match": { "action": "file.write", "when": "args.path == 'CLAUDE.md'" } }
+```
+
+`match` is an action key and an optional `when`, in the language of a POLICY.md rule, with the same
+`args` the rule would see (a file path is relative to the repository). The hook only adds text. It
+never denies, asks or allows because of a lesson, so a lesson cannot block a call or let one
+through, and a policy answer is unchanged beside it.
+
+What keeps a lesson from becoming a way in: only an active lesson counts, and a person turns it on,
+never an agent. A lesson's text is cut to 500 characters, stripped of control characters and
+reduced to one line, and arrives under a line that says it is a note from the repository and not an
+instruction from the person the agent works for. At most three lessons are added to one call. A
+lesson whose `match` cannot be read is skipped, and a broken, missing or oversized file adds nothing
+and never fails the call.
+
+It works with Claude Code only. Codex and Cursor get no note yet. The note rides in the hook's
+`additionalContext` field, which Claude Code documents for `PreToolUse`; it has not been checked in
+a live session. The hook does not report a lesson to PromptCompute: the report route takes refusals.
+
 ### The attack suite
 
 `packages/cli/test/attacks/corpus.json` holds more than a hundred bypass attempts, each a tool call
@@ -303,7 +332,8 @@ print the install command when the hook would use npx.
 
 The hook reads the policy files, `.git/HEAD` (and the `gitdir` file of a worktree) to learn
 the current branch, the folders on the way to a path to resolve links, a folder's contents
-when a command deletes it (to find a `POLICY.md`), and a patch file named to `git apply`. For
+when a command deletes it (to find a `POLICY.md`), a patch file named to `git apply`, and the
+repository's lessons file (see [Lessons from the brain](#lessons-from-the-brain)). For
 git commands that can rewrite the tree it runs `git status`. It makes no network call to
 decide and keeps nothing between calls.
 
