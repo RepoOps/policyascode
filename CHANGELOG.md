@@ -12,6 +12,11 @@ All notable changes to this project are listed here. The format follows
   `allow`, where it used to say only enforced or advice. `test` prints a `warn` line for each deny or
   approval rule that a tool named in `applies_to` holds only as advice, and `test --strict` fails on
   each. A file that names no tool in `applies_to` is unaffected.
+- The `brain@1` rule pack. A file that lists it under `packs:` gets the prose a repository with a
+  `.claude/brain/` folder gives its agents, and one rule: a write to a file under `.claude/hooks/`
+  needs approval from `role:maintainer`, because those files run code at the start and end of every
+  session. A pack rule that requires approval now carries its own `approvers`, and they are part of
+  the pack's digest. A file that names no pack decides as before.
 
 ## [0.8.0] - 2026-12-26
 

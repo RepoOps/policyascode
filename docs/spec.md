@@ -108,7 +108,14 @@ An entry that is not `name@major`, names a pack the CLI does not ship, names a m
 does not ship, or repeats a pack is an error. `policyascode build` writes the name, major version
 and a digest of each pack's rules into `.policyascode/policy.json`.
 
-The one pack in this version is `deploys-only-through-the-deploy-workflow@1`. It denies a direct
+A pack rule whose effect is `require_approval` carries its own `approvers`, as any rule does.
+
+This version ships two packs. `brain@1` adds the prose a repository with a `.claude/brain/` folder
+gives its agents, and one rule: a write to a file under `.claude/hooks/` needs approval from
+`role:maintainer`, because those files run code at the start and end of every session. It leaves
+the brain pages to the file and its default.
+
+`deploys-only-through-the-deploy-workflow@1` denies a direct
 production deploy from a vendor CLI: `vercel` or `netlify deploy` with a production flag,
 `railway up`, `kubectl apply`, `helm upgrade`, `fly deploy`, `firebase deploy` and
 `wrangler deploy`. It names no deploy command of the repository's own, so that command matches no
