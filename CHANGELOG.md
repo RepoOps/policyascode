@@ -8,6 +8,12 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- An attack suite for the hook: `packages/cli/test/attacks/corpus.json` holds 111 bypass attempts
+  (operators, nesting, wrappers, spellings, force pushes, secret reads, protected writes, web and MCP
+  calls). Each is either blocked, and the hook must answer what the rule says or stricter, or a known
+  limit that the guide names, and the hook must answer nothing. A limit the hook starts to catch fails
+  the test until the case moves to blocked. The release workflow runs the tests before it publishes, so
+  a case that stops being blocked stops a release.
 - `policyascode coverage` reads the local Claude Code and Codex session logs for this repository and
   reports, per tool, how many actions a rule the tool enforces decided, how many an allow rule did, how
   many a rule the tool holds only as advice did, and how many the default or no rule did, with the most
