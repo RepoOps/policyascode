@@ -1,7 +1,7 @@
 {
   "about": "Facts about the PromptReports products. Each line carries its evidence and whether that evidence checked on checked_at. \"cannot tell\" means it did not. A merged change is named, not linked, because the product repos are private. roster is the one product list every family site's footer reads: list the products whose footer is true, under their group's heading, and link the company's products_page for the rest. A roster product may carry an also list of { name, site }: show each as a small link under that product's name. An also entry is not a product, so it never adds to the product count. message holds the family line, each site's job, the story order and the family plans every home page and llms.txt reads; glossary holds the shared words. One field per fact: a product's state is products[].status, a use case's state is use_cases[].state, and which products accept the PromptReports ID agent token is id_for_agents.accepted_today (id_for_agents.state and label say it for the whole family).",
-  "checked_at": "2026-12-17",
-  "claims_sha256": "f2048e8625d7bac33c4a071e51cb539ed4e6a14c98723b9c95f90f66923cdc7f",
+  "checked_at": "2026-12-19",
+  "claims_sha256": "041181f0f01c47ec912c707bff05a06c56814ff43956a4e43e0ec9139e2fbf2a",
   "roster": {
     "company": {
       "name": "PromptReports",
@@ -1739,8 +1739,8 @@
     {
       "id": "metering",
       "name": "Paid plans: workflow requests counted and billed per user",
-      "label": "Built, switching on: checkout opens when the platform billing account is set up",
-      "state": "switching on",
+      "label": "Live: on 2026-12-18 a paid plan was bought with a live card, billed $25 for one user, and the billing page showed a pool of 100 workflow requests",
+      "state": "live",
       "since": "2026-11-11",
       "evidence": [
         {
@@ -1748,6 +1748,14 @@
           "label": "promptcompute.ai #255, merged 2026-11-11",
           "ok": true,
           "date": "2026-11-11",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai docs/stripe-family-billing.md",
+          "quote": "Paid plans are open on the hub from 2026-12-18",
+          "ok": true,
+          "date": null,
           "url": null
         }
       ]
@@ -3154,8 +3162,8 @@
     {
       "id": "id-agent-tokens-everywhere",
       "name": "Every product accepts the ID's agent token",
-      "label": "Built in every product, each switching it on",
-      "state": "switching on",
+      "label": "Every product accepts it: the daily agent journey check read all seven products live in its run of 2026-12-19 (01:12 UTC)",
+      "state": "live",
       "since": null,
       "evidence": [
         {
@@ -3285,7 +3293,7 @@
       "name": "RepoOps accepts the ID agent token",
       "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
       "state": "live",
-      "since": "2026-12-17",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3313,9 +3321,9 @@
         },
         {
           "kind": "journey",
-          "label": "Agent journey check: repoops read passed 2026-12-17",
+          "label": "Agent journey check: repoops read passed 2026-12-19",
           "ok": true,
-          "date": "2026-12-17",
+          "date": "2026-12-19",
           "url": null
         }
       ]
@@ -3325,7 +3333,7 @@
       "name": "PromptCompute accepts the ID agent token",
       "label": "MCP_ID_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
       "state": "live",
-      "since": "2026-12-17",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3353,9 +3361,9 @@
         },
         {
           "kind": "journey",
-          "label": "Agent journey check: promptcompute read passed 2026-12-17",
+          "label": "Agent journey check: promptcompute read passed 2026-12-19",
           "ok": true,
-          "date": "2026-12-17",
+          "date": "2026-12-19",
           "url": null
         }
       ]
@@ -3363,9 +3371,9 @@
     {
       "id": "id-agent-token-contextfile",
       "name": "ContextFile accepts the ID agent token",
-      "label": "PROMPTREPORTS_ID_AGENTS on since 2026-11-16; reads live once the daily agent journey check passes",
-      "state": "switching on",
-      "since": null,
+      "label": "PROMPTREPORTS_ID_AGENTS on since 2026-11-16; the daily agent journey check read it live on 2026-12-19 (01:12 UTC run)",
+      "state": "live",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3390,6 +3398,13 @@
           "ok": true,
           "date": null,
           "url": null
+        },
+        {
+          "kind": "journey",
+          "label": "Agent journey check: contextfile read passed 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
         }
       ]
     },
@@ -3398,7 +3413,7 @@
       "name": "SalesasCode accepts the ID agent token",
       "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
       "state": "live",
-      "since": "2026-12-17",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3426,9 +3441,9 @@
         },
         {
           "kind": "journey",
-          "label": "Agent journey check: salesascode read passed 2026-12-17",
+          "label": "Agent journey check: salesascode read passed 2026-12-19",
           "ok": true,
-          "date": "2026-12-17",
+          "date": "2026-12-19",
           "url": null
         }
       ]
@@ -3438,7 +3453,7 @@
       "name": "CommitOps accepts the ID agent token",
       "label": "PROMPTREPORTS_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
       "state": "live",
-      "since": "2026-12-17",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3466,9 +3481,9 @@
         },
         {
           "kind": "journey",
-          "label": "Agent journey check: commitops read passed 2026-12-17",
+          "label": "Agent journey check: commitops read passed 2026-12-19",
           "ok": true,
-          "date": "2026-12-17",
+          "date": "2026-12-19",
           "url": null
         }
       ]
@@ -3478,7 +3493,7 @@
       "name": "AI Source of Truth accepts the ID agent token",
       "label": "AISOT_PRID_AGENT_TOKENS on since 2026-11-16; the daily agent journey check read it live on 2026-12-17",
       "state": "live",
-      "since": "2026-12-17",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3506,9 +3521,9 @@
         },
         {
           "kind": "journey",
-          "label": "Agent journey check: aisot read passed 2026-12-17",
+          "label": "Agent journey check: aisot read passed 2026-12-19",
           "ok": true,
-          "date": "2026-12-17",
+          "date": "2026-12-19",
           "url": null
         }
       ]
@@ -3518,7 +3533,7 @@
       "name": "PromptReports accepts the ID agent token",
       "label": "FAMILY_MCP_ID_AGENT_TOKENS on: the family MCP takes the token (checked 2026-12-03); the daily agent journey check read it live on 2026-12-17",
       "state": "live",
-      "since": "2026-12-17",
+      "since": "2026-12-19",
       "evidence": [
         {
           "kind": "file",
@@ -3538,9 +3553,9 @@
         },
         {
           "kind": "journey",
-          "label": "Agent journey check: promptreports read passed 2026-12-17",
+          "label": "Agent journey check: promptreports read passed 2026-12-19",
           "ok": true,
-          "date": "2026-12-17",
+          "date": "2026-12-19",
           "url": null
         }
       ]
@@ -3714,6 +3729,513 @@
           "label": "repo-dashboard #7882, merged 2026-11-24",
           "ok": true,
           "date": "2026-11-24",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-agent-sessions",
+      "name": "A signed session id for each AI coding session, and a Sessions page where a person ends one (wp-233)",
+      "label": "Built, off until ID_AGENT_SESSIONS is on at the ID and REPOOPS_ID_SESSIONS is on at RepoOps: the ID issues, checks and ends a signed session id, RepoOps start_task_session checks it offline against the ID's public keys, and the Sessions page lists a person's sessions and ends one. No production read has seen one issued",
+      "state": "built",
+      "since": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1902, merged 2026-12-18",
+          "ok": true,
+          "date": "2026-12-18",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1904, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1907, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1917, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8900, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/v1/agent-sessions/route.ts",
+          "quote": "404 unless ID_AGENT_SESSIONS=on.",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "repo-dashboard lib/id-session.mjs",
+          "quote": "export const ID_SESSIONS_ENV = \"REPOOPS_ID_SESSIONS\";",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-workload-access",
+      "name": "An owner lists which repository, branch and workflow may get a short token, and a CI job gets one with no stored key (wp-233)",
+      "label": "Built: the guide to GitHub Actions workload identity and the Workload access page are merged, behind ID_OUTSIDE_AGENTS. Nothing is allowed until an owner lists it. The page passed three independent security reviews, and no GitHub Actions job has been seen to use it in production",
+      "state": "built",
+      "since": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1915, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1918, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai docs/workload-identity-github.md",
+          "quote": "A build or deploy job can get a token from PromptReports ID for one named action, with no API key in the repository's secrets.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-agent-card",
+      "name": "A signed public card for each public agent, and the key set that checks it (wp-233)",
+      "label": "Built, off until ID_AGENT_CARDS is on: the card and its key set are merged, and the agent's owner opts in with a name, saves a new name or withdraws on the Agent cards page in the app, which needs a step-up check from the last six hours. The card names a person only on opt-in, and only public agents with a live public handle get a card. No production read has seen a card issued",
+      "state": "built",
+      "since": "2026-12-21",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1920, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1972, merged 2026-12-21",
+          "ok": true,
+          "date": "2026-12-21",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/lib/id/agent-card.ts",
+          "quote": "return (env.ID_AGENT_CARDS ?? \"\").trim().toLowerCase() === \"on\";",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/prapp/agent-cards/actions.ts",
+          "quote": "these answer 404, unless ID_AGENT_CARDS=on.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-accept-token-guide",
+      "name": "A guide and a sample for an MCP server author to accept the ID agent token (wp-233)",
+      "label": "Built: the one page guide and a sample server with its test are merged in the PromptCompute repository, and the page at promptreports.ai/id/accept-agent-token/ shows the guide. The family MCP kit that holds the sample is not published to a registry yet, and no outside server accepts the token yet",
+      "state": "built",
+      "since": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1909, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai docs/accept-the-agent-token.md",
+          "quote": "A thief who copies the token has no key, so the proof fails.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-verify-package",
+      "name": "An open verifier package that checks an agent card, a session id and an agent token offline (wp-233)",
+      "label": "Built, not yet published: the package, named @promptreports/id-verify, is merged in the PromptCompute repository with a test that installs it and verifies a sample offline. It is not on a registry, and it does not check live revocation or DPoP proofs",
+      "state": "built",
+      "since": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1923, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1942, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai packages/id-verify/package.json",
+          "quote": "\"name\": \"@promptreports/id-verify\",",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-offline-session",
+      "name": "A local session id when the desktop app cannot reach the ID, swapped for the real one on reconnect (wp-233)",
+      "label": "Built, off until REPOOPS_ID_SESSIONS is on at RepoOps: with no network the app mints a local id marked unverified, and a later call with a checked session token renames its records to the real id. A local id is never accepted as an ID session id. No production read has seen one",
+      "state": "built",
+      "since": "2026-12-20",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8917, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8931, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "repo-dashboard lib/local-session-id.mjs",
+          "quote": "A local id is marked unverified.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-session-records",
+      "name": "The session id on commits, brain entries and approval requests (wp-233)",
+      "label": "Built, off until REPOOPS_ID_SESSIONS is on at RepoOps: start_task_session adds a Session-Id trailer for a commit, and brain entries, local proposals and approval requests name the session the ID issued. No production read has seen one",
+      "state": "built",
+      "since": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8905, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8910, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8930, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "repo-dashboard lib/mcp/promise-task-tools.mjs",
+          "quote": "id_session: idSession",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-signed-grants",
+      "name": "A signed grant with a spend cap, a scope and an end time, that a person issues and revokes (wp-233)",
+      "label": "Built, off until ID_SIGNED_GRANTS is on: a person issues a grant and revokes it, and a My grants page at /agents/grants in the app lists the grants that person signed and revokes one. Anyone can check a grant with no account on the public check page. Nothing spends under a grant yet, because no route calls the spend check",
+      "state": "built",
+      "since": "2026-12-21",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1939, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1946, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1994, merged 2026-12-21",
+          "ok": true,
+          "date": "2026-12-21",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai docs/id-signed-grants.md",
+          "quote": "Nothing calls it from an existing route yet.",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/prapp/agents/grants/page.tsx",
+          "quote": "404 unless ID_SIGNED_GRANTS=on, as the ID's own grant check is; off, nothing else changes.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-grant-check",
+      "name": "A public page that checks a signed grant with no account (wp-233)",
+      "label": "Built, off until ID_SIGNED_GRANTS is on at the ID: paste a signed grant at promptreports.ai/id/check-grant/, or at the ID's own check page, to read valid, expired, over the cap or revoked, with its scope, cap, what is left and when it ends. The answer names no person, org or agent, and the page says so when the check cannot be reached. A revoked grant shows the day only when its grantor revoked it. No production read has seen a grant checked",
+      "state": "built",
+      "since": "2026-12-20",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1977, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1968, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "PromptReports #1587, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "PromptReports src/lib/id-check-grant.mjs",
+          "quote": "export const CHECK_PATH = \"/id/check-grant/\";",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/id/check-grant/page.tsx",
+          "quote": "404 unless ID_SIGNED_GRANTS=on, like the check route it answers from.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-scope-widening",
+      "name": "An owner or admin adds or widens an agent's scopes on the agent's Access page (wp-233)",
+      "label": "Built: an owner or admin adds or widens what an agent may do on its Access page in two steps, a preview in plain words and then a confirmation that needs a passkey check from the last 5 minutes, and a member or developer sees the list read only. The page has no switch of its own, because the ID's own agent page already offers the control. No production read has seen a scope widened here",
+      "state": "built",
+      "since": "2026-12-21",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1931, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1943, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1979, merged 2026-12-21",
+          "ok": true,
+          "date": "2026-12-21",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/lib/id/agent-scopes.ts",
+          "quote": "if (need === \"owner_admin\") return role === \"owner\" || role === \"admin\";",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/prapp/agents/[id]/access/page.tsx",
+          "quote": "drawn in the app; no switch of its own.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-connections-page",
+      "name": "A Connections page where an owner or admin sees the apps signed in through the ID and widens one (wp-233)",
+      "label": "Built, off until ID_ACCESS_SELF is on: the Connections page lists the apps a person signed in to through the ID, live, ended and expired, with what each may do and when it was last used, and an owner or admin widens a live one in two steps. A developer or member sees who to ask and no list. No production read has seen it used",
+      "state": "built",
+      "since": "2026-12-20",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1944, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1971, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/prapp/account/connections/page.tsx",
+          "quote": "404 unless ID_ACCESS_SELF=on, the switch for a",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-workflow-credentials",
+      "name": "One credential for one workflow, approved once, listed and revocable (wp-233)",
+      "label": "Built, off until WORKFLOW_CREDENTIALS is on: an owner or admin approves the credential once on the workflow's credential panel, the Keys page and the workflow page list it, and either one revokes it. The credential covers any run by the named agent, not only that workflow, and the panel says so. Revoking one credential does not end a run that uses another credential the same agent holds for the same product. A database test approves once and runs a workflow with no manual key, and a test that skips the approval finds nothing issued. No production read has seen one issued",
+      "state": "built",
+      "since": "2026-12-21",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1945, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1970, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1973, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #2006, merged 2026-12-21",
+          "ok": true,
+          "date": "2026-12-21",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/lib/id/workflow-credentials.ts",
+          "quote": "Off unless WORKFLOW_CREDENTIALS=on.",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai apps/web/src/app/prapp/workflows/[id]/credential/page.tsx",
+          "quote": "404 unless WORKFLOW_CREDENTIALS=on; off, nothing else changes.",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "id-aisot-agent-card",
+      "name": "An AI Source of Truth record page shows who stands behind the agent (wp-233)",
+      "label": "Built, off until AISOT_SHOW_AGENT_CARD is on at AI Source of Truth: a record of an agent version checks the agent's card at the ID on the server and shows the result. The ID's own ID_AGENT_CARDS switch is also off",
+      "state": "built",
+      "since": "2026-12-20",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "aisourceoftruth #569, merged 2026-12-19",
+          "ok": true,
+          "date": "2026-12-19",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "aisourceoftruth #570, merged 2026-12-20",
+          "ok": true,
+          "date": "2026-12-20",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "aisourceoftruth src/read/agent-card-block.ts",
+          "quote": "return env.AISOT_SHOW_AGENT_CARD?.trim().toLowerCase() === \"on\";",
+          "ok": true,
+          "date": null,
           "url": null
         }
       ]
@@ -4743,7 +5265,7 @@
         {
           "kind": "file",
           "label": "PromptReports src/pages/trust/index.astro",
-          "quote": "A packet your reviewer <em>can check.</em>",
+          "quote": "A packet your reviewer can check.",
           "ok": true,
           "date": null,
           "url": null
@@ -4760,9 +5282,9 @@
     {
       "id": "gap-task-id",
       "name": "One task id carried by every product",
-      "label": "One run id across products: the runner sends each run's id with every step, and RepoOps, CommitOps, SalesasCode, ContextFile and AI Source of Truth keep it on the family audit event",
-      "state": "built",
-      "since": "2026-11-12",
+      "label": "On in production: on 2026-12-17 a workflow run's id was found on the family audit events of RepoOps, CommitOps, SalesasCode, ContextFile and AI Source of Truth at the hub",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "change",
@@ -4797,6 +5319,27 @@
           "label": "aisourceoftruth #294, merged 2026-11-12",
           "ok": true,
           "date": "2026-11-12",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8834, merged 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "commitops #445, merged 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "ContextFile #834, merged 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
           "url": null
         }
       ]
@@ -5389,15 +5932,36 @@
     {
       "id": "incident-to-session",
       "name": "A production error traced to the release, PR and agent session behind it",
-      "label": "A production error traced to the release, PR and agent session behind it: built",
-      "state": "built",
-      "since": "2026-11-10",
+      "label": "A production error traced to the release, PR and agent session behind it: live on the desktop app only",
+      "state": "live",
+      "since": "2026-12-17",
       "evidence": [
         {
           "kind": "change",
           "label": "repo-dashboard #7213, merged 2026-11-10",
           "ok": true,
           "date": "2026-11-10",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8820, merged 2026-12-16",
+          "ok": true,
+          "date": "2026-12-16",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8826, merged 2026-12-16",
+          "ok": true,
+          "date": "2026-12-16",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "repo-dashboard #8833, merged 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
           "url": null
         }
       ]
@@ -5927,6 +6491,44 @@
           "label": "promptcompute.ai #302, merged 2026-11-12",
           "ok": true,
           "date": "2026-11-12",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "agent-connection-grants",
+      "name": "A person lends one connection to one agent, and an agent may only ask (wp-226)",
+      "label": "Built, off until AGENT_CONNECTION_GRANTS is on for the web app and the family MCP host: the grant check at run start and at every step, the grant form, the request tool and the page where a person answers are merged. The switch is on for the api and the runner, so a person cannot lend yet, and no run has been seen to use a grant in production",
+      "state": "built",
+      "since": "2026-12-17",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1807, merged 2026-12-16",
+          "ok": true,
+          "date": "2026-12-16",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1841, merged 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1856, merged 2026-12-17",
+          "ok": true,
+          "date": "2026-12-17",
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "promptcompute.ai packages/connections/src/agent-grants.ts",
+          "quote": "return (env.AGENT_CONNECTION_GRANTS ?? \"\").trim().toLowerCase() === \"on\";",
+          "ok": true,
+          "date": null,
           "url": null
         }
       ]
@@ -6784,8 +7386,8 @@
     {
       "id": "toolsets",
       "name": "One MCP address per job, with only the tools that job needs (wp-138)",
-      "label": "Built, off until JOB_TOOLSETS is on: the address per toolset, its overrides, instructions, call limits and ledger record, and the six starters. The policy check on save, the sign-in link and the editor page are not built yet",
-      "state": "built",
+      "label": "Live: the address per toolset, its overrides, instructions, call limits and ledger record, and the six starters. JOB_TOOLSETS is on in production and the code-loop toolset is published. The policy check on save and the sign-in link are not built yet",
+      "state": "live",
       "since": "2026-12-04",
       "evidence": [
         {
@@ -6855,7 +7457,7 @@
         {
           "kind": "file",
           "label": "promptcompute.ai packages/family-host/src/toolset-host.ts",
-          "quote": "if (!jobToolsetsOn(d.env)) return problemResponse(404, \"toolsets-off\", \"Toolsets are off\", \"This host serves no toolset addresses: JOB_TOOLSETS is off.\", \"job_toolsets_off\");",
+          "quote": "if (!jobToolsetsOn(d.env))",
           "ok": true,
           "date": null,
           "url": null
@@ -7067,14 +7669,51 @@
     {
       "id": "undo-price",
       "name": "Every action type carries the price of undoing it, and the gate follows the price (wp-142)",
+      "label": "Live: every action type carries an undo price (one click, cleanup or none) from a reviewed table, and the approval gate follows it. UNDO_PRICE_GATES is on in production",
+      "state": "live",
+      "since": "2026-12-05",
+      "evidence": [
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1055, merged 2026-11-29",
+          "ok": true,
+          "date": "2026-11-29",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1090, merged 2026-11-29",
+          "ok": true,
+          "date": "2026-11-29",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1323, merged 2026-12-04",
+          "ok": true,
+          "date": "2026-12-04",
+          "url": null
+        },
+        {
+          "kind": "change",
+          "label": "promptcompute.ai #1357, merged 2026-12-05",
+          "ok": true,
+          "date": "2026-12-05",
+          "url": null
+        }
+      ]
+    },
+    {
+      "id": "job-gates",
+      "name": "One file in the repo says what each job must read, run and report, and the hooks hold agents to it (wp-143)",
       "label": "Planned",
       "state": "planned",
       "since": null,
       "evidence": []
     },
     {
-      "id": "job-gates",
-      "name": "One file in the repo says what each job must read, run and report, and the hooks hold agents to it (wp-143)",
+      "id": "repo-tells-agents",
+      "name": "A repo's verify skill, its three principles files and the skill name in the commit stamp are what an agent reads and writes (wp-242)",
       "label": "Planned",
       "state": "planned",
       "since": null,
@@ -7439,6 +8078,55 @@
       "evidence": []
     },
     {
+      "id": "terraform-provider-built",
+      "name": "The Terraform provider for an org's settings is written, tested against a fake API, and not released (wp-185)",
+      "label": "Built, not released: resources for the approval policy, org policy, toolsets, allowed hosts, spending policies, teams, team members and workflows, and a data source for each, are in a private repository. The acceptance tests ran against an in-memory fake of the config API and none against a real test org; the release workflow is untested and needs the owner's GPG key; model key allowances, gate defaults and connection references are not built; CONFIG_API goes on for the house org only first, and no registry lists the provider",
+      "state": "built",
+      "since": null,
+      "evidence": [
+        {
+          "kind": "file",
+          "label": "terraform-provider-promptreports internal/provider/provider.go",
+          "quote": "NewAllowedHostsResource, NewToolsetResource, NewApprovalPolicyResource, NewOrgPolicyResource,",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "terraform-provider-promptreports README.md",
+          "quote": "Use an organization API key. An agent token can read, so it can plan, but the config API refuses its writes.",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "terraform-provider-promptreports README.md",
+          "quote": "Acceptance tests against a real test org (wp-185 3.5) are not built yet.",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "terraform-provider-promptreports docs/release.md",
+          "quote": "The first tag cannot be tested without the key.",
+          "ok": true,
+          "date": null,
+          "url": null
+        },
+        {
+          "kind": "file",
+          "label": "terraform-provider-promptreports examples/buyer-a/main.tf",
+          "quote": "resource \"promptreports_approval_policy\" \"default\" {",
+          "ok": true,
+          "date": null,
+          "url": null
+        }
+      ]
+    },
+    {
       "id": "developer-portal-plugins",
       "name": "Agents and approvals in Backstage and Insomnia (wp-186)",
       "label": "Planned",
@@ -7578,7 +8266,7 @@
     },
     {
       "id": "policyascode-cli",
-      "name": "POLICY.md and the policyascode CLI, free and open source (wp-201)",
+      "name": "POLICY.md and the PolicyasCode CLI, free and open source (wp-201)",
       "label": "Live",
       "state": "live",
       "since": null,
@@ -7910,16 +8598,24 @@
       "state": "planned",
       "since": null,
       "evidence": []
+    },
+    {
+      "id": "wf-deal-brief",
+      "name": "Deal brief",
+      "label": "Planned",
+      "state": "planned",
+      "since": null,
+      "evidence": []
     }
   ],
   "cosigners": {
     "source": "https://aisourceoftruth.com/status.json",
     "read_ok": true,
-    "checked_at": "2026-12-17",
+    "checked_at": "2026-12-19",
     "outside_count": 0,
     "quorum": 2,
     "block": true,
-    "checkpoint_day": "2026-12-17",
+    "checkpoint_day": "2026-12-18",
     "cosigners": [],
     "proves_allowed": false
   },
@@ -8812,19 +9508,18 @@
     ]
   },
   "id_for_agents": {
-    "state": "switching on",
-    "label": "Accepted by RepoOps, PromptCompute, SalesasCode, CommitOps, AI Source of Truth and PromptReports; built in the rest, each switching it on",
+    "state": "live",
+    "label": "Accepted by every product",
     "accepted_today": [
       "RepoOps",
       "PromptCompute",
+      "ContextFile",
       "SalesasCode",
       "CommitOps",
       "AI Source of Truth",
       "PromptReports"
     ],
-    "switching_on": [
-      "ContextFile"
-    ],
+    "switching_on": [],
     "source": "promptcompute.ai docs/promptreports-id.md (Issuer and endpoints, The family MCP resource, Agent tokens for family products), packages/approvals/src/product-tokens.ts, and https://accounts.promptreports.ai/.well-known/promptreports-agent-audiences.json, read 2026-11-14",
     "issuer": "https://accounts.promptreports.ai",
     "discovery": "https://accounts.promptreports.ai/.well-known/openid-configuration",
@@ -9531,6 +10226,13 @@
       "line": "wf-launch-a-product",
       "state": "planned",
       "page_url": "https://promptreports.ai/use-cases/launch-a-product/"
+    },
+    {
+      "id": "deal-brief",
+      "title": "Deal brief",
+      "line": "wf-deal-brief",
+      "state": "planned",
+      "page_url": "https://promptreports.ai/use-cases/deal-brief/"
     }
   ],
   "glossary": {
