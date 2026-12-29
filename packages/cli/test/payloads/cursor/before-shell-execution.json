@@ -1,0 +1,15 @@
+{
+  "_source": "documentation: field list and example, https://docs.grok.com/build/agents-window/hooks (Grok Build's copy of the Cursor hooks format; cursor.com/docs/agent/hooks redirects there), read 2026-12-18; common fields as in the after-hook fixtures (not captured: Cursor is a GUI app and was not run)",
+  "conversation_id": "conv_1",
+  "generation_id": "gen_1",
+  "model": "auto",
+  "hook_event_name": "beforeShellExecution",
+  "cursor_version": "3.0.0",
+  "workspace_roots": [
+    "/Users/dev/repo"
+  ],
+  "user_email": "dev@example.com",
+  "command": "npm publish",
+  "cwd": "/Users/dev/repo",
+  "sandbox": false
+}

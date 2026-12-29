@@ -74,7 +74,7 @@ export function cursorCall(input: HookInput, projectDir: string | undefined): { 
   switch (input.hook_event_name) {
     case 'beforeShellExecution': {
       const command = str(input.command);
-      if (!command) return undefined;
+      if (!command) return { error: 'policyascode: Cursor sent a shell event with no readable command, so POLICY.md was not checked against it. The event may have changed shape: update policyascode, or check the call yourself.' };
       return { call: { ...base, tool_name: 'Bash', tool_input: { command }, ...(str(input.cwd) ? { cwd: input.cwd } : {}) }, canAsk: true };
     }
     case 'beforeMCPExecution': {
