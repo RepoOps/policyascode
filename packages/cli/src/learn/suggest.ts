@@ -306,7 +306,7 @@ export function appendSection(text: string, list: Suggestion[]): string {
 }
 
 /** Undefined when the suggestion, appended to the policy, loads cleanly and passes its tests. */
-function check(s: Suggestion, policyText: string | undefined, file: string, cwd: string): string | undefined {
+export function check(s: Suggestion, policyText: string | undefined, file: string, cwd: string): string | undefined {
   const base = policyText ?? '---\npolicy: learn\ndefault:\n  effect: auto_approve\n---\n';
   const text = appendSection(base, [s]);
   const entry = resolve(cwd, file).toLowerCase();

@@ -16,7 +16,8 @@
  * carries `cursor_version`, the camelCase event name or a Cursor tool name), the Cursor adapter
  * answers in Cursor's format instead.
  */
-import { check, failed, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
+import { check, failed, gitRoot, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
+import { noteFor } from './lessons.js';
 import { runCursorHook } from './cursor.js';
 import type { Refusal } from './report.js';
 
@@ -25,8 +26,11 @@ export * from './core.js';
 export interface HookOutput {
   hookSpecificOutput: {
     hookEventName: 'PreToolUse';
-    permissionDecision: 'deny' | 'ask';
-    permissionDecisionReason: string;
+    /** Absent when the hook only adds a note from a lesson. */
+    permissionDecision?: 'deny' | 'ask';
+    permissionDecisionReason?: string;
+    /** Notes from the repository's brain: lessons a person turned on that match this call. */
+    additionalContext?: string;
   };
 }
 
@@ -95,7 +99,13 @@ export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
   try {
     if (input.hook_event_name !== undefined && input.hook_event_name !== 'PreToolUse') return { out: '' };
     const v = check(input, opts);
-    const out = forMode(v ? toOutput(v) : undefined, input.permission_mode);
+    const decided = forMode(v ? toOutput(v) : undefined, input.permission_mode);
+    // wp-201 21.13: lessons a person turned on that match this call go to the agent as a note. They
+    // never change the answer.
+    const inputCwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
+    const root = opts.cwd ?? opts.projectDir ?? (inputCwd ? gitRoot(inputCwd) ?? inputCwd : undefined) ?? process.cwd();
+    const note = noteFor(input, root, opts.caseInsensitive !== undefined ? { caseInsensitive: opts.caseInsensitive } : {});
+    const out: HookOutput | undefined = note ? { hookSpecificOutput: { hookEventName: 'PreToolUse', ...(decided?.hookSpecificOutput ?? {}), additionalContext: note } } : decided;
     if (!out) return { out: '' };
     const denied = out.hookSpecificOutput.permissionDecision === 'deny';
     const refusal: Refusal | undefined =

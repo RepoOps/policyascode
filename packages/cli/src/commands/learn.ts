@@ -3,12 +3,15 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
 import { scanLogs } from '../learn/logs.js';
+import { staleAllows, suggestAllows } from '../learn/allow.js';
 import { appendSection, renderSuggestions, suggest, SECTION_HEADING } from '../learn/suggest.js';
 import { loadSource, resolveSource, type CommandOptions } from './shared.js';
 
 export interface LearnOptions extends CommandOptions {
   /** Read sessions from the last this many days. Default 14. */
   days?: number;
+  /** Also suggest allow rules for commands a person approved often. */
+  allow?: boolean;
   /** Add the suggestions to POLICY.md. Without it, learn only prints. */
   write?: boolean;
   /** Where the session logs live. Default: the home folder. */
@@ -53,7 +56,16 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   io.out(read.length ? `read ${read.join(' and ')}: ${scan.calls} tool calls` : 'found none');
   io.out('Session logs are read on this machine. Nothing is sent.');
 
-  const { suggestions, dropped, secrets } = suggest(scan.actions, usable, text, file, opts.cwd);
+  const found = suggest(scan.actions, usable, text, file, opts.cwd);
+  const { secrets } = found;
+  let { suggestions, dropped } = found;
+  if (opts.allow) {
+    const allows = suggestAllows(scan.actions, usable, text, file, opts.cwd);
+    suggestions = [...suggestions, ...allows.suggestions];
+    dropped = [...dropped, ...allows.dropped];
+  }
+  // A learned allow rule is bound to the script it was approved for; say when the script has changed.
+  if (text) for (const w of staleAllows(text, opts.cwd)) io.out(`warning: ${w}`);
   const secretNote = secrets ? `left out ${secrets} action${secrets === 1 ? '' : 's'} that looked like ${secrets === 1 ? 'it' : 'they'} held a secret (a key, a token or a password); nothing from ${secrets === 1 ? 'it' : 'them'} is shown or written` : undefined;
   if (suggestions.length === 0) {
     io.out('');
