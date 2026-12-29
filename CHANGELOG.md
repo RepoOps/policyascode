@@ -8,6 +8,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `learn --allow` also suggests an `auto_approve` rule for a command a person approved 5 or more times in
+  at least 2 sessions on at least 2 days and never turned down. It learns only one plain command whose
+  whole line fits a closed list of safe shapes, writes the exact line and never a prefix, puts the rule
+  after every deny and approval rule, binds `npm test` and `npm run` checks to the hash of the
+  `package.json` script, and warns on later runs when that script changed.
 - An attack suite for the hook: `packages/cli/test/attacks/corpus.json` holds 111 bypass attempts
   (operators, nesting, wrappers, spellings, force pushes, secret reads, protected writes, web and MCP
   calls). Each is either blocked, and the hook must answer what the rule says or stricter, or a known

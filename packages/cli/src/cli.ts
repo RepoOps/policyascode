@@ -153,6 +153,7 @@ Options:
                      for Anthropic; OpenAI needs --model)
   --days <n>         learn and coverage: read sessions from the last n days (default 14)
   --write            learn, say and scan: add the rules to POLICY.md
+  --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
@@ -185,6 +186,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
         strict: { type: 'boolean' },
+        allow: { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
         'hook-fail-open': { type: 'boolean' },
         'cursor-hook': { type: 'boolean' },
@@ -251,6 +253,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan') {
     io.err('error: --write works with learn, say and scan');
+    return 1;
+  }
+  if (values.allow && command !== 'learn') {
+    io.err('error: --allow works with learn');
     return 1;
   }
   if (values.strict && command !== 'test') {
@@ -446,7 +452,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     }
     case 'learn': {
       const { learnCommand } = await import('./commands/learn.js');
-      return learnCommand({ ...opts, ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write) });
+      return learnCommand({ ...opts, ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write), allow: Boolean(values.allow) });
     }
     case 'conformance': {
       const { conformanceCommand } = await import('./commands/conformance.js');
