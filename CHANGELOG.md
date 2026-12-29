@@ -8,6 +8,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `policyascode coverage` reads the local Claude Code and Codex session logs for this repository and
+  reports, per tool, how many actions a rule the tool enforces decided, how many an allow rule did, how
+  many a rule the tool holds only as advice did, and how many the default or no rule did, with the most
+  common actions among the last. It prints counts and names, never a command, path or file content,
+  and sends nothing. `--days` and `--json` work with it.
 - The `build` table says how each tool holds each rule: `hook`, `entry`, `hook+entry`, `advice` or
   `allow`, where it used to say only enforced or advice. `test` prints a `warn` line for each deny or
   approval rule that a tool named in `applies_to` holds only as advice, and `test --strict` fails on

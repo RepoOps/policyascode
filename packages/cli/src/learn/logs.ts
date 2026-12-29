@@ -45,6 +45,8 @@ export interface ScanOptions {
   since: Date;
   /** Bytes read at a time from each log. Default CHUNK_BYTES; tests set a small one. */
   chunkBytes?: number;
+  /** Keep every action, not only the ones that may be risky or that someone was asked about. `coverage` reads this way. */
+  all?: boolean;
 }
 
 /** Folders on the way down that hold .jsonl files, up to a few levels deep. */
@@ -233,7 +235,7 @@ export function scanClaudeCode(opts: ScanOptions, scan: LogScan): void {
       if (!counted) scan.sessions['claude-code'] = (scan.sessions['claude-code'] ?? 0) + 1;
       counted = true;
       scan.calls++;
-      if (outcome === 'ran' && !mayBeRisky(call.tool, call.input)) return;
+      if (outcome === 'ran' && !opts.all && !mayBeRisky(call.tool, call.input)) return;
       for (const a of toActions(call.tool, call.input, call.cwd, opts.root)) {
         scan.actions.push({ agent: 'claude-code', session: call.session, call: scan.calls, ...(call.time ? { time: call.time } : {}), ...a, outcome, ...(by ? { by } : {}) });
       }
@@ -314,13 +316,13 @@ export function scanCodex(opts: ScanOptions, scan: LogScan): void {
         if (!command) continue;
         const status = String(item.status ?? '');
         if (/declin|reject|denied/i.test(status)) outcome = 'rejected';
-        if (outcome === 'ran' && !mayBeRisky('Bash', { command })) {
+        if (outcome === 'ran' && !opts.all && !mayBeRisky('Bash', { command })) {
           count();
           continue;
         }
         found = toActions('Bash', { command }, cwd, opts.root);
       } else if (item.type === 'FileChange' && item.changes && typeof item.changes === 'object') {
-        if (!Object.keys(item.changes as object).some((path) => mayBeRisky('Write', { file_path: path }))) {
+        if (!opts.all && !Object.keys(item.changes as object).some((path) => mayBeRisky('Write', { file_path: path }))) {
           count();
           continue;
         }

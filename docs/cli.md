@@ -376,6 +376,34 @@ with a random looking part, and says how many it dropped. Logs of any size are r
 line. With a `policy.config.ts`, copy the rules you want into it;
 `--write` only edits a `POLICY.md`.
 
+## coverage
+
+```sh
+policyascode coverage
+policyascode coverage --days 7 --json
+```
+
+`coverage` reads the Claude Code and Codex session logs on this machine for sessions that ran in
+this repository, and says what decided each action the agents took, for each tool:
+
+| Line | Meaning |
+|---|---|
+| decided by a rule the tool enforces | A deny or approval rule that a hook or a permission entry holds. |
+| allowed by a rule | A rule that allows the action. |
+| decided by a rule the tool holds only as advice | A deny or approval rule the tool gets as text only; see the `build` table. |
+| decided by the default | No rule named the action, so the policy's `default` did. |
+| decided by no rule | No rule and no default. |
+
+Under the table it lists the most common actions in the last three groups, so you can see where
+a rule is missing or where a rule is advice only. Run `policyascode learn` to get rules suggested
+for what the default decided. Unlike `learn`, `coverage` counts every action, not only the ones
+that may be risky or that someone was asked about.
+
+Nothing leaves the machine, and nothing printed holds a command, a path, a URL or file content.
+A shell command is named by its program and subcommand (`git status`), and a file action by its
+action key alone. `--json` prints the same counts as JSON. Flags: `--days <n>` (default 14), `--json`.
+It exits 0 whatever it finds, and 1 when the policy has errors.
+
 ## The policy as code: policy.config.ts
 
 Teams that would rather write the policy in TypeScript can put a `policy.config.ts` next to
