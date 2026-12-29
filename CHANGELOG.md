@@ -8,6 +8,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- The Claude Code hook hands a lesson back to the agent. A lesson in `.claude/brain/lessons/lessons.jsonl`
+  that has a `match` and that a person turned on (`"active": true`) is added, as a short quoted note in
+  `additionalContext`, to a tool call it matches. The hook never denies, asks or allows because of a
+  lesson. At most three lessons, 500 characters each, one line each. Claude Code only.
 - `learn --allow` also suggests an `auto_approve` rule for a command a person approved 5 or more times in
   at least 2 sessions on at least 2 days and never turned down. It learns only one plain command whose
   whole line fits a closed list of safe shapes, writes the exact line and never a prefix, puts the rule
