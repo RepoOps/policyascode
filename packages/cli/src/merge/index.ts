@@ -138,7 +138,7 @@ export function loadPolicy(entry: string, opts: LoadOptions = {}): MergedPolicy 
         }
         ids.set(b.id, p.file);
         const rule: MergedRule = {
-          ...pickRule({ id: b.id, match: { action: b.action, when: b.when }, effect: b.effect, risk: b.risk, note: b.note }),
+          ...pickRule({ id: b.id, match: { action: b.action, when: b.when }, effect: b.effect, ...(b.approvers ? { approvers: b.approvers } : {}), risk: b.risk, note: b.note }),
           file: p.file,
           policy: nameOf(p),
           loc: packLoc,

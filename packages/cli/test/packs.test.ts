@@ -224,3 +224,51 @@ describe('rule packs through the Claude Code hook', () => {
     }
   });
 });
+
+describe('rule packs: brain (wp-201 21.14)', () => {
+  const BRAIN_PACK = 'brain@1';
+  const write = (path: string) => ({ action: 'file.write', args: { path } });
+  const decideWrite = (text: string, path: string) => evaluate(policyFrom({ 'POLICY.md': text }), write(path));
+
+  it('asks a maintainer before a change to a session hook', () => {
+    const d = decideWrite(file({ packs: [BRAIN_PACK] }), '.claude/hooks/repoops-briefing.mjs');
+    expect(d.effect).toBe('require_approval');
+    expect(d.rule).toBe('brain-pack-hooks-need-approval');
+    expect(d.approvers).toEqual(['role:maintainer']);
+  });
+
+  it('leaves the brain pages and everything else to the file and its default', () => {
+    const text = file({ packs: [BRAIN_PACK] });
+    for (const path of ['.claude/brain/errors.md', '.claude/brain/lessons/lessons.jsonl', 'src/index.ts', '.claude/settings.json']) {
+      expect(decideWrite(text, path).effect, path).toBe('auto_approve');
+    }
+  });
+
+  it('changes nothing for a file that does not name the pack', () => {
+    expect(decideWrite(file(), '.claude/hooks/repoops-briefing.mjs').effect).toBe('auto_approve');
+  });
+
+  it('loads with the deploy pack, with no rule id in common', () => {
+    const p = policyFrom({ 'POLICY.md': file({ packs: [BRAIN_PACK, PACK] }) });
+    expect(errors(p)).toEqual([]);
+    expect(p.rules.map((r) => r.id)).toContain('brain-pack-hooks-need-approval');
+    expect(p.rules.map((r) => r.id)).toContain('deploy-pack-vercel-production');
+  });
+
+  it('lets a rule of the file that comes first decide for the hooks', () => {
+    const own = `- id: owner-edits-hooks
+  match:
+    action: file.write
+    when: "glob(args.path, '.claude/hooks/**')"
+  effect: auto_approve`;
+    expect(decideWrite(file({ packs: [BRAIN_PACK], rules: own }), '.claude/hooks/repoops-briefing.mjs').effect).toBe('auto_approve');
+  });
+
+  it("passes the pack's own tests and puts the rule and its approvers in the digest", () => {
+    const pack = PACKS.find((k) => k.name === 'brain')!;
+    const text = file({ packs: [BRAIN_PACK] });
+    for (const t of pack.tests) expect(evaluate(policyFrom({ 'POLICY.md': text }), { action: t.action, args: t.args }).effect, t.name).toBe(t.expect);
+    const changed = { ...pack, rules: pack.rules.map((r) => ({ ...r, approvers: ['role:owner'] })) };
+    expect(packDigest(changed)).not.toBe(packDigest(pack));
+  });
+});
