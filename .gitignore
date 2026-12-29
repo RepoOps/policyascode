@@ -9,6 +9,11 @@ dist/
 !/.claude/brain/
 /.claude/brain/sessions/
 /.claude/brain/dreams/
+/.claude/brain/claude-code-usage/
+/.claude/brain/incidents/
+/.claude/brain/perception/
+/.claude/brain/shipping-cadence/
+/.claude/brain/suggestion-outcomes/
 THIRD_PARTY_NOTICES.md
 packages/policyascode/policy.schema.json
 packages/policyascode/policy.schema.v0.1.json
