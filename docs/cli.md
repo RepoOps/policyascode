@@ -436,6 +436,41 @@ A shell command is named by its program and subcommand (`git status`), and a fil
 action key alone. `--json` prints the same counts as JSON. Flags: `--days <n>` (default 14), `--json`.
 It exits 0 whatever it finds, and 1 when the policy has errors.
 
+## sandbox
+
+```sh
+policyascode sandbox
+policyascode sandbox --write
+policyascode sandbox --json
+```
+
+`sandbox` turns the rules of a policy that name files or hosts exactly into Claude Code's Bash
+sandbox settings, so a script, a `make` target, an alias or a program a command starts, none of
+which the hook can read, meets the same limits at the operating system.
+
+| Rule | Sandbox setting |
+|---|---|
+| `file.write` deny, on a path, a folder prefix (`startsWith('secrets/')`) or a folder glob (`dir/**`) | `sandbox.filesystem.denyWrite` |
+| `file.read` deny, the same ways | `sandbox.filesystem.denyRead` |
+| `web.fetch` deny on exact hosts | `sandbox.network.deniedDomains` |
+| `web.fetch` allow on exact hosts | `sandbox.network.allowedDomains` |
+
+A rule the sandbox cannot hold is listed with the reason and stays with the hook, a permission
+entry or advice: a rule that asks (the sandbox cannot ask a person), a path with a wildcard or an
+absolute or parent path, a host pattern, and any shell, git or MCP rule. The settings turn the
+sandbox on (`sandbox.enabled`). Without `--write`, `sandbox` prints them. With `--write` it saves
+`.claude/sandbox.settings.json`, a file it owns and rewrites whole, and never touches
+`.claude/settings.json`. To use it for one session run `claude --settings .claude/sandbox.settings.json`;
+to keep it, copy the `sandbox` keys into `.claude/settings.json`.
+
+What the sandbox is and is not, from Claude Code's own documentation: it limits the shell commands
+Claude runs (the Bash, PowerShell and Monitor tools) and the programs they start, on macOS, Linux
+and WSL2, and not on Windows itself. It is not a security boundary. The Read, Edit, Write and
+WebFetch tools, hooks and local MCP servers run outside it, and Claude can ask to run a command
+outside it unless `sandbox.allowUnsandboxedCommands` is `false`. Claude Code also applies your
+`Edit` and `Read` permission entries to sandboxed commands, so the entries `build` writes already
+reach them; the sandbox settings add the ones an entry cannot say. `--json` prints only the settings.
+
 ## The policy as code: policy.config.ts
 
 Teams that would rather write the policy in TypeScript can put a `policy.config.ts` next to
