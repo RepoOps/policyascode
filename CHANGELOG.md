@@ -11,6 +11,11 @@ All notable changes to this project are listed here. The format follows
 - `policyascode digest` prints the digest of the merged policy, the value the hook reports with each
   refusal and `CLAUDE.md` shows, so a pipeline can publish it with the policy file. `--json` adds the
   policy name, the spec version and each pack's digest.
+- `learn --allow` also suggests an `auto_approve` rule for a command a person approved 5 or more times in
+  at least 2 sessions on at least 2 days and never turned down. It learns only one plain command whose
+  whole line fits a closed list of safe shapes, writes the exact line and never a prefix, puts the rule
+  after every deny and approval rule, binds `npm test` and `npm run` checks to the hash of the
+  `package.json` script, and warns on later runs when that script changed.
 - `policyascode sandbox` turns the rules that name files or hosts exactly into Claude Code Bash sandbox
   settings (`denyWrite`, `denyRead`, `deniedDomains`, `allowedDomains`), lists each rule it cannot hold and why,
   and with `--write` saves them to `.claude/sandbox.settings.json` without touching the person's own settings.
