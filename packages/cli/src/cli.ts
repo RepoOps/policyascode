@@ -51,6 +51,9 @@ Commands:
   learn       Read local Claude Code and Codex session logs for this repo and suggest
               rules, with tests, from what agents did and what was stopped or turned
               down. Nothing leaves the machine. Prints only; --write adds them.
+  coverage    Read local Claude Code and Codex session logs for this repo and report which
+              actions a rule decided, which only advice covers, and which no rule decided.
+              Counts and names only. Nothing leaves the machine.
   conformance Run the shared checks every compiler target must pass, on the built-in
               targets and on the policyascode-target-<name> packages --target names.
   validate    Check POLICY.md. Problems print as file:line:column code message.
@@ -148,7 +151,7 @@ Options:
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model)
-  --days <n>         learn: read sessions from the last n days (default 14)
+  --days <n>         learn and coverage: read sessions from the last n days (default 14)
   --write            learn, say and scan: add the rules to POLICY.md
   --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
@@ -162,7 +165,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -287,8 +290,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan') {
-    io.err('error: --json, --roots, --depth, --approver and --verbose work with scan');
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !(command === 'coverage' && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan and coverage`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -319,8 +322,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
     return 1;
   }
-  if (values.days !== undefined && command !== 'learn') {
-    io.err('error: --days works with learn');
+  if (values.days !== undefined && command !== 'learn' && command !== 'coverage') {
+    io.err('error: --days works with learn and coverage');
     return 1;
   }
   if (values.module !== undefined && command !== 'conformance') {
@@ -436,6 +439,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         ...(values.depth !== undefined ? { depth: Number(values.depth) } : {}),
         ...(values.approver !== undefined ? { approver: values.approver } : {}),
       });
+    }
+    case 'coverage': {
+      const { coverageCommand } = await import('./commands/coverage.js');
+      return coverageCommand({ ...opts, ...(values.days !== undefined ? { days: Number(values.days) } : {}), json: Boolean(values.json) });
     }
     case 'learn': {
       const { learnCommand } = await import('./commands/learn.js');
