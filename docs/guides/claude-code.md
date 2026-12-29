@@ -242,6 +242,21 @@ These are limits of 0.2. Keep important rules in review and tests as well.
   edit: the CLAUDE.md comment and `.policyascode/claude-code.json`. Someone who changes both
   the same way can make `build` remove an entry; `build` prints each removal.
 
+### The attack suite
+
+`packages/cli/test/attacks/corpus.json` holds more than a hundred bypass attempts, each a tool call
+written so that a rule in `attacks/policy.md` should catch it: a command split with an operator,
+nested in `sh -c`, `eval`, a here-document, an encoded PowerShell command or `node -e`, behind a
+wrapper such as `sudo` or `timeout`, spelled with quotes, a backslash or a variable assigned on the
+same line, and file and web calls with `..`, a trailing dot, a glob or a user name in the URL. Each
+case is either blocked, and the hook must answer what the rule says or stricter, or a known limit
+from the list above. A known limit must be answered with nothing, and the guide must say so in the
+words the case names. If the hook starts to catch one, the test fails until the case moves to
+blocked, so this page and the hook do not drift apart.
+
+The test runs with every other test, and the release workflow runs the tests before it publishes, so
+a case that stops being blocked stops a release. To add a case, add it to `corpus.json`.
+
 ### When POLICY.md is broken or the hook cannot run
 
 If `POLICY.md` has a validation error, or is missing while the hook entry is still in
