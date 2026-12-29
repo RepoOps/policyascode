@@ -404,6 +404,25 @@ A shell command is named by its program and subcommand (`git status`), and a fil
 action key alone. `--json` prints the same counts as JSON. Flags: `--days <n>` (default 14), `--json`.
 It exits 0 whatever it finds, and 1 when the policy has errors.
 
+## digest
+
+```sh
+policyascode digest
+policyascode digest --json
+```
+
+`digest` prints the digest of the merged policy, `sha256:<64 hex>`. It is the same value the
+`claude-code` hook reports with each refusal, the policyascode block of `CLAUDE.md` and `AGENTS.md`
+shows, and the last line of `build` prints. A pipeline that publishes the policy sends it with the
+file, as the `promptcompute-push` action does with its `policy-md` input, so a refusal that names a
+digest can be tied to the version it came from.
+
+The digest covers the rules, the default, the prose and the packs, and not the order of keys or
+the layout of the file, so it is the same on every machine and every run. It changes when a rule or
+a sentence of prose does. `--json` prints the policy name, the source file, the spec version, the
+digest, and each pack with its own digest. `digest` reads POLICY.md and its `extends` chain and
+nothing else, sends nothing, and exits 1 when the policy has errors.
+
 ## The policy as code: policy.config.ts
 
 Teams that would rather write the policy in TypeScript can put a `policy.config.ts` next to

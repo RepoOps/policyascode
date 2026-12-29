@@ -54,6 +54,8 @@ Commands:
   coverage    Read local Claude Code and Codex session logs for this repo and report which
               actions a rule decided, which only advice covers, and which no rule decided.
               Counts and names only. Nothing leaves the machine.
+  digest      Print the digest of the merged policy: the sha256 the hook reports with each
+              refusal and CLAUDE.md shows. --json adds the policy name and each pack's digest.
   conformance Run the shared checks every compiler target must pass, on the built-in
               targets and on the policyascode-target-<name> packages --target names.
   validate    Check POLICY.md. Problems print as file:line:column code message.
@@ -165,7 +167,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'digest', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -290,8 +292,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !(command === 'coverage' && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan and coverage`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'digest') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage and digest`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -439,6 +441,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         ...(values.depth !== undefined ? { depth: Number(values.depth) } : {}),
         ...(values.approver !== undefined ? { approver: values.approver } : {}),
       });
+    }
+    case 'digest': {
+      const { digestCommand } = await import('./commands/digest.js');
+      return digestCommand({ ...opts, json: Boolean(values.json) });
     }
     case 'coverage': {
       const { coverageCommand } = await import('./commands/coverage.js');
