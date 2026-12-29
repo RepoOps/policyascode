@@ -29,6 +29,28 @@ export function claudePermissions(rule: MergedRule, v01 = false): PermissionMapp
   return entries && entries.length ? { list, entries } : undefined;
 }
 
+/**
+ * What a rule's `when` names for one args field, when every `||` branch is an equality, an `in`
+ * list, a `startsWith` or a `glob`; undefined when any branch is something else, or the rule has no
+ * `when`. Other compilers that turn a rule into a list of values (the sandbox settings) read it.
+ */
+export function namedValues(rule: Pick<MergedRule, 'match'>, field: string): Array<{ kind: Kind; value: string }> | undefined {
+  if (!rule.match.when) return undefined;
+  let expr: Expr;
+  try {
+    expr = parseExpr(rule.match.when);
+  } catch {
+    return undefined;
+  }
+  const out: Array<{ kind: Kind; value: string }> = [];
+  for (const b of flatten(expr, '||')) {
+    const found = recognize(b, field);
+    if (!found) return undefined;
+    for (const [kind, value] of found) out.push({ kind, value });
+  }
+  return out.length ? out : undefined;
+}
+
 /** `v01` gives the entries version 0.1 wrote, so a build can find and replace them. */
 function entriesFor(action: string, expr: Expr | undefined, v01 = false): string[] | undefined {
   switch (canonicalAction(action)) {
@@ -71,7 +93,7 @@ function pathEntry(tool: string, pattern: string): string | undefined {
   return `${tool}(${p})`;
 }
 
-type Kind = 'eq' | 'prefix' | 'glob';
+export type Kind = 'eq' | 'prefix' | 'glob';
 
 /** Every `||` branch must be one recognized test on args.<field>; otherwise the rule is advice. */
 function mapDisjuncts(expr: Expr, fieldName: string, make: (kind: Kind, value: string) => string | undefined): string[] | undefined {

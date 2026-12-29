@@ -56,6 +56,9 @@ Commands:
               Counts and names only. Nothing leaves the machine.
   digest      Print the digest of the merged policy: the sha256 the hook reports with each
               refusal and CLAUDE.md shows. --json adds the policy name and each pack's digest.
+  sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
+              shell commands), and which rules stay with the hook. --write saves them to
+              .claude/sandbox.settings.json.
   conformance Run the shared checks every compiler target must pass, on the built-in
               targets and on the policyascode-target-<name> packages --target names.
   validate    Check POLICY.md. Problems print as file:line:column code message.
@@ -167,7 +170,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'digest', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'digest', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -251,8 +254,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --provider and --model work with say');
     return 1;
   }
-  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan') {
-    io.err('error: --write works with learn, say and scan');
+  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox') {
+    io.err('error: --write works with learn, say, scan and sandbox');
     return 1;
   }
   if (values.strict && command !== 'test') {
@@ -292,8 +295,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'digest') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage and digest`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'digest' || command === 'sandbox') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, digest and sandbox`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -445,6 +448,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     case 'digest': {
       const { digestCommand } = await import('./commands/digest.js');
       return digestCommand({ ...opts, json: Boolean(values.json) });
+    }
+    case 'sandbox': {
+      const { sandboxCommand } = await import('./commands/sandbox.js');
+      return sandboxCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write) });
     }
     case 'coverage': {
       const { coverageCommand } = await import('./commands/coverage.js');
