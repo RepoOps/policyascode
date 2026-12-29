@@ -1,3 +1,4 @@
+import { HOLD_LEGEND, holdsFor } from '../enforcement/index.js';
 import { SECTION_TARGETS, TargetError } from '../targets/index.js';
 import { UsageError, compileAll, fsContext, loadWithTargets, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
 
@@ -38,11 +39,11 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
     opts.io.out('No rules yet. Prose was written to each target.');
   } else {
     const header = ['rule', ...agentTargets.map((c) => c.target.name)];
-    const enforced = agentTargets.map((c) => new Set(c.target.enforces(policy, ctx)));
-    const rows = policy.rules.map((r) => [r.id, ...enforced.map((set) => (set.has(r.id) ? 'enforced' : 'advice'))]);
+    const held = agentTargets.map((c) => holdsFor(policy, c.target, ctx));
+    const rows = policy.rules.map((r) => [r.id, ...held.map((m) => m.get(r.id) ?? 'advice')]);
     for (const line of table([header, ...rows])) opts.io.out(line);
     opts.io.out('');
-    opts.io.out('enforced: the tool blocks or asks on its own. advice: the agent gets the rule as text and is trusted to follow it.');
+    opts.io.out(HOLD_LEGEND);
     const names = new Set(compiled.map((c) => c.target.name));
     const hooked = (name: string) => names.has(name) && compiled.find((c) => c.target.name === name)!.target.enforces(policy, ctx).length > 0;
     if (names.has('claude-code')) {

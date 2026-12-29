@@ -59,7 +59,8 @@ case gets a different effect. Tests catch the common mistake with first-match-wi
 rule placed above a narrow one, so the narrow one never fires.
 
 Tests prove what the policy says. They do not prove that a given tool obeys it. For that,
-look at the enforced and advice table from `build`.
+look at the table from `build`, which says for each rule and tool whether a hook, a permission
+entry or only advice holds it. `policyascode test --strict` fails when a deny rule is advice only.
 
 ## One file, many folders
 

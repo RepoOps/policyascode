@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The `build` table says how each tool holds each rule: `hook`, `entry`, `hook+entry`, `advice` or
+  `allow`, where it used to say only enforced or advice. `test` prints a `warn` line for each deny or
+  approval rule that a tool named in `applies_to` holds only as advice, and `test --strict` fails on
+  each. A file that names no tool in `applies_to` is unaffected.
+
 ## [0.8.0] - 2026-12-26
 
 Adds rule packs, `connect` with the approval bridge, `scan --security-md` and rule warnings. No

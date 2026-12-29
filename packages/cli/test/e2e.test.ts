@@ -123,15 +123,15 @@ describe('commands', () => {
     }
   });
 
-  it('build prints the enforced and advice table and the docs line', async () => {
+  it('build prints how each tool holds each rule, and the docs line', async () => {
     const dir = copyFixture('golden-repo');
     try {
       const r = await cli(['build', '--cwd', dir]);
       const lines = r.out.split('\n');
       expect(lines.find((l) => l.startsWith('rule'))).toMatch(/^rule\s+claude-code\s+codex\s+cursor\s+copilot\s+json$/);
       // file.read: the claude-code and codex hooks check it; the Cursor hooks are opt-in (--cursor-hook).
-      expect(lines.find((l) => l.startsWith('no-env-read'))).toMatch(/^no-env-read\s+enforced\s+enforced\s+advice\s+advice\s+advice$/);
-      expect(lines.find((l) => l.startsWith('no-lockfile-edit'))).toMatch(/^no-lockfile-edit\s+enforced\s+enforced\s+advice\s+advice\s+advice$/);
+      expect(lines.find((l) => l.startsWith('no-env-read'))).toMatch(/^no-env-read\s+hook\s+hook\s+advice\s+advice\s+advice$/);
+      expect(lines.find((l) => l.startsWith('no-lockfile-edit'))).toMatch(/^no-lockfile-edit\s+hook\+entry\s+hook\s+advice\s+advice\s+advice$/);
       expect(lines.find((l) => l.startsWith('deploy-prod'))).toMatch(/^deploy-prod\s+advice/);
       expect(lines[lines.length - 1]).toBe('Docs and the format spec: https://policyascode.com');
       const q = await cli(['build', '--cwd', dir, '--quiet']);

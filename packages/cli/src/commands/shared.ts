@@ -30,6 +30,8 @@ export interface CommandOptions {
   forPush?: boolean;
   /** validate: also print that default: auto_approve reaches critical keys. Other commands leave it out. */
   showDefault?: boolean;
+  /** test: fail when a deny or approval rule is only advice on a tool applies_to names. */
+  strict?: boolean;
   /** test, mcp and hook: the word a spec 0.2 policy reads as `env`. */
   envWord?: string;
   /** build and diff: the command the claude-code hook entry runs. */
