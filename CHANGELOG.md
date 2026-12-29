@@ -8,6 +8,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `policyascode sandbox` turns the rules that name files or hosts exactly into Claude Code Bash sandbox
+  settings (`denyWrite`, `denyRead`, `deniedDomains`, `allowedDomains`), lists each rule it cannot hold and why,
+  and with `--write` saves them to `.claude/sandbox.settings.json` without touching the person's own settings.
 - An attack suite for the hook: `packages/cli/test/attacks/corpus.json` holds 111 bypass attempts
   (operators, nesting, wrappers, spellings, force pushes, secret reads, protected writes, web and MCP
   calls). Each is either blocked, and the hook must answer what the rule says or stricter, or a known
