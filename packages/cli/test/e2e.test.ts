@@ -22,7 +22,7 @@ describe('end to end with the built binary', () => {
       expect(init.stdout).toContain('wrote POLICY.md');
       const build = node(['build'], dir);
       expect(build.status, build.stderr).toBe(0);
-      expect(build.stdout).toMatch(/no-force-push-main\s+enforced/);
+      expect(build.stdout).toMatch(/no-force-push-main\s+hook\+entry/);
       expect(read(dir, '.claude/settings.json')).toContain('policyascode@');
       expect(read(dir, '.claude/settings.json')).toContain('hook claude-code');
       const test = node(['test'], dir);
