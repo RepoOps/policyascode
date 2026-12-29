@@ -689,8 +689,8 @@ describe('cursor target with --cursor-hook: .cursor/hooks.json', () => {
     try {
       const r = await cli(['build', '--cwd', dir, '--cursor-hook']);
       const row = (id: string) => r.out.split('\n').find((l) => l.startsWith(id + ' '));
-      expect(row('no-force-push-main')).toMatch(/enforced\s+enforced\s+enforced\s+advice\s+advice$/);
-      expect(row('no-lockfile-edit')).toMatch(/enforced\s+enforced\s+advice\s+advice\s+advice$/);
+      expect(row('no-force-push-main')).toMatch(/hook\+entry\s+hook\s+hook\s+advice\s+advice$/);
+      expect(row('no-lockfile-edit')).toMatch(/hook\+entry\s+hook\s+advice\s+advice\s+advice$/);
       expect(row('deploy-prod')).toMatch(/advice\s+advice\s+advice\s+advice\s+advice$/);
     } finally {
       cleanup(dir);

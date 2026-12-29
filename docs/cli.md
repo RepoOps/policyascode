@@ -201,8 +201,11 @@ target is built when `--target` or `applies_to` names it, or, with neither, when
 `.policyascode/policy.json` already exists.
 
 When it finishes, `build` prints a table with one row per rule and one column per target,
-marking each cell enforced or advice. For `claude-code`, `codex` and `cursor`, enforced means
-the tool's hook checks the rule on the calls it maps; see the guides for
+marking each cell with how that tool holds the rule: `hook` (a hook in the tool blocks or asks),
+`entry` (a permission entry in its settings does), `hook+entry` (both, so the rule still holds when
+the hook cannot run), `advice` (the agent gets the rule as text and is trusted to follow it) or
+`allow` (the rule allows the action, so nothing needs enforcing). A hook checks a rule on the
+calls it maps; see the guides for
 [Claude Code](guides/claude-code.md), [Codex](guides/codex.md) and [Cursor](guides/cursor.md)
 for what each hook can and cannot see. Under the table, `build` prints notes: a hook that would run
 through npx (and the install command that avoids it), a hook entry without
@@ -258,6 +261,13 @@ policyascode test --cwd examples/support-agent
 `test` evaluates every case in every `tests` block against the merged policy. It reports
 each case whose effect differs from its `expect`, with the rule that decided, and exits
 with code 1 if there is any such case.
+
+`test` also prints a `warn` line for each rule that denies or asks and that a tool named in
+`applies_to` holds only as advice, the same `advice` the `build` table shows. A test proves what
+the policy says, not that a tool obeys it, and this line says where a tool does not. With
+`--strict` each such line is a `FAIL` and `test` exits 1, so CI can refuse a policy whose deny
+rule reaches Cursor or Copilot only as text. `--strict` checks the tools `applies_to` names, and
+says so when the policy names none. It works with `test` only.
 
 `test` and `validate` also look at the order of the rules, because the first matching rule in a
 file decides. They print one line for each finding, before the summary:

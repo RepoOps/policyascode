@@ -85,6 +85,7 @@ Options:
   --target <names>   build, diff, watch or conformance only these targets, comma separated:
                      claude-code, codex, cursor, copilot, json
   --exit-code        diff exits 1 when a file would change
+  --strict           test exits 1 when a deny or approval rule is only advice on a tool applies_to names
   --no-target-packages
                      build, diff, watch: fail when a target is not built in, so no
                      policyascode-target package in node_modules runs (use it in CI)
@@ -180,6 +181,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         env: { type: 'string' },
         target: { type: 'string', short: 't' },
         'exit-code': { type: 'boolean' },
+        strict: { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
         'hook-fail-open': { type: 'boolean' },
         'cursor-hook': { type: 'boolean' },
@@ -246,6 +248,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan') {
     io.err('error: --write works with learn, say and scan');
+    return 1;
+  }
+  if (values.strict && command !== 'test') {
+    io.err('error: --strict works with test');
     return 1;
   }
   if ((values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook']) && !['build', 'diff', 'watch'].includes(command)) {
@@ -355,6 +361,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     ...(values['no-config'] ? { noConfig: true } : {}),
     ...(values['no-target-packages'] ? { noTargetPackages: true } : {}),
     ...(values['for-push'] ? { forPush: true } : {}),
+    ...(values.strict ? { strict: true } : {}),
     ...(values.env ? { envWord: values.env } : {}),
     ...(values.target ? { target: values.target } : {}),
     ...(hookCommand !== undefined ? { hookCommand } : {}),
