@@ -8,7 +8,7 @@ import { workerPrompt } from '../src/work/prompt.js';
 import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../src/work/run.js';
 import { unsafeReason } from '../src/work/select.js';
 import { readPlan, type PlanTask } from '../src/plan/tasks.js';
-import { cleanup, tempDir } from './helpers.js';
+import { cleanup, cli, tempDir } from './helpers.js';
 
 function plan(root: string, files: Record<string, string>): void {
   for (const [change, text] of Object.entries(files)) {
@@ -277,5 +277,19 @@ describe('the work command', () => {
     expect(j.schema).toBe('policyascode-work/v1');
     expect(j.go).toBe(false);
     expect(basename(j.picks[0].file)).toBe('tasks.md');
+  });
+});
+
+describe('the work command through the CLI', () => {
+  it('takes the plan, run and prompt words and rejects others', async () => {
+    const base = tempDir();
+    const root = join(base, 'app');
+    mkdirSync(root, { recursive: true });
+    spawnSync('git', ['init', '-q', '-b', 'main', root]);
+    plan(root, { 'wp-1-a': '- [ ] 1.1 Agent: add the sort option (done when the test passes)\n' });
+    const a = await cli(['work', 'plan', '--no-github-checks', '--repos-dir', base, '--cwd', root]);
+    expect(a.err).not.toMatch(/unexpected/);
+    expect((await cli(['work', 'bogus', '--cwd', root])).code).toBe(1);
+    expect((await cli(['scan', 'plan'])).code).toBe(1);
   });
 });
