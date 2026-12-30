@@ -466,6 +466,8 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 
 ```
 policyascode plan page [--out <file>] [--cwd <dir>]
+policyascode plan verify <file>
+policyascode plan restore <file> <folder>
 ```
 
 `plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
@@ -488,11 +490,17 @@ The page ends with a data block, `<script type="application/json" id="master-pla
 
 The block is written with every object's keys sorted and has no clock in it, so two builds of the same inputs are byte identical. A file that is not plain UTF-8 text, a file over 2 MB, and anything past 24 MB in all are left out of the record and listed in it, with the reason. The pages and files this tool writes (`master-plan.html`, `NEXT.md`, `next.json`) are not part of the record.
 
+### verify and restore
+
+`plan verify <file>` checks a master plan file. It passes when the data block is there, its content hash matches its content, the snapshot id matches the hash, and the page is exactly what the block draws. A change to the data, to the hash or to the text of the page fails it, and so does a file with the block cut out. A file made by another renderer version is checked by its hash only, and the command says so. Line endings do not matter, so a checkout that changed them still passes.
+
+`plan restore <file> <folder>` runs the same check first and refuses a file that fails it. Then it writes the source files of the record under `<folder>`: everything that was under `openspec/`, and `POLICY.md`, with the exact text they had, including line endings. Delete the `openspec` folder, restore from the page, and the files are identical to the ones you had. It writes only `POLICY.md` and paths under `openspec/` with no `..`, because a hash proves the file is intact, not who wrote it. It never overwrites a file that holds other content (it names them and writes nothing), never writes through a link, and skips a file that is already identical. Files the record left out for size or because they are not text are named when it finishes.
+
 | Option | What it does |
 |---|---|
 | `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |
 
-Exit codes: 0 on success, 1 when there is no plan or the file would be replaced.
+Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `verify` finds the file changed, or `restore` refuses.
 
 ## sandbox
 

@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
 import { buildData, pageOf } from '../plan/page/model.js';
+import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
@@ -41,6 +42,7 @@ export function savePage(root: string, rel: string, text: string, io: CommandOpt
  */
 export async function planCommand(opts: PlanOptions): Promise<number> {
   const io = opts.io;
+  if (opts.sub === 'verify' || opts.sub === 'restore') return verifyOrRestore(opts);
   const root = planRoot(opts.cwd);
   const data = buildData(root);
   if (data.tasks.length === 0) {
@@ -53,4 +55,40 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   io.out(r === 'wrote' ? `wrote ${rel}` : `${rel} is already current`);
   io.out('Open it from disk in a browser. It makes no request.');
   return 0;
+}
+
+/** The file a verify or restore reads, and the verdict on it. Prints the reasons when it fails. */
+function check(opts: PlanOptions, file: string | undefined) {
+  const io = opts.io;
+  if (!file) { io.err(`error: name the master plan file: policyascode plan ${opts.sub} <file>${opts.sub === 'restore' ? ' <folder>' : ''}`); return null; }
+  const path = resolve(opts.cwd, file);
+  if (!existsSync(path)) { io.err(`error: ${file} does not exist`); return null; }
+  const v = verifyHtml(readFileSync(path, 'utf8'));
+  for (const n of v.notes) io.out(`note: ${n}`);
+  if (!v.ok || !v.data) { for (const p of v.problems) io.err(`error: ${file}: ${p}`); return null; }
+  return v.data;
+}
+
+/** plan verify <file> checks the hash and the page. plan restore <file> <folder> rebuilds the source files from a file that verifies. */
+function verifyOrRestore(opts: PlanOptions): number {
+  const io = opts.io;
+  const [file, folder] = opts.args ?? [];
+  if (opts.sub === 'verify' && opts.args && opts.args.length > 1) { io.err(`error: unexpected argument "${opts.args[1]}"`); return 1; }
+  if (opts.sub === 'restore' && (!folder || (opts.args?.length ?? 0) > 2)) { io.err('error: name the file and the folder: policyascode plan restore <file> <folder>'); return 1; }
+  const d = check(opts, file);
+  if (!d) return 1;
+  const n = Object.keys(d.files).length;
+  if (opts.sub === 'verify') {
+    io.out(`ok: ${file} is intact. Snapshot ${d.snapshot}, content hash ${d.hash}, ${d.tasks.length} tasks, ${n} source files${d.commit ? `, built from commit ${d.commit.sha}` : ''}.`);
+    return 0;
+  }
+  try {
+    const r = restoreFiles(d, resolve(opts.cwd, folder as string));
+    io.out(`restored ${r.written.length} file(s) into ${folder}${r.unchanged.length ? ` (${r.unchanged.length} already identical)` : ''} from snapshot ${d.snapshot}.`);
+    if (d.omitted.length) io.out(`${d.omitted.length} file(s) were too large or not text and are not in the record: ${d.omitted.map((o) => o.path).slice(0, 5).join(', ')}`);
+    return 0;
+  } catch (e) {
+    io.err(`error: ${(e as Error).message}`);
+    return 1;
+  }
 }

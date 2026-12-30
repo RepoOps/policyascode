@@ -61,6 +61,13 @@ Commands:
               runs git log here; sends nothing. --write saves openspec/NEXT.md and openspec/next.json
               for an AI coding assistant to read. --owner or --agent shows one side, --top <n> sets
               how many, --json prints it all.
+  plan verify <file>
+              Check that a master plan file is intact: its content hash matches and the page is
+              what its data block draws. Exits 1 on a hand edited file.
+  plan restore <file> <folder>
+              Rebuild the source files (openspec/ and POLICY.md) from the data block of a file
+              that verifies, into <folder>. Refuses a file that fails, and never overwrites a
+              file that holds other content.
   plan page   Write master-plan.html from openspec/changes/*/tasks.md: what is done and open, the
               tasks ready to start, the pace and a timeline from git history, and the factory
               record if openspec/factory has one. Offline, no account, no network. A second run on
@@ -502,8 +509,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page') {
-        io.err('error: plan takes page');
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore') {
+        io.err('error: plan takes page, verify or restore');
         return 1;
       }
       const { planCommand } = await import('./commands/plan.js');

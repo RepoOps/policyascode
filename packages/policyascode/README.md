@@ -130,7 +130,7 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 **Built, in the next release.** `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. `--write` saves `openspec/NEXT.md` and `next.json`, so an AI coding assistant pointed at the repo knows what is finished and what to start. It counts only dependencies written in the task text, and says so.
 
-`policyascode plan page` is also in the next release. It writes `master-plan.html` from the same plan: where it stands, the tasks ready to start, the pace and a timeline from git history, and the factory panels when `openspec/factory` holds a record. It works offline with no account, and a second run on the same inputs changes nothing.
+`policyascode plan page` is also in the next release. It writes `master-plan.html` from the same plan: where it stands, the tasks ready to start, the pace and a timeline from git history, and the factory panels when `openspec/factory` holds a record. It works offline with no account, and a second run on the same inputs changes nothing. The file holds the whole plan in a data block with a hash: `plan verify` checks it and `plan restore` rebuilds the plan files from it, and refuses a file edited by hand.
 
 **Coming.** These are plans, not features. None is built yet and none has a date.
 
