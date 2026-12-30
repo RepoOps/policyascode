@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
+Adds `sandbox`, `coverage`, `learn --allow`, the `brain@1` rule pack, an attack suite and payload replay for the hook, a per tool label for how each rule is held, and the hook handing a lesson back to the agent. One change to a decision: a shell call whose command the hook cannot read now asks, or is denied where the tool cannot ask, where it used to get no answer. A file that names no pack and a repo with no brain folder decide as before. If your repos pin the hook to 0.8.0 in their generated files, run `policyascode build` to move them to 0.9.0.
+
 ### Changed
 
 - A `Bash`, `PowerShell` or `Monitor` call, a Codex shell call or a Cursor `beforeShellExecution` event whose command the
