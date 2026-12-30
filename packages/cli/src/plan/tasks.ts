@@ -1,0 +1,81 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The plan as `policyascode next` reads it: openspec/changes/<change>/tasks.md, one `- [ ] N.N text` line per task.
+// A line may start with a kind (Agent, Operator, Owner) and a repo ("Agent: promptcompute.ai: ..."). With no kind it is agent
+// work. Nothing here runs a program or reads anything outside the plan folder.
+
+export type Kind = 'agent' | 'operator' | 'owner';
+
+export interface PlanTask {
+  /** The change's short id plus the task number, for example "wp-184 3.52". */
+  ref: string;
+  change: string;
+  num: string;
+  kind: Kind;
+  done: boolean;
+  /** The text after the number, the kind and the repo. */
+  text: string;
+  repo: string;
+  /** Path from the plan root, with forward slashes. */
+  file: string;
+  line: number;
+  /** The change is a launch list. */
+  launch: boolean;
+}
+
+const KIND = /^(Agent|Operator|Owner only|Owner review|Owner):\s*/;
+
+/** "wp-184-switch-on" is "wp-184"; a folder with no number in front keeps its whole name. */
+export function shortChange(folder: string): string {
+  const m = /^([a-z][a-z0-9]*-\d+)(?:-|$)/.exec(folder);
+  return m?.[1] ?? folder;
+}
+
+/** One task line, or null when it has no number. Pure. */
+export function parseTaskLine(rest: string): { num: string; kind: Kind; repo: string; text: string } | null {
+  const n = /^(\d+(?:\.\d+)*[a-z]?)\s+(.*)$/.exec(rest);
+  if (!n?.[1]) return null;
+  let body = n[2] ?? '';
+  const k = KIND.exec(body);
+  let kind: Kind = 'agent';
+  if (k?.[1]) {
+    kind = k[1].startsWith('Owner') ? 'owner' : k[1] === 'Operator' ? 'operator' : 'agent';
+    body = body.slice(k[0].length);
+  }
+  // "repo: text", where the repo is one word with no space
+  const r = /^([A-Za-z0-9][A-Za-z0-9._-]*):\s+(\S.*)$/.exec(body);
+  const repo = r?.[1] && !/^\d/.test(r[1]) ? r[1] : '';
+  return { num: n[1], kind, repo, text: repo && r?.[2] ? r[2] : body };
+}
+
+/** Every task of the plan under `root`, in change and line order. Returns [] when there is no plan folder. */
+export function readPlan(root: string): PlanTask[] {
+  const dir = join(root, 'openspec', 'changes');
+  if (!existsSync(dir)) return [];
+  const out: PlanTask[] = [];
+  for (const change of readdirSync(dir).sort()) {
+    const file = join(dir, change, 'tasks.md');
+    if (!existsSync(file) || !statSync(file).isFile()) continue;
+    const lines = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
+    lines.forEach((raw, i) => {
+      const m = /^- \[( |x|X)\] (.*)$/.exec(raw);
+      if (!m?.[2]) return;
+      const t = parseTaskLine(m[2]);
+      if (!t) return;
+      out.push({
+        ref: `${shortChange(change)} ${t.num}`,
+        change,
+        num: t.num,
+        kind: t.kind,
+        done: m[1] !== ' ',
+        text: t.text,
+        repo: t.repo,
+        file: `openspec/changes/${change}/tasks.md`,
+        line: i + 1,
+        launch: /(^|-)launch(-|$)/.test(change),
+      });
+    });
+  }
+  return out;
+}

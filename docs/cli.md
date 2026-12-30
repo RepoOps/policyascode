@@ -436,6 +436,32 @@ A shell command is named by its program and subcommand (`git status`), and a fil
 action key alone. `--json` prints the same counts as JSON. Flags: `--days <n>` (default 14), `--json`.
 It exits 0 whatever it finds, and 1 when the policy has errors.
 
+## next
+
+```
+policyascode next [--owner | --agent] [--top <n>] [--json] [--write] [--cwd <dir>]
+```
+
+Reads the plan in `openspec/changes/<change>/tasks.md` and says what is done and what to do first to clear the open list fastest. It reads files and runs `git log` on this machine and sends nothing.
+
+A task is a line `- [ ] 2.3 Agent: promptcompute.ai: do the thing` (or `- [x]` when done). The kind (`Agent`, `Operator`, `Owner`) and the repo are optional; a line with no kind is agent work. It prints:
+
+- how many tasks are done and open, how many open agent tasks are ready and how many a written wait holds back, and how many are for a person;
+- the pace over the last 7 days and what clearing the open list in 30 days would take, when there is git history;
+- the tasks only a person can do that free the most other tasks, the biggest sittings (open owner and operator tasks grouped by repo, or by change), and the ready agent tasks, with the ones that free others first.
+
+A task frees another when the other's text says it waits on it (`after 2.1`, `waits on wp-1 2.4`, `blocked by`, `needs`, `until`, `once`), or its own text says `Unlocks 3.10, 3.11`. Only written dependencies count, so the ranking undercounts: a task that frees nothing here may still free something nobody wrote down. An agent task is ready when nothing written holds it back.
+
+| Option | What it does |
+|---|---|
+| `--owner` | Show only what a person can do. |
+| `--agent` | Show only what an agent can start. |
+| `--top <n>` | How many to show in each list. Default 10. |
+| `--json` | Print everything as JSON (`policyascode-next/v1`). |
+| `--write` | Save `openspec/NEXT.md` and `openspec/next.json` for an AI coding assistant to read instead of every task file. It never replaces a file it did not write and never writes through a link. |
+
+Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--write` would replace a file that is not its own. With no git history (a shallow clone, or no git) the counts still print and the pace is left out.
+
 ## sandbox
 
 ```sh
