@@ -94,7 +94,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   const agentsMd = ctx.read(AGENTS_MD);
   const enforcedBy = (r: MergedRule) =>
     hooked.has(r.id) ? `the policyascode PreToolUse hook in ${CODEX_HOOKS}${r.effect === 'require_approval' ? ' (Codex hooks cannot ask, so it denies the call and names the approvers)' : ''}` : undefined;
-  const body = renderBody(policy, { skipImportedFrom: (f) => f === AGENTS_MD, enforcedBy });
+  const body = renderBody(policy, { skipImportedFrom: (f) => f === AGENTS_MD, enforcedBy, adviceNote: true });
   const files: OutputFile[] = [];
   let hooksOut: string | undefined;
   let createdHooks = false;

@@ -81,14 +81,14 @@ function approvalDetails(r: ApprovalFields): string {
   return s;
 }
 
-export function ruleLine(r: MergedRule, enforcedBy?: string): string {
+export function ruleLine(r: MergedRule, enforcedBy?: string, adviceOnly = false): string {
   const what = `\`${r.match.action}\`${r.match.when ? ` when \`${r.match.when}\`` : ''}`;
   let text: string;
   if (r.effect === 'deny') text = `deny ${what}`;
   else if (r.effect === 'auto_approve') text = `allow ${what}, no approval needed`;
   else text = `${what} needs approval${approvalDetails(r)}`;
   const risk = r.risk ? ` Risk: ${r.risk}.` : '';
-  const enforced = enforcedBy ? ` Enforced by ${enforcedBy}.` : '';
+  const enforced = enforcedBy ? ` Enforced by ${enforcedBy}.` : adviceOnly && r.effect !== 'auto_approve' ? ' Advice only: nothing in this tool enforces it, so follow it as written.' : '';
   const note = r.note ? ` ${r.note.trim().replace(/\s+/g, ' ').replace(/([^.!?])$/, '$1.')}` : '';
   return `- \`${r.id}\`: ${text}.${risk}${note}${enforced}`;
 }
@@ -98,6 +98,8 @@ export interface RenderOptions {
   skipImportedFrom?: (importedFrom: string) => boolean;
   /** Rule id to "enforced by" text. */
   enforcedBy?: (r: MergedRule) => string | undefined;
+  /** Say "Advice only" on a deny or approval rule that enforcedBy gives no text for. */
+  adviceNote?: boolean;
 }
 
 /** Markdown body for a managed block: header, sections with their prose and rules, default. */
@@ -122,7 +124,7 @@ export function renderBody(policy: MergedPolicy, opts: RenderOptions = {}): stri
     if (s.heading !== null) parts.push(`${'#'.repeat(Math.max(1, s.level))} ${s.heading}`);
     const prose = skipProse ? "" : stripComments(s.prose ?? "");
     if (prose) parts.push(prose);
-    if (rules.length) parts.push(rules.map((r) => ruleLine(r, opts.enforcedBy?.(r))).join('\n'));
+    if (rules.length) parts.push(rules.map((r) => ruleLine(r, opts.enforcedBy?.(r), opts.adviceNote === true)).join('\n'));
     if (parts.length) out.push('', parts.join('\n\n'));
   }
   out.push('', defaultLine(policy));

@@ -6,6 +6,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- In the managed block of `CLAUDE.md`, `AGENTS.md`, the Cursor rule file and the Copilot file, a deny or
+  approval rule that the tool does not enforce now ends with "Advice only: nothing in this tool enforces it, so
+  follow it as written." A rule the tool enforces still says "Enforced by" and names how. The policy digest does not
+  change, but the generated files do: run `policyascode build` and commit them. A repo that runs
+  `policyascode diff --exit-code` in CI needs that commit.
+
 ### Added
 
 - The Claude Code hook hands a lesson back to the agent. A lesson in `.claude/brain/lessons/lessons.jsonl`

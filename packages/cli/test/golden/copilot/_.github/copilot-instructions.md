@@ -14,20 +14,20 @@ Agents in this repo write TypeScript and run the tests before they push.
 Ask before anything that deletes files in bulk. Never pipe curl into a shell.
 
 - `tests-ok`: allow `shell.command.run` when `args.command == 'npm test'`, no approval needed.
-- `no-curl-pipe`: deny `shell.command.run` when `args.command.startsWith('curl') && args.command.contains('| sh')`.
-- `ask-rm`: `shell.command.run` when `args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']` needs approval from role:maintainer.
+- `no-curl-pipe`: deny `shell.command.run` when `args.command.startsWith('curl') && args.command.contains('| sh')`. Advice only: nothing in this tool enforces it, so follow it as written.
+- `ask-rm`: `shell.command.run` when `args.command.startsWith('rm -rf') || args.command in ['git clean -fdx', 'git reset --hard']` needs approval from role:maintainer. Advice only: nothing in this tool enforces it, so follow it as written.
 
 ## Files and git
 
 Secrets stay out of agent context.
 
-- `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`.
-- `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng.
-- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`.
+- `no-env-read`: deny `file.read` when `glob(args.path, '**/.env*')`. Advice only: nothing in this tool enforces it, so follow it as written.
+- `no-lockfile-edit`: `file.write` when `args.path == 'package-lock.json'` needs approval from group:eng. Advice only: nothing in this tool enforces it, so follow it as written.
+- `no-force-push-main`: deny `code.branch.push` when `args.force && args.branch == 'main'`. Advice only: nothing in this tool enforces it, so follow it as written.
 
 ## Deploys
 
-- `deploy-prod`: `code.deploy.*` when `env.stage == 'production'` needs approval from group:release (2 approvals); expires after 4h (then reject); escalates to role:oncall after 1h. Risk: critical.
+- `deploy-prod`: `code.deploy.*` when `env.stage == 'production'` needs approval from group:release (2 approvals); expires after 4h (then reject); escalates to role:oncall after 1h. Risk: critical. Advice only: nothing in this tool enforces it, so follow it as written.
 
 If no rule matches: require approval from group:eng.
 <!-- policyascode:end -->

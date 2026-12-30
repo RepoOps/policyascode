@@ -64,7 +64,7 @@ brain and the code disagree, the code and its tests win, and the brain page is s
 
 Agents never create, read or rotate credentials. Ask a person.
 
-- `no-credentials`: deny `credentials.*`.
+- `no-credentials`: deny `credentials.*`. Advice only: nothing in this tool enforces it, so follow it as written.
 
 If no rule matches: allow, no approval needed.
 

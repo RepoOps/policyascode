@@ -107,7 +107,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
     const readOnly = r.effect === 'require_approval' && r.match.action === 'file.read';
     return `the policyascode hooks in ${CURSOR_HOOKS}${readOnly ? ' (Cursor cannot ask before a file read, so the hook denies it and names the approvers)' : ''}`;
   };
-  const body = renderBody(policy, { skipImportedFrom: (f) => f.startsWith('.cursor/') || f === '.cursorrules', enforcedBy });
+  const body = renderBody(policy, { skipImportedFrom: (f) => f.startsWith('.cursor/') || f === '.cursorrules', enforcedBy, adviceNote: true });
 
   let hooksOut: string | undefined;
   let createdHooks = false;
@@ -160,7 +160,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
  * is left exactly as it is; build says so when it holds entries an earlier build wrote.
  */
 function ruleOnly(policy: MergedPolicy, ctx: TargetContext, existingRule: string | undefined, hooksText: string | undefined): OutputFile[] {
-  const body = renderBody(policy, { skipImportedFrom: (f) => f.startsWith('.cursor/') || f === '.cursorrules' });
+  const body = renderBody(policy, { skipImportedFrom: (f) => f.startsWith('.cursor/') || f === '.cursorrules', adviceNote: true });
   const content = existingRule === undefined ? frontMatter(policy.policy) + upsertBlock(undefined, body) : upsertBlock(existingRule, body);
   const notes: string[] = [];
   const recordText = existingRule ? RECORD_RE.exec(existingRule)?.[1] : undefined;

@@ -29,7 +29,7 @@ Secrets stay out of agent context.
 
 ## Deploys
 
-- `deploy-prod`: `code.deploy.*` when `env.stage == 'production'` needs approval from group:release (2 approvals); expires after 4h (then reject); escalates to role:oncall after 1h. Risk: critical.
+- `deploy-prod`: `code.deploy.*` when `env.stage == 'production'` needs approval from group:release (2 approvals); expires after 4h (then reject); escalates to role:oncall after 1h. Risk: critical. Advice only: nothing in this tool enforces it, so follow it as written.
 
 If no rule matches: require approval from group:eng.
 

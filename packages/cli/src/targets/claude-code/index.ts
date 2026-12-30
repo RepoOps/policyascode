@@ -160,7 +160,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
     if (hooked.has(r.id)) return `the policyascode PreToolUse hook in ${SETTINGS}${entries ? `, and the permission ${entries.length === 1 ? 'entry' : 'entries'} ${entries.join(', ')}` : ''}`;
     return entries ? `${SETTINGS} (${entries.join(', ')})` : undefined;
   };
-  const body = renderBody(policy, { skipImportedFrom: (f) => f === CLAUDE_MD, enforcedBy });
+  const body = renderBody(policy, { skipImportedFrom: (f) => f === CLAUDE_MD, enforcedBy, adviceNote: true });
   const claudeMd = ctx.read(CLAUDE_MD);
 
   const notes: string[] = [...(spec?.notes ?? [])];
