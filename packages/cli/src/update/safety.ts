@@ -32,6 +32,12 @@ export interface ReleaseCheck {
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+function trimSlashes(s: string): string {
+  let end = s.length;
+  while (end > 0 && s[end - 1] === '/') end--;
+  return s.slice(0, end);
+}
+
 class Unreachable extends Error {}
 class NotFound extends Error {}
 
@@ -77,8 +83,8 @@ function provenanceStatement(answer: unknown): Record<string, unknown> | undefin
  */
 export async function verifyRelease(opts: ReleaseCheckOptions): Promise<ReleaseCheck> {
   const doFetch = opts.fetch ?? fetch;
-  const registry = (opts.registry ?? DEFAULT_REGISTRY).replace(/\/+$/, '');
-  const api = (opts.githubApi ?? GITHUB_API).replace(/\/+$/, '');
+  const registry = trimSlashes(opts.registry ?? DEFAULT_REGISTRY);
+  const api = trimSlashes(opts.githubApi ?? GITHUB_API);
   const name = opts.packageName ?? PACKAGE_NAME;
   const repository = opts.repository ?? DEFAULT_REPOSITORY;
   const timeout = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
