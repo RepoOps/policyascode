@@ -54,6 +54,13 @@ Commands:
   coverage    Read local Claude Code and Codex session logs for this repo and report which
               actions a rule decided, which only advice covers, and which no rule decided.
               Counts and names only. Nothing leaves the machine.
+  next        Read the plan in openspec/changes/<change>/tasks.md and say what is done and what to
+              do first to clear the open list fastest: the tasks only a person can do that free the
+              most others, the biggest sittings, and the ready agent tasks. Counts only dependencies
+              written in the task text (after 2.1, waits on wp-1 2.4, Unlocks 3.10). Reads files and
+              runs git log here; sends nothing. --write saves openspec/NEXT.md and openspec/next.json
+              for an AI coding assistant to read. --owner or --agent shows one side, --top <n> sets
+              how many, --json prints it all.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
               shell commands), and which rules stay with the hook. --write saves them to
               .claude/sandbox.settings.json.
@@ -169,7 +176,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -217,6 +224,9 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         approver: { type: 'string' },
         verbose: { type: 'boolean' },
         'security-md': { type: 'boolean' },
+        owner: { type: 'boolean' },
+        agent: { type: 'boolean' },
+        top: { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -254,8 +264,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --provider and --model work with say');
     return 1;
   }
-  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox') {
-    io.err('error: --write works with learn, say, scan and sandbox');
+  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox' && command !== 'next') {
+    io.err('error: --write works with learn, say, scan, sandbox and next');
     return 1;
   }
   if (values.allow && command !== 'learn') {
@@ -299,8 +309,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage and sandbox`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox and next`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -329,6 +339,14 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values.key !== undefined && !(command === 'init' && values['from-org']) && !(command === 'mcp' && values.connect) && command !== 'connect') {
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
+    return 1;
+  }
+  if ((values.owner || values.agent || values.top !== undefined) && command !== 'next') {
+    io.err('error: --owner, --agent and --top work with next');
+    return 1;
+  }
+  if (values.owner && values.agent) {
+    io.err('error: choose --owner or --agent, not both');
     return 1;
   }
   if (values.days !== undefined && command !== 'learn' && command !== 'coverage') {
@@ -452,6 +470,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     case 'sandbox': {
       const { sandboxCommand } = await import('./commands/sandbox.js');
       return sandboxCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write) });
+    }
+    case 'next': {
+      const { nextCommand } = await import('./commands/next.js');
+      return nextCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write), ...(values.owner ? { view: 'owner' as const } : values.agent ? { view: 'agent' as const } : {}), ...(values.top !== undefined ? { top: Number(values.top) } : {}) });
     }
     case 'coverage': {
       const { coverageCommand } = await import('./commands/coverage.js');
