@@ -130,6 +130,8 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 **Built, in the next release.** `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. `--write` saves `openspec/NEXT.md` and `next.json`, so an AI coding assistant pointed at the repo knows what is finished and what to start. It counts only dependencies written in the task text, and says so.
 
+`policyascode init` also writes a `roles` section into POLICY.md, with the six roles of a factory and the team owner held by the person signed in to GitHub, and `policyascode roles` lists who holds each role, the GitHub permission each needs and the gaps. `roles assign`, `unassign` and `handoff` check the person's permission, refuse one who lacks it and open a pull request on POLICY.md, and `roles protect` writes the CODEOWNERS entry and prints a branch ruleset. These are in the next release. GitHub review holds the line; the package cannot stop a person with write access from editing a file on their own machine.
+
 `policyascode update --check` is also in the next release. It asks the npm registry for the latest version, and prints the installed and the latest version, the changelog entries between them, and the "what is built" and "what is coming" text from that release's README. It installs nothing and makes its one network call only when you run it. A release from the next one on carries its `CHANGELOG.md` in the package; for an older latest it says the changelog is not there.
 
 **Coming.** These are plans, not features. None is built yet and none has a date.

@@ -1,5 +1,5 @@
 import { spawn as nodeSpawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync } from 'node:fs';
+import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
 import { readPlan } from '../plan/tasks.js';
@@ -10,6 +10,9 @@ import { workerPrompt } from '../work/prompt.js';
 import { readRecords, RECORD_PATH } from '../work/record.js';
 import { unsafeReason } from '../work/select.js';
 import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../work/run.js';
+import { parsePolicy } from '../parse/index.js';
+import { analyze, noRoleNotice, readRoles } from '../roles/index.js';
+import { realGithub, type RolesGithub } from '../roles/github.js';
 import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
@@ -76,7 +79,7 @@ function leaseDirOf(root: string, deps: WorkDeps): string {
  * `work plan` (the default) only says what would start. `work run --go` starts them, each with a time budget, after printing what it
  * will do. Nothing is merged, deployed or published by it; a worker opens a pull request and stops.
  */
-export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = realDeps(), gh: GithubChecks = ghChecks): Promise<number> {
+export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = realDeps(), gh: GithubChecks = ghChecks, rolesGh: RolesGithub = realGithub): Promise<number> {
   const io = opts.io;
   const out = (...lines: string[]) => lines.forEach((l) => io.out(l));
   const root = gitRoot(opts.cwd) ?? opts.cwd;
@@ -122,15 +125,20 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   }
 
   const useGh = !opts.noGithubChecks;
+  const people = useGh ? rolesNotes(root, opts.file ?? 'POLICY.md', rolesGh) : [];
   const sel = planWork(o, tasks, useGh ? gh : null, deps);
   if (opts.json) {
-    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, candidates: sel.candidates, picks: sel.picks.map((p) => ({ ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200) })), skipped: sel.skipped }, null, 2));
+    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, roles: people, candidates: sel.candidates, picks: sel.picks.map((p) => ({ ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200) })), skipped: sel.skipped }, null, 2));
     if (!(opts.go && opts.sub === 'run')) return 0;
   } else {
     out(`${sel.candidates} ready agent tasks; ${sel.picks.length} would start now (at most ${max}, one per repo and change), each with ${budgetMinutes} minutes:`);
     if (!useGh) out('WARNING: --no-github-checks is on, so open pull requests and green tests on main were not checked.');
     for (const p of sel.picks) out(`  ${p.task.ref} [${p.repo}]  ${p.task.text.slice(0, 140)}${p.frees ? `  (frees ${p.frees})` : ''}`);
     if (sel.picks.length === 0) out('  none: see why below');
+    if (people.length) {
+      out('', 'Roles:');
+      for (const p of people) out(`  ${p}`);
+    }
     if (sel.skipped.length) {
       out('', 'Skipped:');
       for (const s of sel.skipped.slice(0, 8)) out(`  ${String(s.count).padStart(5)}  ${s.reason}  (for example ${s.examples.join(', ')})`);
@@ -150,6 +158,20 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   }
   if (opts.json) io.out(JSON.stringify({ results }, null, 2));
   return results.some((r) => r.outcome === 'failed-to-start') ? 1 : 0;
+}
+
+/** What `work plan` says about roles: members with no role, and a role whose holder lost access, so its items wait with the sponsor. Nothing when POLICY.md has no roles section. */
+function rolesNotes(root: string, file: string, gh: RolesGithub): string[] {
+  const path = join(root, file);
+  if (!existsSync(path)) return [];
+  const roles = readRoles(parsePolicy(readFileSync(path, 'utf8'), file).frontMatter);
+  if (!roles) return [];
+  const report = analyze(roles, gh.collaborators(root));
+  const out: string[] = [];
+  const none = noRoleNotice(report);
+  if (none) out.push(none);
+  for (const g of report.gaps) if (g.kind === 'lost-access' || g.kind === 'no-holder') out.push(`${g.message}. ${g.fix ?? ''}`.trim());
+  return out;
 }
 
 const fmt = (v: number | null, unit: string): string => {

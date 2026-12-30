@@ -66,6 +66,8 @@ in the repo or on the machine go into `applies_to`. For the others it points to
 [Other agents](guides/other-agents.md). Everything is read on your machine and nothing is
 sent.
 
+`init` also writes a `roles` section in the front matter of `POLICY.md`, with all six roles and the team owner held by the person who ran it. It reads their GitHub login with `gh api user`, or from `POLICYASCODE_GITHUB_USER` when that is set, and it makes no other call. It prints the table of roles and the one command to add a second holder, `policyascode roles assign <github-login> <role>`. When no login can be found it writes the section with no holders and says how to fill it in. See [roles](#roles).
+
 `init` starts from what is already set. The `deny`, `ask` and `allow` entries in the shared
 `.claude/settings.json` become rules in a section named
 "From your Claude Code settings", each with a test. An entry becomes a rule only when the
@@ -826,6 +828,49 @@ afterward: the rule goes at the end, so an earlier rule that matches the same ac
 ## Coming
 
 Planned: Cedar output and the [Terraform provider](terraform.md).
+
+## roles
+
+```
+policyascode roles                              list the roles, their holders and the gaps
+policyascode roles assign <login> <role|all>    give a role
+policyascode roles unassign <login> <role|all>  take a role away
+policyascode roles handoff <from> <to> [role]   move a role, with what the person set in it
+policyascode roles protect                      write the CODEOWNERS entry and print a branch ruleset
+```
+
+`roles` reads the `roles` section of `POLICY.md` ([the format](spec.md#the-roles-section)) and the collaborators of the repo from GitHub through `gh`, read only. The roles are `approver`, `factory-orchestrator`, `go-to-market-engineer`, `context-steward`, `governor` and `sponsor`, and `team-owner` for the organization. `all` means the six roles.
+
+**The list.** Each role with its holders, the least GitHub permission it needs (`admin` for the team owner, `write` for every other role; the governor, the sponsor and the team owner are also named code owners of the policy files), and the gaps:
+
+- a holder who lost repo access, or whose access fell below what the role needs,
+- a role with no holder, where its items wait with the sponsor,
+- a role with one holder where two are advised (the approver and the governor; advised, never required),
+- a member with write access or more who holds no role,
+- no team owner.
+
+Open items waiting on a role show where they wait now. When GitHub cannot be read, the list says so and checks no permission. `work plan` prints the members with no role and the roles whose holder left, with the command that fixes each, when the repo has a `roles` section.
+
+**Changing roles.** `assign`, `unassign` and `handoff` each read the collaborators and check the permission of the person named. A person who lacks the permission the role needs (a triage member for a deciding role, a write member for team owner) is refused, and nothing is changed. Each change goes to a pull request on `POLICY.md`, opened with `git` and `gh` from a temporary worktree, so your working tree is not touched; `--no-pr` writes the files here instead. Giving someone the governor or the sponsor role adds them to the CODEOWNERS entry in the same pull request.
+
+`handoff <from> <to> [role]` moves the role and, with it, the open items, the notification rules and the limits `from` set in that role. With no role it moves each of the six roles `from` holds. `from` is noted in `previous` with a date 30 days out, the end of the read access they keep. The team owner never changes by a hand off: assign a co-owner with `roles assign <login> team-owner`, then unassign the one who leaves. The last team owner cannot be removed.
+
+When a collaborator is removed from the repo, their role is a gap on the next `roles` or `work plan`, and their items fall to another holder of the role, then to the sponsor, until someone takes the role.
+
+### roles protect
+
+`roles protect` writes a block into `.github/CODEOWNERS` that names the team owners, the governors and the sponsors as owners of `POLICY.md` and every nested `POLICY.md`, and prints a branch ruleset that requires a pull request with a code owner review on the default branch. It prints the `gh api` command to create the ruleset and never creates it. Lines of CODEOWNERS outside the block are left as they are.
+
+The commands that change the policy check the signed-in GitHub user against the roles before they write: `roles assign`, `unassign`, `handoff` and `protect`, and `learn --write` and `say --write`. Only a team owner or a governor passes; a non holder is refused with the reason. A repo with no `roles` section, or one where nobody holds either role yet, is not checked. A command added later that changes the policy calls the same `requireRole` check.
+
+**The limit.** The check runs on your machine, and the package cannot stop a person with write access from editing a file there, or a person with admin rights from bypassing the branch ruleset. GitHub review on the pull request is what holds the line, and the ruleset and the CODEOWNERS entry are how you turn it on.
+
+| Flag | Meaning |
+|---|---|
+| `--no-pr` | Write the changed files here instead of opening a pull request. |
+| `--json` | List: print the report as JSON (format `policyascode-roles/v1`). |
+
+`POLICYASCODE_GITHUB_USER` names the signed-in user without calling GitHub, for CI and scripts.
 
 ## work
 

@@ -62,7 +62,7 @@ describe('init', () => {
       expect(policy).toContain('Use tabs.');
       expect(policy).not.toContain('alwaysApply');
       expect(policy).toContain('Prefer named exports.');
-      expect(policy).not.toContain('old');
+      expect(policy).not.toMatch(/^old$/m);
     } finally {
       cleanup(dir);
     }

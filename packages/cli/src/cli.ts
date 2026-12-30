@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { buildCommand } from './commands/build.js';
 import { diffCommand } from './commands/diff.js';
 import { initCommand } from './commands/init.js';
+import type { PullRequestOpener, RolesGithub } from './roles/github.js';
 import { consoleIo, type Io } from './commands/shared.js';
 import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
@@ -59,6 +60,13 @@ Commands:
   coverage    Read local Claude Code and Codex session logs for this repo and report which
               actions a rule decided, which only advice covers, and which no rule decided.
               Counts and names only. Nothing leaves the machine.
+  roles       Show the six roles of a factory and the team owner: who holds each, the least GitHub
+              permission each needs, and the gaps (a holder who lost repo access, a role with no
+              holder, one holder where two are advised, a member with no role). roles assign,
+              unassign and handoff <from> <to> [role] check the person's permission with GitHub, refuse
+              one who lacks it, and open a pull request on POLICY.md (--no-pr writes the files here).
+              roles protect writes the CODEOWNERS entry and prints a branch ruleset. Roles are held
+              by GitHub logins; --json prints the report.
   next        Read the plan in openspec/changes/<change>/tasks.md and say what is done and what to
               do first to clear the open list fastest: the tasks only a person can do that free the
               most others, the biggest sittings, and the ready agent tasks. Counts only dependencies
@@ -148,6 +156,7 @@ Options:
   --include-personal init: also turn the deny and ask entries in your personal settings
                      (.claude/settings.local.json, ~/.claude/settings.json) into rules.
                      Entries that look like they hold a secret are always left out.
+  --no-pr            roles: write the changed files here instead of opening a pull request
   --json             scan: print the inventory as JSON (format policyascode-scan/v1)
   --roots <dirs>     scan: look for repos here instead of the usual code folders
                      (comma separated, or repeat the option)
@@ -182,10 +191,16 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'roles', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
-export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
+/** Seams a test hands in so no command calls GitHub. */
+export interface MainDeps {
+  github?: RolesGithub;
+  pulls?: PullRequestOpener;
+}
+
+export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = {}): Promise<number> {
   let parsed;
   try {
     parsed = parseArgs({
@@ -244,6 +259,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         check: { type: 'boolean' },
         task: { type: 'string', multiple: true },
         'no-github-checks': { type: 'boolean' },
+        'no-pr': { type: 'boolean' },
         'claude-command': { type: 'string' },
         'permission-mode': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
@@ -275,7 +291,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && !(command === 'work' && positionals.length === 2) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -332,8 +348,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next and work`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next, work and roles`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -449,7 +465,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
           ...(values['managed-node-windows'] !== undefined ? { managedNodeWindows: values['managed-node-windows'] } : {}),
         });
       }
-      const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']) }) : await buildCommand(opts);
+      const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']), ...(deps.github ? { github: deps.github } : {}) }) : await buildCommand(opts);
       if (code === 0) opts.io.out(DOCS_LINE);
       return code;
     }
@@ -478,6 +494,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       const { sayCommand } = await import('./commands/say.js');
       return sayCommand({
         ...opts,
+        ...(deps.github ? { github: deps.github } : {}),
         sentence: positionals.slice(1).join(' '),
         ...(values.provider !== undefined ? { provider: values.provider } : {}),
         ...(values.model !== undefined ? { model: values.model } : {}),
@@ -502,6 +519,15 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       const { sandboxCommand } = await import('./commands/sandbox.js');
       return sandboxCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write) });
     }
+    case 'roles': {
+      const sub = positionals[1] ?? 'list';
+      if (!['list', 'assign', 'unassign', 'handoff', 'protect'].includes(sub)) {
+        io.err('error: roles takes assign, unassign, handoff or protect, or no word to list the roles');
+        return 1;
+      }
+      const { rolesCommand } = await import('./commands/roles.js');
+      return rolesCommand({ ...opts, sub: sub as 'list', args: positionals.slice(2), json: Boolean(values.json), noPr: Boolean(values['no-pr']), ...(deps.github ? { github: deps.github } : {}), ...(deps.pulls ? { pulls: deps.pulls } : {}) });
+    }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
       if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures') {
@@ -521,7 +547,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     }
     case 'learn': {
       const { learnCommand } = await import('./commands/learn.js');
-      return learnCommand({ ...opts, ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write), allow: Boolean(values.allow) });
+      return learnCommand({ ...opts, ...(deps.github ? { github: deps.github } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write), allow: Boolean(values.allow) });
     }
     case 'conformance': {
       const { conformanceCommand } = await import('./commands/conformance.js');
