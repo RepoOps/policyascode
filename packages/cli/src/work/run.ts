@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpus, freemem, totalmem } from 'node:os';
 import { basename, join } from 'node:path';
 import type { PlanTask } from '../plan/tasks.js';
 import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
+import { appendRecord, buildRecord, parseClaudeOutput, RECORD_PATH, type MachineUse, type PullRequestFacts, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
 
 export interface WorkDeps {
@@ -11,12 +13,16 @@ export interface WorkDeps {
   spawn: (command: string, args: string[], o: { cwd: string; timeoutMs: number; input: string; logFile: string }) => Promise<{ code: number | null; timedOut: boolean }>;
   now: () => number;
   pid: number;
+  /** The machine's cores and memory in use, for the factory record. Left out, read from the operating system. */
+  machine?: () => MachineUse;
 }
 
 export interface GithubChecks {
   openPrCount: (dir: string) => number | null;
   openPrNames: (dir: string, ref: string) => boolean | null;
   greenOnMain: (dir: string) => boolean | null;
+  /** The pull request a worker branch opened, with its checks and reviews. Left out, the record has no pull request. */
+  pullRequestFor?: (dir: string, branch: string) => PullRequestFacts | null;
 }
 
 export interface WorkOptions {
@@ -39,6 +45,10 @@ export interface WorkOptions {
   permissionMode: string;
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** The factory record file. Left out, openspec/factory/runs.jsonl in the plan's repo. */
+  recordFile?: string;
+  /** Where to ask GitHub for the pull request a run opened. Left out, the record has none. */
+  gh?: GithubChecks | null;
 }
 
 const storeOf = (o: Pick2<WorkOptions, 'leaseDir' | 'leases'>): LeaseStore => o.leases ?? fileLeases(o.leaseDir);
@@ -94,6 +104,57 @@ export interface WorkerResult {
   detail?: string;
 }
 
+const runIdOf = (ref: string, ms: number, pid: number) => `${slug(ref)}-${ms}-${pid}`;
+
+function machineOf(deps: WorkDeps): MachineUse {
+  if (deps.machine) return deps.machine();
+  const total = totalmem();
+  return { cores: cpus().length, memoryTotalMb: Math.round(total / 1048576), memoryUsedMb: Math.round((total - freemem()) / 1048576) };
+}
+
+/** A failure to write the record is never a failure of the run: the work is done, and the record is the second thing. */
+function appendSafely(o: WorkOptions, rec: ReturnType<typeof buildRecord>): void {
+  try {
+    appendRecord(o.recordFile ?? join(o.root, RECORD_PATH), rec);
+  } catch {
+    /* the record is best effort */
+  }
+}
+
+interface RunNote {
+  ref: string;
+  repo: string;
+  branch: string;
+  dir: string;
+  logFile: string;
+  startedMs: number;
+  ran: 'finished' | 'stopped-at-budget';
+  run: { code: number | null; timedOut: boolean };
+  /** Ask GitHub for the pull request. A run stopped at its budget has none yet. */
+  pr: boolean;
+}
+
+/** Writes the one line a run leaves in the factory record: what it cost, read from the assistant's JSON output, and what became of its pull request. */
+function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
+  let log = '';
+  try {
+    log = readFileSync(n.logFile, 'utf8');
+  } catch {
+    /* no log: the usage stays unknown */
+  }
+  let pr: PullRequestFacts | null = null;
+  try {
+    pr = n.pr && o.gh?.pullRequestFor ? o.gh.pullRequestFor(n.dir, n.branch) : null;
+  } catch {
+    pr = null;
+  }
+  const facts: RunFacts = {
+    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
+    ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr, usage: parseClaudeOutput(log), vendor: 'anthropic', machine: machineOf(deps),
+  };
+  appendSafely(o, buildRecord(facts));
+}
+
 async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<WorkerResult> {
   const ref = p.task.ref;
   const branch = `worker/${slug(ref)}`;
@@ -109,10 +170,20 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     const head = deps.git(dir, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
     const from = head.status === 0 && head.stdout.trim() ? head.stdout.trim() : 'origin/main';
     const wt = deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
+    if (wt.status !== 0) {
+      const t = deps.now();
+      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: parseClaudeOutput(''), vendor: 'anthropic', machine: machineOf(deps) }));
+    }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
     const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today });
-    const run = await deps.spawn(o.claude, ['-p', '--permission-mode', o.permissionMode], { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile: join(o.workersDir, `${p.repo}-${slug(ref)}.log`) });
-    if (!run.timedOut) return { ...base, outcome: 'finished', detail: `exit ${run.code}` };
+    const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
+    const startedMs = deps.now();
+    const run = await deps.spawn(o.claude, ['-p', '--output-format', 'json', '--permission-mode', o.permissionMode], { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr });
+    if (!run.timedOut) {
+      note('finished', true);
+      return { ...base, outcome: 'finished', detail: `exit ${run.code}` };
+    }
     // stopped at its limit: save what it did, so the budget never throws work away
     deps.git(path, ['add', '-A']);
     const dirty = deps.git(path, ['status', '--porcelain']).stdout.trim().length > 0;
@@ -120,6 +191,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     if (dirty) committed = deps.git(path, ['-c', 'user.name=policyascode worker', '-c', 'user.email=worker@localhost', 'commit', '-q', '-m', `checkpoint: ${ref} stopped at the ${o.budgetMinutes} minute budget`]).status === 0;
     const file = join(o.workersDir, `${p.repo}-${slug(ref)}.checkpoint.json`);
     writeFileSync(file, `${JSON.stringify({ ref, repo: p.repo, branch, path, stoppedAt: new Date(deps.now()).toISOString(), budgetMinutes: o.budgetMinutes, committed }, null, 2)}\n`);
+    note('stopped-at-budget', false);
     return { ...base, outcome: 'stopped-at-budget', checkpoint: { committed, file } };
   } finally {
     store.release(ref, { holder: `worker-${deps.pid}` });

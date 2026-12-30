@@ -33,6 +33,7 @@
     "policy.schema.v0.1.json",
     "gtm.schema.json",
     "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
     "README.md"
   ],
   "engines": {

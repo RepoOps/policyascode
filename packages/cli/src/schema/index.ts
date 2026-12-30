@@ -9,6 +9,7 @@ import { criticalClasses, listedKeysDecided, someKeys, touchesCritical } from '.
 import { packProblem, parsePackRef } from '../packs/index.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
 import { checkGtm } from '../gtm/index.js';
+import { checkRoles } from '../roles/index.js';
 
 export { CRITICAL_PREFIXES, criticalClasses, criticalKeys, touchesCritical } from './critical.js';
 
@@ -135,6 +136,12 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', '"gtm" needs spec: "0.2"; a 0.1 file ignores it');
       continue;
     }
+    if (key === 'roles') {
+      for (const problem of checkRoles(fm.roles)) err(at, 'roles/section', problem);
+      if (isObject(fm.roles) && Array.isArray(fm.roles.team_owners) && fm.roles.team_owners.length === 0) warn(at, 'roles/no-owner', 'the organization has no team owner; run "policyascode roles assign <login> team-owner"');
+      if (opts.forPush) err(at, 'push/roles', 'the hub does not read the roles section yet and refuses a file with a key it does not know. Remove "roles" before a push');
+      continue;
+    }
     if (key === 'packs') {
       if (!v02) {
         warn(at, 'front-matter/unknown-key', '"packs" needs spec: "0.2"; a 0.1 file ignores it');
@@ -168,7 +175,7 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', `"${key}" needs spec: "0.2"; a 0.1 file ignores it`);
       continue;
     }
-    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : [])].join(', ')}`);
+    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : []), 'roles'].join(', ')}`);
   }
   if (fm.default !== undefined) {
     const loc = fmLoc('default');

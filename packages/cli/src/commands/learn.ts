@@ -1,3 +1,5 @@
+import { guardPolicyWrite } from '../roles/guard.js';
+import type { RolesGithub } from '../roles/github.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
@@ -14,6 +16,8 @@ export interface LearnOptions extends CommandOptions {
   allow?: boolean;
   /** Add the suggestions to POLICY.md. Without it, learn only prints. */
   write?: boolean;
+  /** Who signed in to GitHub, for the roles check before a write. Default: gh. */
+  github?: RolesGithub;
   /** Where the session logs live. Default: the home folder. */
   home?: string;
 }
@@ -98,6 +102,11 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   }
   if (text.includes(SECTION_HEADING)) {
     io.err(`error: ${file} already has a "${SECTION_HEADING.slice(3)}" section; review it, rename or remove it, then run learn --write again.`);
+    return 1;
+  }
+  const may = guardPolicyWrite(opts.cwd, text, `add rules to ${file}`, opts.github);
+  if (!may.ok) {
+    io.err(`error: ${may.reason}`);
     return 1;
   }
   writeFileSync(abs, appendSection(text, suggestions), 'utf8');

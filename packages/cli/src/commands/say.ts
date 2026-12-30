@@ -1,3 +1,5 @@
+import { guardPolicyWrite } from '../roles/guard.js';
+import type { RolesGithub } from '../roles/github.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanKey } from '../connect/safe.js';
@@ -18,6 +20,8 @@ export interface SayOptions extends CommandOptions {
   provider?: string;
   model?: string;
   write?: boolean;
+  /** Who signed in to GitHub, for the roles check before a write. Default: gh. */
+  github?: RolesGithub;
   /** Environment to read keys from. Default: process.env. */
   env?: Record<string, string | undefined>;
   fetch?: typeof fetch;
@@ -120,6 +124,11 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
     return 1;
   }
   const text = readFileSync(abs, 'utf8');
+  const may = guardPolicyWrite(opts.cwd, text, `add a rule to ${src.entry}`, opts.github);
+  if (!may.ok) {
+    io.err(`error: ${may.reason}`);
+    return 1;
+  }
   const next = `${text.replace(/\s*$/, '')}\n\n## ${sentence.replace(/\s+/g, ' ').replace(/^#+\s*/, '')}\n\nDrafted by policyascode say from the sentence above. Review it.\n\n${block}\n`;
   writeFileSync(abs, next, 'utf8');
   const after = await loadSource(opts.cwd, opts.file, opts.noConfig);
