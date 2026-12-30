@@ -130,6 +130,8 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 **Built, in the next release.** `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. `--write` saves `openspec/NEXT.md` and `next.json`, so an AI coding assistant pointed at the repo knows what is finished and what to start. It counts only dependencies written in the task text, and says so.
 
+`policyascode update --check` is also in the next release. It asks the npm registry for the latest version, and prints the installed and the latest version, the changelog entries between them, and the "what is built" and "what is coming" text from that release's README. It installs nothing and makes its one network call only when you run it. A release from the next one on carries its `CHANGELOG.md` in the package; for an older latest it says the changelog is not there.
+
 **Coming.** These are plans, not features. None is built yet and none has a date.
 
 - **A master plan in your own repo, as a choice on the first run.** `next` above reads a plan you already have; this would also write one. `npx policyascode` would ask whether to also collect what your machine and repo already hold (plans, decision records, documents, session metadata) and write an `openspec/` master plan from it: changes, design, task lists and a page you can open from disk. Every task would cite the file it came from, guesses would be marked, and nothing would be written until you accept a draft. It would work for any repo and any host, with no setup.

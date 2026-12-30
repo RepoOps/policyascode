@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Five steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update --check`, to the npm registry; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -461,6 +461,22 @@ A task frees another when the other's text says it waits on it (`after 2.1`, `wa
 | `--write` | Save `openspec/NEXT.md` and `openspec/next.json` for an AI coding assistant to read instead of every task file. It never replaces a file it did not write and never writes through a link. |
 
 Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--write` would replace a file that is not its own. With no git history (a shallow clone, or no git) the counts still print and the pace is left out.
+
+## update
+
+```
+policyascode update --check [--cwd <dir>]
+```
+
+Looks up the latest published version of `policyascode` on npm and says what changed. It installs nothing, writes nothing and reads nothing from your repo. It prints:
+
+- the installed version and the latest version;
+- the changelog entries after the installed version, up to the latest, as written in the `CHANGELOG.md` of the latest release;
+- the "What is built, and what is coming" section of that release's README.
+
+With the same version it prints `policyascode <version> is up to date.` When the registry cannot be reached, answers with an error or takes longer than 10 seconds, it prints one plain message, changes nothing and exits 0, so a script is never stopped by being offline.
+
+How it reads the release: one `GET` to `https://registry.npmjs.org/policyascode/latest`, and, only when that version is newer, one `GET` of the package file (the tarball) the registry names, which it unpacks in memory and reads `CHANGELOG.md` and `README.md` from. It follows no redirect, takes the package file only from an `https` address, and reads nothing else from it. That is the same text npm installs, so what you read is what you would get. A release made before this command carries no `CHANGELOG.md`; the command says so and points to the changelog on GitHub. Without `--check`, `update` prints how to run it and exits 1; it never upgrades anything.
 
 ## sandbox
 

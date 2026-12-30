@@ -12,6 +12,8 @@ All notable changes to this project are listed here. The format follows
 
 - `policyascode work` starts headless Claude workers that each do one safe task from the plan in their own git worktree: `work plan` shows what would start, `work run --go` starts it, `work prompt --task <ref>` prints a worker's prompt. One worker per repo and change, none when tests on main are red or open pull requests are at the cap, a time budget with a checkpoint commit, and file leases so two workers never take the same task.
 
+- `policyascode update --check` asks the npm registry for the latest version and prints the installed and the latest version, the changelog entries between them, and the "what is built" and "what is coming" text from that release's README. It installs nothing and writes nothing, makes its one network call only when you run it, times out after 10 seconds, and says so plainly when the registry cannot be reached. Both packages now ship `CHANGELOG.md` so the check can read it from the latest release. See [update](docs/cli.md#update).
+
 ## [0.9.0] - 2026-12-29
 
 Adds `sandbox`, `coverage`, `learn --allow`, the `brain@1` rule pack, an attack suite and payload replay for the hook, a per tool label for how each rule is held, and the hook handing a lesson back to the agent. One change to a decision: a shell call whose command the hook cannot read now asks, or is denied where the tool cannot ask, where it used to get no answer. A file that names no pack and a repo with no brain folder decide as before. If your repos pin the hook to 0.8.0 in their generated files, run `policyascode build` to move them to 0.9.0.
