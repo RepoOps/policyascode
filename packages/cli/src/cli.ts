@@ -266,7 +266,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && positionals.length > 1) {
+  } else if (command !== 'say' && !(command === 'work' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
