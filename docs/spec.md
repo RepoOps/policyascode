@@ -65,6 +65,7 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `spec` | string | for 0.2 | Format version: `"0.2"` for this version. A file without it is 0.1. Every file in an `extends` chain must use the same version. |
 | `agent_policy`, `spend`, `request_conditions`, `client_trust`, `toolsets`, `egress_hosts`, `critical_classes` | settings | no | Settings the hub (PromptCompute) applies. See [Settings sections](#settings-sections). Since 0.2. |
 | `gtm` | map | no | Routing rules a sales tool runs before any model call. See [The gtm section](#the-gtm-section). Since 0.2. |
+| `roles` | map | no | Who holds each of the six roles of a factory, and who is the team owner. See [The roles section](#the-roles-section). Any spec version. |
 | `packs` | list of strings | no | Rule packs the CLI ships, each pinned to a major version, such as `deploys-only-through-the-deploy-workflow@1`. See [Rule packs](#rule-packs). Since 0.2. |
 
 Because `policy` is required, a file needs front matter to pass validation. A folder file must
@@ -201,6 +202,41 @@ it keeps the digest it had.
 
 **The hub.** The hub does not read `gtm` yet and refuses a file with a section it does not know,
 so `policyascode validate --for-push` reports it as an error.
+
+### The roles section
+
+`roles` says who holds each role of a factory. A role is a lens on a seat, not a new seat: one person can hold all six, and a solo user does. `policyascode init` writes the section with every role held by the person who ran it, read from their GitHub sign-in, and `policyascode roles` reads and changes it ([roles](cli.md#roles)). The section works in a file of either spec version. PromptCompute does not read it yet, so `validate --for-push` reports it as an error, the way it does for `gtm` and `packs`.
+
+```yaml
+roles:
+  schema: roles/v1
+  team_owners: [alice]
+  holders:
+    approver: [alice, bob]
+    factory-orchestrator: [alice]
+    go-to-market-engineer: [alice]
+    context-steward: [alice]
+    governor: [alice]
+    sponsor: [alice]
+  items:
+    - { id: pr-12, holder: bob, role: approver, title: "Approve the deploy" }
+```
+
+| Field | Holds |
+|---|---|
+| `schema` | Required: `roles/v1`. |
+| `team_owners` | Required, a list of GitHub logins, empty or not. The organization: the account, billing and every role. It maps to repo admin, and to the `role:owner` that an approval rule names. An organization keeps at least one; an empty list is a warning. |
+| `holders` | Required, a map from role to a list of GitHub logins. The roles are `approver`, `factory-orchestrator`, `go-to-market-engineer`, `context-steward`, `governor` and `sponsor`. A login is listed once in a role. |
+| `notify` | Optional list of `holder`, `role`, `on` and `via`: a notification rule a holder set. |
+| `limits` | Optional list of `holder`, `role`, `name` and `value`: a limit a holder set. |
+| `items` | Optional list of `id`, `holder`, `role` and `title`: an open item waiting on a holder. |
+| `previous` | Optional list of `holder`, `role` and `until` (a date): a holder who handed a role off and keeps read access until then, 30 days. |
+
+Each list holds at most 1,000 entries and each login matches GitHub's login rules. An unknown role or field is an error.
+
+The least GitHub permission each role needs: `admin` for the team owner, `write` for each of the six roles. The governor and the sponsor are also named code owners of the policy files, with the team owner. A check is made when a role is given, and again whenever `roles` lists them: a holder who has lost that permission is a gap, and the items waiting on them fall to another holder of the role, then to the sponsor, then to a team owner.
+
+The section sets who is asked, not what is enforced. The package cannot stop a person who has write access from editing a file on their own machine, and it cannot stop a person with admin rights from bypassing a branch ruleset. GitHub review holds the line: see [roles protect](cli.md#roles-protect).
 
 ## Prose
 

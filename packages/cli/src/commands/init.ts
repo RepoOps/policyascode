@@ -5,6 +5,9 @@ import { stripBlock } from '../targets/common.js';
 import { TARGETS } from '../targets/index.js';
 import { findMachineTools, machineEnv, passingTests, rulesFromSettings, type FoundTool, type MachineEnv, type SettingsImport } from './discover.js';
 import { POLICY_FILE, fsContext, type CommandOptions } from './shared.js';
+import { analyze, renderRoles, startingRoles, type RolesSection } from '../roles/index.js';
+import { realGithub, type RolesGithub } from '../roles/github.js';
+import { renderTable } from './roles.js';
 
 interface Imported {
   path: string;
@@ -73,6 +76,8 @@ export interface StarterExtras {
   noStarterRules?: boolean;
   /** The spec version to write. Default 0.1. */
   spec?: string;
+  /** The roles section to write into the front matter. */
+  roles?: RolesSection;
 }
 
 export function starterPolicy(name: string, detected: string[], imported: Imported[], extras: StarterExtras = {}): string {
@@ -84,6 +89,7 @@ export function starterPolicy(name: string, detected: string[], imported: Import
     'default:',
     '  effect: auto_approve',
   );
+  if (extras.roles) fm.push('# Who has each role. One person can have them all. Run "policyascode roles" to see the gaps.', renderRoles(extras.roles));
   fm.push('---', '');
 
   const body: string[] = [
@@ -189,6 +195,8 @@ export interface InitOptions extends CommandOptions {
   machine?: MachineEnv;
   /** Also turn deny and ask entries in personal settings (.claude/settings.local.json, ~/.claude/settings.json) into rules. */
   includePersonal?: boolean;
+  /** Who signed in to GitHub. The real one asks gh, or reads POLICYASCODE_GITHUB_USER. */
+  github?: RolesGithub;
 }
 
 export function initCommand(opts: InitOptions): number {
@@ -214,7 +222,9 @@ export function initCommand(opts: InitOptions): number {
   const imported = findAgentFiles(opts.cwd);
   const settings = rulesFromSettings(opts.cwd, machine?.home, { includePersonal: opts.includePersonal === true });
   const name = basename(resolve(opts.cwd)) || 'repo';
-  writeFileSync(target, starterPolicy(name, detected, imported, { settings }), { encoding: 'utf8', flag: 'wx' });
+  const login = (opts.github ?? realGithub).currentLogin(opts.cwd);
+  const roles = startingRoles(login ?? undefined);
+  writeFileSync(target, starterPolicy(name, detected, imported, { settings, roles }), { encoding: 'utf8', flag: 'wx' });
 
   opts.io.out(`wrote ${file}`);
   opts.io.out(inRepo.length ? `found in the repo: ${inRepo.join(', ')}` : 'found no agent files in the repo');
@@ -243,6 +253,15 @@ export function initCommand(opts: InitOptions): number {
     opts.io.out(`left out ${settings.personalAllows} allow entr${settings.personalAllows === 1 ? 'y' : 'ies'} from personal settings: the starter already allows what no rule covers`);
   }
   opts.io.out('added 2 starter rules and 3 tests');
+  opts.io.out('');
+  if (login) {
+    opts.io.out(`roles: every role is held by ${login}, read from your GitHub sign-in. Roles and who holds them:`);
+    for (const l of renderTable(analyze(roles, null))) opts.io.out(`  ${l}`);
+    opts.io.out('To add a second holder, run: policyascode roles assign <github-login> <role>');
+  } else {
+    opts.io.out('roles: no GitHub sign-in was found (run "gh auth login", or set POLICYASCODE_GITHUB_USER), so the roles section is written with no holders.');
+    opts.io.out('To fill it in, run: policyascode roles assign <github-login> team-owner, then policyascode roles assign <github-login> all');
+  }
   opts.io.out('');
   opts.io.out('next: edit POLICY.md, then run "policyascode test" and "policyascode build"');
   if (!detected.length || detected.includes('claude-code')) {
