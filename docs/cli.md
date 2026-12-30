@@ -810,3 +810,37 @@ afterward: the rule goes at the end, so an earlier rule that matches the same ac
 ## Coming
 
 Planned: Cedar output and the [Terraform provider](terraform.md).
+
+## work
+
+```
+policyascode work [plan]            say what a run would start (the default)
+policyascode work run [--go]        start the workers; a dry run without --go
+policyascode work prompt --task <ref>   print the prompt one worker would get
+```
+
+`work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
+
+Rules it follows on every run:
+
+- One worker per repo and one per change. At most `--workers` run at once (default 3).
+- It starts none in a repo whose main branch tests are not green, or whose open pull requests are within one of `--cap` (default 6). It reads both with `gh`; when `gh` cannot answer, it starts none. `--no-github-checks` skips both and says so.
+- It skips a task an open pull request already names, a task another worker holds a lease on, and a task that already has a `worker/<task>` branch.
+- Each worker gets `--budget-minutes` (default 40). At the limit the worker and its children are stopped, what it wrote is saved as a checkpoint commit on its branch, and a `.checkpoint.json` is written next to its log.
+- A worker opens a pull request and stops. It does not merge, deploy, publish, switch anything on or touch secrets.
+
+Without `--go`, `work run` only prints what it would do. With `--go` it prints the plan, then starts the workers and waits for them.
+
+| Option | Meaning |
+| --- | --- |
+| `--workers <n>` | At most n workers, 1 to 12 (default 3) |
+| `--repos <a,b>` | Only these repos |
+| `--repos-dir <dir>` | The folder holding the repo clones (default: the folder above this repo) |
+| `--task <ref>` | Only this task; repeat it for several |
+| `--cap <n>` | Open pull request cap per repo (default 6) |
+| `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40) |
+| `--claude-command <cmd>` | The program to run (default `claude`) |
+| `--permission-mode <mode>` | Passed to the worker (default `auto`) |
+| `--json` | Machine-readable plan |
+
+Worktrees and logs go under `<repos-dir>/_policyascode-workers`. Leases are files under the git common directory, so they hold across worktrees of one clone on one machine. A lease across machines is not built yet.
