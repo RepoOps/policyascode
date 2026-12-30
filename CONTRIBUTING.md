@@ -75,3 +75,7 @@ Do not report security problems in issues or pull requests. See [SECURITY.md](SE
 
 By contributing, you agree that your work is licensed under the licenses in
 [Licenses](docs/trust.md#licenses).
+
+## The README at every release
+
+The README is what the npm page shows, and npm fixes a version's page when it is published. So a version bump also rewrites the "What is built, and what is coming" section of `packages/policyascode/README.md` and `packages/cli/README.md` (the same text in both): move what shipped into Built, keep Coming to what is planned and not built, and set the "Written for version" line to the new version. `packages/cli/test/readme-current.test.ts` fails the bump if the line is behind. Never word a plan as a date.

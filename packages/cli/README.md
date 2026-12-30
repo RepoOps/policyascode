@@ -53,16 +53,19 @@ Prose is guidance. A `rules` block is a rule. A `tests` block proves it. It work
 | Command | What it does |
 |---|---|
 | `policyascode` / `init` | Writes a starter POLICY.md from your existing AGENTS.md, CLAUDE.md and other files. Never overwrites one. `--from-org` starts from your organization's PromptCompute policy instead (`PROMPTCOMPUTE_API_KEY`). |
-| `scan` | Finds the AI tools, MCP servers, repos, logins and environment variable names on this machine (names only), lists the gaps and suggests rules with tests. Read only; `--write` adds the rules to POLICY.md after checking they pass. |
+| `scan` | Finds the AI tools, MCP servers, repos, logins and environment variable names on this machine (names only), lists the gaps and suggests rules with tests. Read only; `--write` adds the rules to POLICY.md after checking they pass. `--security-md` prints a first draft of `docs/SECURITY.md` from what it found, and with `--write` adds it only when none exists. |
 | `build [--target name]` | Writes the files for `claude-code`, `codex`, `cursor`, `copilot` or `json`, and prints what each tool enforces and what it only reads as advice. `--managed` writes the Claude Code and Codex managed settings for device management instead. |
-| `test` | Runs every `tests` block. |
+| `test` | Runs every `tests` block. It warns when an earlier rule makes a later one useless (`rules/shadowed`, `rules/contradiction`). `--strict` fails when a deny or approval rule is only advice on a tool its `applies_to` names. |
 | `diff` | Shows what `build` would change. |
-| `learn` | Suggests rules, with tests, from your local Claude Code and Codex session logs. Sends nothing. |
+| `learn` | Suggests rules, with tests, from your local Claude Code and Codex session logs. Sends nothing. `--allow` also suggests an `auto_approve` rule for one plain command a person approved five or more times across at least two days and never turned down. |
+| `coverage` | Reads your local Claude Code and Codex session logs and reports, per tool, how many actions a rule decided, how many only advice covers, and how many no rule decided. Counts and names only, never a command, path or content. Sends nothing. |
+| `sandbox` | Prints the Claude Code sandbox settings your rules give (denied paths and hosts for shell commands) and which rules stay with the hook. `--write` saves them to `.claude/sandbox.settings.json` without touching your own settings. |
 | `watch` | Rebuilds each time POLICY.md, a file it extends, or `policy.config.ts` and the files it imports change. |
 | `say "<sentence>"` | Drafts a rule and tests from one sentence with your own Anthropic or OpenAI key. |
 | `conformance` | Runs the checks every compiler target must pass, built in or from a `policyascode-target-<name>` package you name with `--target`. |
-| `validate` | Checks the file. Errors read `file:line:column code message`. |
+| `validate` | Checks the file. Errors read `file:line:column code message`. `--for-push` also fails on what PromptCompute refuses when you push the policy. |
 | `mcp` | A local MCP server. Agents call `policy_explain` before they act. `--connect` answers from your organization's live policy in PromptReports (`PROMPTREPORTS_TOKEN`), and from POLICY.md when it cannot. |
+| `connect` | Connects this repo to the organization of a PromptCompute API key. It says what it will send first, sends one `GET /v1/me`, and writes `.policyascode/connection.json` with the organization and environment, never the key. After that the Claude Code hook files a `require_approval` call in PromptCompute and waits for a person there. With no connection file nothing changes. |
 | `preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
 | `hook claude-code` | The Claude Code `PreToolUse` hook that `build` installs. It checks the tool calls it maps against POLICY.md and blocks or asks before they run. Install the package in the repo (`npm install --save-dev policyascode`) so the hook does not start npx on each call. |
 
@@ -76,6 +79,22 @@ claude mcp add policyascode -- npx policyascode mcp
 
 There is no telemetry. Everything runs on your machine. Three steps send anything, and only when you run them: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, and `mcp --connect` asks PromptReports. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org` and `mcp --connect` need a PromptReports account.
 
+## How each tool holds each rule
+
+A tool can hold a rule in different ways, and `build` and `test` say which, per rule and per tool: `hook` (the hook checks it before the call runs), `entry` (the tool's own permission entry), `hook+entry`, `allow`, or `advice` (the tool only reads it). The CLAUDE.md block says the same. Use `test --strict` in CI to fail when a deny or approval rule is only advice on a tool you named in `applies_to`.
+
+## Rule packs
+
+A `packs:` key in the front matter names rule packs that ship with the CLI, each pinned to a major version. A pack loads only when your file names it, and its rules come after your own. A file that names none decides as before. `deploys-only-through-the-deploy-workflow@1` denies a direct production deploy from a vendor CLI (`vercel` or `netlify deploy` with a production flag, `railway up`, `kubectl apply` and others) and leaves your own deploy command to your own rules. `brain@1` is for a repository with a `.claude/brain/` folder: it adds the brain prose for your agents and one rule, that a write to a file under `.claude/hooks/` needs approval from `role:maintainer`.
+
+## How the hook is tested
+
+- An attack suite of 111 bypass attempts (operators, nesting, wrappers, spellings, force pushes, secret reads, protected writes, web and MCP calls). Each is either blocked, and the hook must answer what the rule says or stricter, or a known limit that the guide names. The release workflow runs it before it publishes.
+- One captured payload per vendor event is replayed through the hook on every test run. Claude Code's are captured; Codex's and Cursor's come from the vendors' documentation.
+- A shell call whose command the hook cannot read asks, or is denied where the tool cannot ask, and says POLICY.md was not checked. It never gets through unchecked.
+
+The hook never denies, asks or allows because of a lesson. On Claude Code only, an active lesson in `.claude/brain/lessons/lessons.jsonl` that matches a call is handed back to the agent as a short note, at most three, so it can fix the mistake the lesson names.
+
 ## When advice is not enough
 
 Most tools read a file as advice. When your team needs every rule to hold, for every agent, the [PromptReports family](https://promptreports.ai) has a named person approve risky actions and keeps a signed record of every decision, all through one MCP server.
@@ -83,6 +102,23 @@ Most tools read a file as advice. When your team needs every rule to hold, for e
 ```bash
 claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 ```
+
+## What is built, and what is coming
+
+Written for version 0.9.0, and rewritten at every release: a release is not made with this section out of date.
+
+**Built.** Everything in the command table above and in the sections after it is in version 0.9.0: `init`, `scan`, `build`, `test`, `diff`, `watch`, `learn` (with `--allow`), `coverage`, `sandbox`, `say`, `validate`, `conformance`, `mcp`, `connect`, `hook` and `preview`, the rule packs, the label for how each tool holds each rule, and the attack suite and payload replay behind the hook.
+
+**Coming.** These are plans, not features. None is built yet and none has a date.
+
+- **A master plan in your own repo, as a choice on the first run.** `npx policyascode` would ask whether to also collect what your machine and repo already hold (plans, decision records, documents, session metadata) and write an `openspec/` master plan from it: changes, design, task lists and a page you can open from disk. Every task would cite the file it came from, guesses would be marked, and nothing would be written until you accept a draft. It would work for any repo and any host, with no setup.
+- **Sessions that see each other.** The plan would be the shared record of history and of what each session is working on now. A session would claim a task through git, and a briefing at each prompt would name who holds what and warn of overlap, with no server.
+- **Billing costs in the plan.** The vendors you turn on (Vercel, GitHub, Railway, Claude, OpenAI, OpenRouter, and others added one file at a time) would fill a costs table in the plan, one combined number per window with each vendor on hover.
+- **A standard layout for the repo that holds the plan:** standards, strategy, mockups, tasks and manual work, with the standards your agents read first at the start of a session.
+- **More trust.** Rule packs for common stacks, signed policy bundles, an AuthZEN mapping, every approval logged and tracked over time, and protection so a learned rule cannot be poisoned by fetched text.
+- **Smaller gaps.** The enforcement label in the CLAUDE.md block, `init --pack brain`, and hook payloads captured from Codex and Cursor themselves.
+
+Nothing in this list is a promise of a date. When one is built it moves into the Built paragraph at the release that ships it.
 
 ## License
 
