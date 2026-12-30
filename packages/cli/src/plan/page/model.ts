@@ -5,7 +5,10 @@ import { readHistory } from '../history.js';
 import { readPlan } from '../tasks.js';
 import { readFactory } from './factory.js';
 import { flowFromHistory } from './flow.js';
+import { embed, seal } from './record.js';
+import { readIndex, readSettings, readSources } from './source.js';
 import { defaultLayout } from './layout.js';
+import { renderPage } from './render.js';
 import { DATA_SCHEMA, RENDERER_VERSION, type ChangeInfo, type Layout, type PlanData } from './types.js';
 import type { PlanTask } from '../tasks.js';
 
@@ -44,6 +47,7 @@ export function planCommit(root: string): PlanData['commit'] {
 export function buildData(root: string, layout: Layout = defaultLayout()): PlanData {
   const tasks = readPlan(root);
   const history = readHistory(root, SINCE_DAYS);
+  const { files, omitted } = readSources(root);
   return {
     schema: DATA_SCHEMA,
     rendererVersion: RENDERER_VERSION,
@@ -53,5 +57,20 @@ export function buildData(root: string, layout: Layout = defaultLayout()): PlanD
     flow: history ? flowFromHistory(history) : null,
     factory: readFactory(root),
     layout,
+    files,
+    omitted,
+    index: readIndex(root),
+    settings: readSettings(root),
   };
+}
+
+/** The finished page, with the sealed record inside it. A pure function of the files and the git history under `root`. */
+export function buildPage(root: string, layout?: Layout): string {
+  return pageOf(buildData(root, layout));
+}
+
+/** The page for a record: seals it and draws it with the data block inside. */
+export function pageOf(data: PlanData): string {
+  const sealed = seal(data);
+  return renderPage(sealed, embed(sealed));
 }

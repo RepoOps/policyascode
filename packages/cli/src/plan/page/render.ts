@@ -39,7 +39,7 @@ ${css(L.look)}
 <h1>Master plan</h1>
 ${body}
 ${notes}
-<footer>Layout version ${L.layoutVersion}, renderer version ${d.rendererVersion}.${hidden ? ` ${hidden} panel(s) hidden by <code>openspec/master-plan.layout.json</code>.` : ''}${offered.length ? ` New panels offered, not added: ${offered.map((p) => esc(p.id)).join(', ')}.` : ''}</footer>
+<footer>${d.snapshot && d.hash ? `Snapshot <code>${esc(d.snapshot)}</code>, content hash <code>${esc(d.hash)}</code>. The data block at the end of this file holds the whole plan: <code>policyascode plan verify</code> checks it and <code>plan restore</code> rebuilds the source files from it.<br>` : ''}Layout version ${L.layoutVersion}, renderer version ${d.rendererVersion}.${hidden ? ` ${hidden} panel(s) hidden by <code>openspec/master-plan.layout.json</code>.` : ''}${offered.length ? ` New panels offered, not added: ${offered.map((p) => esc(p.id)).join(', ')}.` : ''}</footer>
 </main>
 <script>${SORT_SCRIPT}</script>
 ${embed}</body>

@@ -80,6 +80,24 @@ export interface FactoryData {
   tuning: TuningEntry[];
 }
 
+export interface IndexEntry {
+  path: string;
+  title: string;
+}
+
+/** What the plan keeps in files other than the task lists. Each is null when the file is absent or cannot be read as JSON. */
+export interface PlanSettings {
+  roles: unknown;
+  valueWeights: unknown;
+  costs: unknown;
+  routing: unknown;
+}
+
+export interface OmittedFile {
+  path: string;
+  reason: string;
+}
+
 export interface PlanData {
   schema: typeof DATA_SCHEMA;
   rendererVersion: number;
@@ -89,4 +107,15 @@ export interface PlanData {
   flow: FlowData | null;
   factory: FactoryData;
   layout: Layout;
+  /** Every plan source file by path, with its exact text. restore writes these back. */
+  files: Record<string, string>;
+  /** Source files left out of the record and why. */
+  omitted: OmittedFile[];
+  /** The decision records and strategy notes of the repo, by path and title. They are indexed, not restored. */
+  index: { decisions: IndexEntry[]; strategy: IndexEntry[] };
+  settings: PlanSettings;
+  /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
+  snapshot?: string;
+  /** sha256 of the canonical form of everything above. Present once the record is sealed. */
+  hash?: string;
 }

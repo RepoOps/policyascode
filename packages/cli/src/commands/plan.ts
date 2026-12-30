@@ -1,8 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
-import { buildData } from '../plan/page/model.js';
-import { renderPage } from '../plan/page/render.js';
+import { buildData, pageOf } from '../plan/page/model.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
@@ -49,7 +48,7 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
     return 1;
   }
   const rel = opts.out ?? PAGE_PATH;
-  const r = savePage(root, rel, renderPage(data), io);
+  const r = savePage(root, rel, pageOf(data), io);
   if (!r) return 1;
   io.out(r === 'wrote' ? `wrote ${rel}` : `${rel} is already current`);
   io.out('Open it from disk in a browser. It makes no request.');

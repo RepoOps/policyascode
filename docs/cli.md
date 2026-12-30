@@ -482,6 +482,12 @@ The factory record is three optional files. `runs.jsonl` has one JSON line per r
 
 The page is a pure function of what it reads. There is no clock in it: the build time is the time of the newest commit that touched `openspec/` (leaving out the files this command writes), so a second run on the same inputs writes nothing, and committing the page does not change it. The command never replaces a file it did not write and never writes through a link.
 
+### The data block
+
+The page ends with a data block, `<script type="application/json" id="master-plan-data">`, that holds the whole plan, so the file alone is a complete record: every task, the text of every source file under `openspec/` and `POLICY.md`, an index of the decision records (`docs/decisions`) and strategy notes (`docs/strategy`) by path and first heading, the roles, value weights, costs and routing table (`openspec/roles.json`, `value.json`, `costs.json`, `routing.json`, each when it exists), the factory record, the layout, the commit the page was built from, a snapshot id (`mp-` and 12 hex digits) and a sha256 content hash. The page is drawn from that block and nothing else, so the block reproduces every figure on it.
+
+The block is written with every object's keys sorted and has no clock in it, so two builds of the same inputs are byte identical. A file that is not plain UTF-8 text, a file over 2 MB, and anything past 24 MB in all are left out of the record and listed in it, with the reason. The pages and files this tool writes (`master-plan.html`, `NEXT.md`, `next.json`) are not part of the record.
+
 | Option | What it does |
 |---|---|
 | `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |
