@@ -10,7 +10,7 @@ import type { PlanTask } from '../plan/tasks.js';
 // Everything else a worker leaves for a person. The words are a first pass: a task can name none of them and still be risky, so a
 // person reads the plan the run prints before `--go`.
 
-export const RISKY = /\b(secrets?|credentials?|tokens?|api keys?|keys?|grants?|approvals?|publish(?:es|ed|ing)?|switch(?:es)?|migrat\w+|deploy\w*|production|prod|billing|stripe|payments?|delete|drop|revoke|rotate|passkeys?|dns|domains?|signing|ledger)\b/i;
+export const RISKY = /\b(secrets?|credentials?|tokens?|api keys?|keys?|grants?|approvals?|publish(?:es|ed|ing)?|switch(?:es)?|migrat\w+|deploy\w*|production|prod|billing|stripe|payments?|delete|drop|revoke|rotate|passkeys?|dns|domains?|signing|ledger|workers?|dispatcher|trial)\b/i;
 const OWNER_GATE = /\bowner (?:approves|approval|decides|says|signs)\b/i;
 const DONE_WHEN = /\bdone when\b/i;
 /** Where a dated note starts: what follows says what happened, not what the task is. */
