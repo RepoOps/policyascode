@@ -16,6 +16,9 @@
  * carries `cursor_version`, the camelCase event name or a Cursor tool name), the Cursor adapter
  * answers in Cursor's format instead.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { noticesFor } from '../migrate/index.js';
 import { check, failed, gitRoot, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
 import { noteFor } from './lessons.js';
 import { runCursorHook } from './cursor.js';
@@ -82,6 +85,18 @@ export interface Held {
   toolName: string;
 }
 
+/** One note when a versioned section of the repo's POLICY.md is behind or ahead of what this package reads. Never throws. */
+function sectionNote(root: string): string | undefined {
+  try {
+    const file = join(root, 'POLICY.md');
+    if (!existsSync(file)) return undefined;
+    const notices = noticesFor(readFileSync(file, 'utf8'));
+    return notices.length ? `policyascode: ${notices.join(' ')}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Read the hook input, decide, and return what to print (an empty string for no decision). */
 export function runHook(stdin: string, opts: HookOptions = {}): string {
   return runHookFull(stdin, opts).out;
@@ -104,7 +119,8 @@ export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
     // never change the answer.
     const inputCwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
     const root = opts.cwd ?? opts.projectDir ?? (inputCwd ? gitRoot(inputCwd) ?? inputCwd : undefined) ?? process.cwd();
-    const note = noteFor(input, root, opts.caseInsensitive !== undefined ? { caseInsensitive: opts.caseInsensitive } : {});
+    // wp-201 36.3: a section of POLICY.md that is behind what this package reads goes to the agent as a note too.
+    const note = [noteFor(input, root, opts.caseInsensitive !== undefined ? { caseInsensitive: opts.caseInsensitive } : {}), sectionNote(root)].filter(Boolean).join('\n\n') || undefined;
     const out: HookOutput | undefined = note ? { hookSpecificOutput: { hookEventName: 'PreToolUse', ...(decided?.hookSpecificOutput ?? {}), additionalContext: note } } : decided;
     if (!out) return { out: '' };
     const denied = out.hookSpecificOutput.permissionDecision === 'deny';

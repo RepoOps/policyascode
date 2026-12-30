@@ -9,6 +9,7 @@ section: Trust
 
 The CLI and the hook have no telemetry. Seven steps make a network call, and only when you run them or switch them on:
 
+- `update` makes the same two `GET` requests as `update --check`, then, before it installs anything, one `GET` of the version's npm attestation (`/-/npm/v1/attestations/policyascode@<version>`) and one `GET` of its release tag on `api.github.com`. Neither sends a key or a token. It then runs `npm install --save-dev policyascode@<version>` on this machine after a yes, and `policyascode test` and `doctor`; it changes `package.json` and the lock file only, and puts them back when a step fails. `update --bot` and `migrate` make no network call.
 - `update --check` makes two `GET` requests to the npm registry (the latest version, then the package file when it is newer) and sends nothing but the package name and a user agent that names the installed version.
 - `say` sends your sentence and the rule field definitions to the model provider whose key you set, never to us.
 - `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
@@ -30,6 +31,10 @@ The key and the token come from an environment variable or a flag for that run. 
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |
 | `validate` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `update --check` | Nothing in the repo or on this machine. The registry's answer and the latest package file. | Nothing | Two `GET` requests to `https://registry.npmjs.org`, with no key |
+| `update` | `package.json`, the lock file, `POLICY.md` and the hook files (to prove they did not change), and the registry's and GitHub's answers. | `package.json` and the lock file (through npm), and the new version in `node_modules`. Never `POLICY.md` or a hook file. | The same two `GET` requests as `--check`, then one `GET` of the attestation on the registry and one of the release tag on `api.github.com`, with no key |
+| `update --bot` | Existing Dependabot or Renovate files | `.github/dependabot.yml` or `renovate.json` | Nothing |
+| `migrate` | `POLICY.md` | `POLICY.md`, only after a yes or `--yes` | Nothing |
+| `doctor` | `POLICY.md`, `.claude/settings.json` | Nothing | Nothing |
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. With refusal reporting on, at the end of a turn: the last 20 MB of the session transcript and `~/.policyascode/config.json`. | Nothing | Nothing; its answer goes back to the tool. With `POLICYASCODE_REPORT_REFUSALS=1`, `hook claude-code` also sends each refusal's action key, rule id and policy digest to PromptCompute |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |

@@ -66,6 +66,7 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `agent_policy`, `spend`, `request_conditions`, `client_trust`, `toolsets`, `egress_hosts`, `critical_classes` | settings | no | Settings the hub (PromptCompute) applies. See [Settings sections](#settings-sections). Since 0.2. |
 | `gtm` | map | no | Routing rules a sales tool runs before any model call. See [The gtm section](#the-gtm-section). Since 0.2. |
 | `roles` | map | no | Who holds each of the six roles of a factory, and who is the team owner. See [The roles section](#the-roles-section). Any spec version. |
+| `policyascode` | string | no | A version range the package must be in to read this file, such as `">=0.9 <1"`. See [The version pin](#the-version-pin). Any spec version. |
 | `packs` | list of strings | no | Rule packs the CLI ships, each pinned to a major version, such as `deploys-only-through-the-deploy-workflow@1`. See [Rule packs](#rule-packs). Since 0.2. |
 
 Because `policy` is required, a file needs front matter to pass validation. A folder file must
@@ -237,6 +238,18 @@ Each list holds at most 1,000 entries and each login matches GitHub's login rule
 The least GitHub permission each role needs: `admin` for the team owner, `write` for each of the six roles. The governor and the sponsor are also named code owners of the policy files, with the team owner. A check is made when a role is given, and again whenever `roles` lists them: a holder who has lost that permission is a gap, and the items waiting on them fall to another holder of the role, then to the sponsor, then to a team owner.
 
 The section sets who is asked, not what is enforced. The package cannot stop a person who has write access from editing a file on their own machine, and it cannot stop a person with admin rights from bypassing a branch ruleset. GitHub review holds the line: see [roles protect](cli.md#roles-protect).
+
+### The version pin
+
+```yaml
+policyascode: ">=0.9 <1"
+```
+
+A range of `policyascode` versions that may read this file. It takes comparisons (`>=0.9`, `<1`, `>1.2.3`, `<=2`) joined by spaces, `^1.2.0`, `~1.2`, a bare `0.9` (any `0.9.x`) and alternatives joined by `||`. `build`, `test`, `validate`, `diff` and the Claude Code hook read it, and a machine on a version outside the range stops with an error that names the pin, the version in use and the command that fixes it (`npm install --save-dev "policyascode@>=0.9 <1"`). A value that is not a range is also an error. The hub does not read the key, so `validate --for-push` refuses it. The pin is for you and your team; the file is still valid for any other tool that ignores it.
+
+### Section versions
+
+A settings section that has a `schema` field, today `roles` (`roles/v1`) and `gtm` (`gtm/v1`), names its version there. A minor release of the package never changes what a section means, so a file written for an older minor release keeps working. A major release that changes a section ships a migration, and `policyascode migrate` applies it after showing its diff. `doctor` and the hook say when a section is behind what the package reads.
 
 ## Prose
 
