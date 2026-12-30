@@ -43,6 +43,11 @@ Commands:
   diff        Show what build would change, without writing anything.
   watch       Build, then build again each time POLICY.md, policy.config.ts or a file
               in the extends chain changes. Offline. Ctrl+C stops it.
+  update --check
+              Look up the latest published version on npm, and print the installed and the
+              latest version, the changelog entries between them, and what is built and what
+              is coming at the latest. Installs nothing. Makes one network call, to the npm
+              registry, only when you run it.
   say "<sentence>"
               Draft a rule and tests from one sentence with your own model key
               (ANTHROPIC_API_KEY or OPENAI_API_KEY). Sends the sentence and the rule
@@ -164,19 +169,20 @@ Options:
   --days <n>         learn and coverage: read sessions from the last n days (default 14)
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
+  --check            update: look up the latest version and print what changed; installs nothing
   --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
 
 policyascode sends no telemetry. It makes a network call only when you ask for one:
-say, to the model provider whose key you set; init --from-org, to PromptCompute; and
-mcp --connect, to PromptReports. Only preview, init --from-org and
+say, to the model provider whose key you set; update --check, to the npm registry;
+init --from-org, to PromptCompute; and mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -235,6 +241,7 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         lease: { type: 'string' },
         'lease-remote': { type: 'string' },
         go: { type: 'boolean' },
+        check: { type: 'boolean' },
         task: { type: 'string', multiple: true },
         'no-github-checks': { type: 'boolean' },
         'claude-command': { type: 'string' },
@@ -270,6 +277,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     }
   } else if (command !== 'say' && !(command === 'work' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
+    return 1;
+  }
+  if (values.check && command !== 'update') {
+    io.err('error: --check works with update');
     return 1;
   }
   if ((values.provider !== undefined || values.model !== undefined) && command !== 'say') {
@@ -458,6 +469,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         process.off('SIGINT', onSignal);
         process.off('SIGTERM', onSignal);
       }
+    }
+    case 'update': {
+      const { updateCommand } = await import('./commands/update.js');
+      return updateCommand({ ...opts, check: Boolean(values.check) });
     }
     case 'say': {
       const { sayCommand } = await import('./commands/say.js');

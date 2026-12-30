@@ -113,6 +113,8 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 `policyascode work` is also in the next release. It starts headless Claude sessions that each do one safe task from that plan in their own git worktree: one worker per repo and change, none when tests on main are red or open pull requests are near the cap, a time budget with a checkpoint commit, and leases so two workers never take the same task. It prints what it would do and starts nothing without `--go`.
 
+`policyascode update --check` is also in the next release. It asks the npm registry for the latest version, and prints the installed and the latest version, the changelog entries between them, and the "what is built" and "what is coming" text from that release's README. It installs nothing and makes its one network call only when you run it. A release from the next one on carries its `CHANGELOG.md` in the package; for an older latest it says the changelog is not there.
+
 **Coming.** These are plans, not features. None is built yet and none has a date.
 
 - **A master plan in your own repo, as a choice on the first run.** `next` above reads a plan you already have; this would also write one. `npx policyascode` would ask whether to also collect what your machine and repo already hold (plans, decision records, documents, session metadata) and write an `openspec/` master plan from it: changes, design, task lists and a page you can open from disk. Every task would cite the file it came from, guesses would be marked, and nothing would be written until you accept a draft. It would work for any repo and any host, with no setup.
