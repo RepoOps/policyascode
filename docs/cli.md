@@ -464,6 +464,72 @@ A task frees another when the other's text says it waits on it (`after 2.1`, `wa
 
 Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--write` would replace a file that is not its own. With no git history (a shallow clone, or no git) the counts still print and the pace is left out.
 
+## plan
+
+```
+policyascode plan page [--out <file>] [--cwd <dir>]
+policyascode plan verify <file>
+policyascode plan restore <file> <folder>
+```
+
+`plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
+
+It shows, in panels:
+
+- where the plan stands: tasks done and open, the open agent tasks ready to start, the ones a written wait holds back, and the ones for a person;
+- what clearing the open list in 30 days takes against the pace of the last 7 days, and a chart of tasks added and finished per day, both read from the git history of the task files (a folder with no git history says so instead);
+- the tasks to start next and the tasks only a person can do, ranked the way [next](#next) ranks them, in tables that sort on a click;
+- the factory: worker runs, tasks finished per worker hour, cost per task finished, where worker time went, recent runs, measures and a tuning log, read from `openspec/factory/` when it exists. With no record the panel says so and shows nothing else;
+- every change with its tasks.
+
+The factory record is three optional files. `runs.jsonl` has one JSON line per run: `{"at":"2026-12-30T10:00:00Z","worker":"w1","repo":"app","task":"wp-1 2.3","outcome":"finished","minutes":42,"costUsd":2.4}`, where `outcome` is `finished`, `stopped` or `failed`. `measures.json` is an object of name to a string, a number or `{ "value": ..., "note": ... }`. `tuning.jsonl` has one line per change a tuner suggested: `{"at":"...","change":"raise workers from 3 to 4","kept":true,"note":"..."}`. A line that cannot be read is left out and counted on the page.
+
+The page is a pure function of what it reads. There is no clock in it: the build time is the time of the newest commit that touched `openspec/` (leaving out the files this command writes), so a second run on the same inputs writes nothing, and committing the page does not change it. The command never replaces a file it did not write and never writes through a link.
+
+### The data block
+
+The page ends with a data block, `<script type="application/json" id="master-plan-data">`, that holds the whole plan, so the file alone is a complete record: every task, the text of every source file under `openspec/` and `POLICY.md`, an index of the decision records (`docs/decisions`) and strategy notes (`docs/strategy`) by path and first heading, the roles, value weights, costs and routing table (`openspec/roles.json`, `value.json`, `costs.json`, `routing.json`, each when it exists), the factory record, the layout, the commit the page was built from, a snapshot id (`mp-` and 12 hex digits) and a sha256 content hash. The page is drawn from that block and nothing else, so the block reproduces every figure on it.
+
+The block is written with every object's keys sorted and has no clock in it, so two builds of the same inputs are byte identical. A file that is not plain UTF-8 text, a file over 2 MB, and anything past 24 MB in all are left out of the record and listed in it, with the reason. The pages and files this tool writes (`master-plan.html`, `NEXT.md`, `next.json`) are not part of the record.
+
+### verify and restore
+
+`plan verify <file>` checks a master plan file. It passes when the data block is there, its content hash matches its content, the snapshot id matches the hash, and the page is exactly what the block draws. A change to the data, to the hash or to the text of the page fails it, and so does a file with the block cut out. A file made by another renderer version is checked by its hash only, and the command says so. Line endings do not matter, so a checkout that changed them still passes.
+
+`plan restore <file> <folder>` runs the same check first and refuses a file that fails it. Then it writes the source files of the record under `<folder>`: everything that was under `openspec/`, and `POLICY.md`, with the exact text they had, including line endings. Delete the `openspec` folder, restore from the page, and the files are identical to the ones you had. It writes only `POLICY.md` and paths under `openspec/` with no `..`, because a hash proves the file is intact, not who wrote it. It never overwrites a file that holds other content (it names them and writes nothing), never writes through a link, and skips a file that is already identical. Files the record left out for size or because they are not text are named when it finishes.
+
+### The layout file
+
+`openspec/master-plan.layout.json` says how the page is laid out, apart from the plan's data and the renderer's code. `plan page` writes it with the default layout when it is missing, and so does `init` in a folder that has `openspec/changes`. Neither ever replaces it. A release changes the renderer and the default layout and never rewrites your file: a panel your file does not name is listed in the page footer as offered, not added.
+
+```json
+{
+  "layoutVersion": 1,
+  "rendererVersion": 1,
+  "look": { "accent": "#2e6b4f", "font": "system", "density": "comfortable" },
+  "panels": [
+    { "id": "summary", "visible": true, "title": "Where the plan stands", "section": "readiness", "place": "full", "options": {} },
+    { "id": "start-next", "visible": true, "title": "Start these next", "section": "readiness", "place": "full",
+      "options": { "top": 10, "columns": "#,Task,Repo,What,Frees,Source", "sort": "" } }
+  ],
+  "notes": [{ "id": "goals", "title": "Goals", "markdown": "Ship by the end of the month.\n\n- one\n- two" }]
+}
+```
+
+- `panels` is the order on the page. Each has an `id` (`summary`, `burndown`, `timeline`, `start-next`, `for-a-person`, `factory-summary`, `factory-hours`, `factory-runs`, `factory-measures`, `factory-tuning`, `changes`), `visible`, a `title`, a `section` (`readiness`, `factory` or `plan`), a `place` (`full`, or `half` to sit beside another half) and `options`. A panel id the renderer does not know is kept and not drawn.
+- Options: `top` (rows shown), `window` (days a chart or the factory summary covers), `days` (the burn-down horizon), `openOnly` (`changes`: leave out done tasks). A table panel also takes `columns` (the column names to show, comma separated) and `sort` (the column to sort by first, with a leading `-` for the largest first).
+- `look` sets the accent color (`#` and six hex digits), the font (`system`, `serif` or `mono`) and the density (`comfortable` or `compact`).
+- `notes` are your own sections in markdown (paragraphs, `-` lists, `#` headings and code spans), shown after the panels.
+- `layoutVersion` is the version of this file's format and `rendererVersion` the page renderer it was made for.
+
+A field with a wrong value stops the build and names the field. A field you leave out takes the default. The page and the data block both carry the layout, and the file is part of the record that `plan restore` rebuilds, so changing the file changes the page and a second build of the same inputs is still byte identical.
+
+| Option | What it does |
+|---|---|
+| `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |
+
+Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `verify` finds the file changed, or `restore` refuses.
+
 ## update
 
 ```

@@ -1,0 +1,121 @@
+import type { PlanTask } from '../tasks.js';
+
+// The data the master plan page is drawn from. The page is a pure function of this object, so a build is repeatable and the
+// same object, embedded in the file, reproduces every figure on the page without the repo.
+
+/** Bumped when the page drawing changes in a way a reader of an old file should know about. */
+export const RENDERER_VERSION = 1;
+export const DATA_SCHEMA = 'policyascode-master-plan/v1';
+
+export interface PanelSetting {
+  id: string;
+  visible: boolean;
+  title: string;
+  /** Which section of the page the panel sits in: readiness, factory, plan or notes. */
+  section: string;
+  /** full takes the width of the page; half sits beside another half. */
+  place: 'full' | 'half';
+  options: Record<string, number | string | boolean>;
+}
+
+export interface Look {
+  accent: string;
+  font: 'system' | 'serif' | 'mono';
+  density: 'comfortable' | 'compact';
+}
+
+export interface Note {
+  id: string;
+  title: string;
+  markdown: string;
+}
+
+export interface Layout {
+  layoutVersion: number;
+  rendererVersion: number;
+  look: Look;
+  panels: PanelSetting[];
+  notes: Note[];
+}
+
+export interface ChangeInfo {
+  id: string;
+  title: string;
+}
+
+export interface DayCount {
+  added: number;
+  finished: number;
+}
+
+/** Tasks added and finished per UTC day, read from git history, or null when the folder has none. */
+export interface FlowData {
+  days: Record<string, DayCount>;
+}
+
+export interface FactoryRun {
+  at: string;
+  worker: string;
+  repo: string;
+  task: string;
+  outcome: 'finished' | 'stopped' | 'failed';
+  minutes: number;
+  costUsd: number;
+}
+
+export interface TuningEntry {
+  at: string;
+  change: string;
+  kept: boolean;
+  note: string;
+}
+
+export interface FactoryData {
+  /** True when openspec/factory held a record. */
+  present: boolean;
+  runs: FactoryRun[];
+  /** Lines of runs.jsonl or tuning.jsonl that were not read. */
+  skipped: number;
+  measures: Record<string, string> | null;
+  tuning: TuningEntry[];
+}
+
+export interface IndexEntry {
+  path: string;
+  title: string;
+}
+
+/** What the plan keeps in files other than the task lists. Each is null when the file is absent or cannot be read as JSON. */
+export interface PlanSettings {
+  roles: unknown;
+  valueWeights: unknown;
+  costs: unknown;
+  routing: unknown;
+}
+
+export interface OmittedFile {
+  path: string;
+  reason: string;
+}
+
+export interface PlanData {
+  schema: typeof DATA_SCHEMA;
+  rendererVersion: number;
+  commit: { sha: string; at: string; subject: string } | null;
+  tasks: PlanTask[];
+  changes: ChangeInfo[];
+  flow: FlowData | null;
+  factory: FactoryData;
+  layout: Layout;
+  /** Every plan source file by path, with its exact text. restore writes these back. */
+  files: Record<string, string>;
+  /** Source files left out of the record and why. */
+  omitted: OmittedFile[];
+  /** The decision records and strategy notes of the repo, by path and title. They are indexed, not restored. */
+  index: { decisions: IndexEntry[]; strategy: IndexEntry[] };
+  settings: PlanSettings;
+  /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
+  snapshot?: string;
+  /** sha256 of the canonical form of everything above. Present once the record is sealed. */
+  hash?: string;
+}

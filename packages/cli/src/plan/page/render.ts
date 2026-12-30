@@ -1,0 +1,48 @@
+import { DEFAULT_PANELS, SECTION_TITLES } from './layout.js';
+import { esc, markdown } from './html.js';
+import { PANELS } from './panels.js';
+import { css, SORT_SCRIPT } from './style.js';
+import type { PlanData } from './types.js';
+
+const SECTION_ORDER = ['readiness', 'factory', 'plan'];
+
+/**
+ * The master plan page, as one HTML file with no outside request. A pure function of the data: the same data gives the same
+ * bytes, so a second build changes nothing. `embed` is placed before the closing body tag (the data block of a build).
+ */
+export function renderPage(d: PlanData, embed = ''): string {
+  const L = d.layout;
+  const sections = [...new Set([...SECTION_ORDER, ...L.panels.map((p) => p.section)])];
+  const body = sections.map((sec) => {
+    const panels = L.panels.filter((p) => p.section === sec && p.visible && PANELS[p.id]);
+    if (!panels.length) return '';
+    return `<section id="${esc(sec)}"><h2>${esc(SECTION_TITLES[sec] ?? sec)}</h2><div class="grid">${panels.map((p) => `<div class="panel ${p.place}" id="panel-${esc(p.id)}"><h3>${esc(p.title)}</h3>${(PANELS[p.id] as (typeof PANELS)[string])(d, p)}</div>`).join('')}</div></section>`;
+  }).join('\n');
+  const notes = L.notes.length ? `<section id="notes"><h2>${SECTION_TITLES.notes}</h2><div class="grid">${L.notes.map((n) => `<div class="panel note" id="note-${esc(n.id)}"><h3>${esc(n.title)}</h3>${markdown(n.markdown)}</div>`).join('')}</div></section>` : '';
+  const known = new Set(L.panels.map((p) => p.id));
+  const offered = DEFAULT_PANELS.filter((p) => !known.has(p.id));
+  const hidden = L.panels.filter((p) => !p.visible).length;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="generator" content="policyascode plan page">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Master plan</title>
+<style>
+${css(L.look)}
+</style>
+</head>
+<body>
+<main>
+<p class="meta">Written by <code>policyascode plan page</code> from <code>openspec/changes/</code>. It makes no request and needs no account.</p>
+<h1>Master plan</h1>
+${body}
+${notes}
+<footer>${d.snapshot && d.hash ? `Snapshot <code>${esc(d.snapshot)}</code>, content hash <code>${esc(d.hash)}</code>. The data block at the end of this file holds the whole plan: <code>policyascode plan verify</code> checks it and <code>plan restore</code> rebuilds the source files from it.<br>` : ''}Layout version ${L.layoutVersion}, renderer version ${d.rendererVersion}.${hidden ? ` ${hidden} panel(s) hidden by <code>openspec/master-plan.layout.json</code>.` : ''}${offered.length ? ` New panels offered, not added: ${offered.map((p) => esc(p.id)).join(', ')}.` : ''}</footer>
+</main>
+<script>${SORT_SCRIPT}</script>
+${embed}</body>
+</html>
+`;
+}

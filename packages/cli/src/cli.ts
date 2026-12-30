@@ -74,6 +74,17 @@ Commands:
               runs git log here; sends nothing. --write saves openspec/NEXT.md and openspec/next.json
               for an AI coding assistant to read. --owner or --agent shows one side, --top <n> sets
               how many, --json prints it all.
+  plan verify <file>
+              Check that a master plan file is intact: its content hash matches and the page is
+              what its data block draws. Exits 1 on a hand edited file.
+  plan restore <file> <folder>
+              Rebuild the source files (openspec/ and POLICY.md) from the data block of a file
+              that verifies, into <folder>. Refuses a file that fails, and never overwrites a
+              file that holds other content.
+  plan page   Write master-plan.html from openspec/changes/*/tasks.md: what is done and open, the
+              tasks ready to start, the pace and a timeline from git history, and the factory
+              record if openspec/factory has one. Offline, no account, no network. A second run on
+              the same inputs changes nothing. --out <file> sets where it is written.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
               shell commands), and which rules stay with the hook. --write saves them to
               .claude/sandbox.settings.json.
@@ -191,7 +202,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'roles', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -291,7 +302,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && positionals.length === 2) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && positionals.length === 2) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -331,7 +342,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --managed works with build and hook');
     return 1;
   }
-  const managedOnly = [values.out, values['managed-dir'], values['managed-dir-windows'], values['managed-node'], values['managed-node-windows']];
+  const managedOnly = [command === 'plan' ? undefined : values.out, values['managed-dir'], values['managed-dir-windows'], values['managed-node'], values['managed-node-windows']];
   if (managedOnly.some((v) => v !== undefined) && !(command === 'build' && values.managed)) {
     io.err('error: --out, --managed-dir, --managed-dir-windows, --managed-node and --managed-node-windows work with build --managed');
     return 1;
@@ -536,6 +547,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       const { workCommand } = await import('./commands/work.js');
       return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+    }
+    case 'plan': {
+      const sub = positionals[1] ?? 'page';
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore') {
+        io.err('error: plan takes page, verify or restore');
+        return 1;
+      }
+      const { planCommand } = await import('./commands/plan.js');
+      return planCommand({ ...opts, sub, args: positionals.slice(2), ...(values.out !== undefined ? { out: values.out } : {}) });
     }
     case 'next': {
       const { nextCommand } = await import('./commands/next.js');
