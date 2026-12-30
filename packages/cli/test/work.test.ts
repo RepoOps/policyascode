@@ -40,7 +40,7 @@ const task = (text: string, over: Partial<PlanTask> = {}): PlanTask => ({ ref: '
 
 describe('which tasks are safe to take alone', () => {
   it('refuses work on secrets, switches, migrations, deploys and publishing', () => {
-    for (const w of ['rotate the key', 'turn the switch on', 'run the migration', 'deploy it to production', 'publish the package', 'add the api key', 'delete the old rows']) {
+    for (const w of ['run the trial', 'start three workers', 'rotate the key', 'turn the switch on', 'run the migration', 'deploy it to production', 'publish the package', 'add the api key', 'delete the old rows']) {
       expect(unsafeReason(task(`${w} (done when the test passes)`)), w).not.toBeNull();
     }
   });
