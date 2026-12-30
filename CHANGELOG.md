@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `policyascode plan page` writes `master-plan.html` from `openspec/changes/*/tasks.md` in any folder, offline, with no account, no network and no `gh`: where the plan stands, the tasks ready to start, the pace and a timeline from git history, and the factory panels read from `openspec/factory/` (with an honest empty state when there is none). A second run on the same inputs changes nothing. See [plan](docs/cli.md#plan).
+
 - `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. It counts only dependencies written in the task text, says so, and reads git history for the pace. `--owner` and `--agent` show one side, `--json` prints it all, and `--write` saves `openspec/NEXT.md` and `openspec/next.json` for an AI coding assistant to read. It sends nothing and never replaces a file it did not write. See [next](docs/cli.md#next).
 
 - `policyascode work` starts headless Claude workers that each do one safe task from the plan in their own git worktree: `work plan` shows what would start, `work run --go` starts it, `work prompt --task <ref>` prints a worker's prompt. One worker per repo and change, none when tests on main are red or open pull requests are at the cap, a time budget with a checkpoint commit, and file leases so two workers never take the same task.

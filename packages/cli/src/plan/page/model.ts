@@ -1,0 +1,57 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readHistory } from '../history.js';
+import { readPlan } from '../tasks.js';
+import { readFactory } from './factory.js';
+import { flowFromHistory } from './flow.js';
+import { defaultLayout } from './layout.js';
+import { DATA_SCHEMA, RENDERER_VERSION, type ChangeInfo, type Layout, type PlanData } from './types.js';
+import type { PlanTask } from '../tasks.js';
+
+/** Files the page and the command write; a change to them is not a change to the plan. */
+export const GENERATED = ['openspec/master-plan.html', 'openspec/NEXT.md', 'openspec/next.json'];
+
+const SINCE_DAYS = 29;
+
+/** The title of a change: the first heading of its proposal or task file, else the folder name. */
+function changeTitle(root: string, id: string): string {
+  for (const f of ['proposal.md', 'tasks.md']) {
+    const p = join(root, 'openspec', 'changes', id, f);
+    if (!existsSync(p)) continue;
+    const m = /^#\s+(.+)$/m.exec(readFileSync(p, 'utf8').replace(/\r\n/g, '\n'));
+    if (m?.[1]) return m[1].trim().slice(0, 160);
+  }
+  return id;
+}
+
+export function changesOf(root: string, tasks: readonly PlanTask[]): ChangeInfo[] {
+  return [...new Set(tasks.map((t) => t.change))].map((id) => ({ id, title: changeTitle(root, id) }));
+}
+
+/**
+ * The newest commit that touched the plan, leaving out the files this tool writes. Committing the page therefore does not
+ * change the page, and a second build changes nothing. Null when there is no git or no commit.
+ */
+export function planCommit(root: string): PlanData['commit'] {
+  const r = spawnSync('git', ['-C', root, 'log', '-n', '1', '--format=%H%x09%cI%x09%s', '--', 'openspec', ...GENERATED.map((g) => `:(exclude)${g}`)], { encoding: 'utf8', windowsHide: true });
+  if (r.status !== 0 || !r.stdout.trim()) return null;
+  const [sha = '', at = '', ...subject] = r.stdout.trim().split('\t');
+  return sha && at ? { sha: sha.slice(0, 10), at: new Date(at).toISOString(), subject: subject.join('\t').slice(0, 140) } : null;
+}
+
+/** Everything the page is drawn from, read from `root`. Reads files and runs `git log`; sends nothing. */
+export function buildData(root: string, layout: Layout = defaultLayout()): PlanData {
+  const tasks = readPlan(root);
+  const history = readHistory(root, SINCE_DAYS);
+  return {
+    schema: DATA_SCHEMA,
+    rendererVersion: RENDERER_VERSION,
+    commit: planCommit(root),
+    tasks,
+    changes: changesOf(root, tasks),
+    flow: history ? flowFromHistory(history) : null,
+    factory: readFactory(root),
+    layout,
+  };
+}

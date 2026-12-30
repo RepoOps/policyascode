@@ -130,6 +130,8 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 **Built, in the next release.** `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. `--write` saves `openspec/NEXT.md` and `next.json`, so an AI coding assistant pointed at the repo knows what is finished and what to start. It counts only dependencies written in the task text, and says so.
 
+`policyascode plan page` is also in the next release. It writes `master-plan.html` from the same plan: where it stands, the tasks ready to start, the pace and a timeline from git history, and the factory panels when `openspec/factory` holds a record. It works offline with no account, and a second run on the same inputs changes nothing.
+
 **Coming.** These are plans, not features. None is built yet and none has a date.
 
 - **A master plan in your own repo, as a choice on the first run.** `next` above reads a plan you already have; this would also write one. `npx policyascode` would ask whether to also collect what your machine and repo already hold (plans, decision records, documents, session metadata) and write an `openspec/` master plan from it: changes, design, task lists and a page you can open from disk. Every task would cite the file it came from, guesses would be marked, and nothing would be written until you accept a draft. It would work for any repo and any host, with no setup.

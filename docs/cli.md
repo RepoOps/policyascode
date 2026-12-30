@@ -462,6 +462,32 @@ A task frees another when the other's text says it waits on it (`after 2.1`, `wa
 
 Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--write` would replace a file that is not its own. With no git history (a shallow clone, or no git) the counts still print and the pace is left out.
 
+## plan
+
+```
+policyascode plan page [--out <file>] [--cwd <dir>]
+```
+
+`plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
+
+It shows, in panels:
+
+- where the plan stands: tasks done and open, the open agent tasks ready to start, the ones a written wait holds back, and the ones for a person;
+- what clearing the open list in 30 days takes against the pace of the last 7 days, and a chart of tasks added and finished per day, both read from the git history of the task files (a folder with no git history says so instead);
+- the tasks to start next and the tasks only a person can do, ranked the way [next](#next) ranks them, in tables that sort on a click;
+- the factory: worker runs, tasks finished per worker hour, cost per task finished, where worker time went, recent runs, measures and a tuning log, read from `openspec/factory/` when it exists. With no record the panel says so and shows nothing else;
+- every change with its tasks.
+
+The factory record is three optional files. `runs.jsonl` has one JSON line per run: `{"at":"2026-12-30T10:00:00Z","worker":"w1","repo":"app","task":"wp-1 2.3","outcome":"finished","minutes":42,"costUsd":2.4}`, where `outcome` is `finished`, `stopped` or `failed`. `measures.json` is an object of name to a string, a number or `{ "value": ..., "note": ... }`. `tuning.jsonl` has one line per change a tuner suggested: `{"at":"...","change":"raise workers from 3 to 4","kept":true,"note":"..."}`. A line that cannot be read is left out and counted on the page.
+
+The page is a pure function of what it reads. There is no clock in it: the build time is the time of the newest commit that touched `openspec/` (leaving out the files this command writes), so a second run on the same inputs writes nothing, and committing the page does not change it. The command never replaces a file it did not write and never writes through a link.
+
+| Option | What it does |
+|---|---|
+| `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |
+
+Exit codes: 0 on success, 1 when there is no plan or the file would be replaced.
+
 ## sandbox
 
 ```sh
