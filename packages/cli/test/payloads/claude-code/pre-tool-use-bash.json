@@ -1,0 +1,19 @@
+{
+  "_source": "captured from Claude Code 2.1.321 on Windows, 2026-12-18 (headless run; paths, ids and user name replaced; a Bash call, since AskUserQuestion and ExitPlanMode cannot run headless)",
+  "session_id": "8edbf0d2-9efb-449f-b544-7173d01e1716",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\C--Users-dev-repo\\8edbf0d2-9efb-449f-b544-7173d01e1716.jsonl",
+  "cwd": "C:\\Users\\dev\\repo",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\8edbf0d2-9efb-449f-b544-7173d01e1716\\scratchpad",
+  "prompt_id": "26258df4-4b1b-4638-8394-8a895fca23cd",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "echo hi",
+    "description": "Print hi"
+  },
+  "tool_use_id": "toolu_01N4gzhKnfhsGcs3BUKrunWv"
+}

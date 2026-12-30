@@ -6,7 +6,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A `Bash`, `PowerShell` or `Monitor` call, a Codex shell call or a Cursor `beforeShellExecution` event whose command the
+  hook cannot read now asks, or denies where the tool cannot ask, and says POLICY.md was not checked. It used to
+  get no answer, so a vendor renaming the field would have let every shell call through unchecked.
+
 ### Added
+
+- Hook payload replay: `packages/cli/test/payloads` holds one payload per vendor event (Claude Code captured, Codex and
+  Cursor from the vendors' documentation) and a manifest. Every test run checks each still has the fields the hook reads
+  and gets the right answer in the vendor's format, and a failure names the vendor and the event.
 
 - The Claude Code hook hands a lesson back to the agent. A lesson in `.claude/brain/lessons/lessons.jsonl`
   that has a `match` and that a person turned on (`"active": true`) is added, as a short quoted note in

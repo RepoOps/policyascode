@@ -1,0 +1,35 @@
+{
+  "about": "One hook payload per vendor and event. source captured: recorded from the real tool, with paths, ids and the user name replaced. source documentation: assembled from the vendor's field tables, because the tool could not be run headless here. Replace a documentation payload with a captured one when it can be run (wp-201 21.7). commandPath is where the shell command sits in the payload; requires are the fields the hook reads.",
+  "fixtures": [
+    {
+      "file": "claude-code/pre-tool-use-bash.json",
+      "vendor": "Claude Code",
+      "event": "PreToolUse",
+      "runner": "claude-code",
+      "source": "captured",
+      "commandPath": "tool_input.command",
+      "cwdPaths": ["cwd"],
+      "requires": ["hook_event_name", "tool_name", "tool_input.command", "cwd", "session_id", "tool_use_id", "permission_mode"]
+    },
+    {
+      "file": "codex/pre-tool-use.json",
+      "vendor": "Codex",
+      "event": "PreToolUse",
+      "runner": "codex",
+      "source": "documentation",
+      "commandPath": "tool_input.command",
+      "cwdPaths": ["cwd"],
+      "requires": ["hook_event_name", "tool_name", "tool_input.command", "cwd", "session_id", "tool_use_id", "permission_mode"]
+    },
+    {
+      "file": "cursor/before-shell-execution.json",
+      "vendor": "Cursor",
+      "event": "beforeShellExecution",
+      "runner": "cursor",
+      "source": "documentation",
+      "commandPath": "command",
+      "cwdPaths": ["cwd", "workspace_roots.0"],
+      "requires": ["hook_event_name", "command", "cwd", "workspace_roots", "conversation_id"]
+    }
+  ]
+}

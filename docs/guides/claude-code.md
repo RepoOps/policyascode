@@ -242,6 +242,24 @@ These are limits of 0.2. Keep important rules in review and tests as well.
   edit: the CLAUDE.md comment and `.policyascode/claude-code.json`. Someone who changes both
   the same way can make `build` remove an entry; `build` prints each removal.
 
+### Hook payloads
+
+The hook reads the JSON a tool sends it, so a vendor that renames a field can silently stop a rule
+from applying. Two things guard against that. `packages/cli/test/payloads/` holds one payload for
+each vendor event the hooks read, and a manifest that says where each came from. The Claude Code
+`PreToolUse` payload was captured from Claude Code 2.1.321; the Codex `PreToolUse` and Cursor
+`beforeShellExecution` payloads are assembled from the vendors' documentation, because those tools
+could not be run headless here, and the manifest says so. Every test run checks that each payload
+still has the fields the hook reads, runs it through the hook with a command the policy allows and
+one it denies, and checks the answer in that vendor's format. A failure names the vendor and the
+event. To add or replace a payload, record one from the real tool, replace paths, ids and the user
+name, put it in `test/payloads/`, and add it to `manifest.json` with `"source": "captured"`.
+
+Second, the hook does not stay silent when it cannot read a shell call. A `Bash`, `PowerShell` or
+`Monitor` call, a Codex shell call or a Cursor `beforeShellExecution` event with no readable command
+asks (Codex and Cursor deny, as they cannot ask) and says that POLICY.md was not checked, so a
+renamed field stops the call instead of letting it through. Before this, such a call got no answer.
+
 ### Lessons from the brain
 
 A repository that keeps a brain can hand a lesson back to the agent that is about to repeat a

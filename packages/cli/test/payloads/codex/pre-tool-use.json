@@ -1,0 +1,15 @@
+{
+  "_source": "documentation: field tables, https://learn.chatgpt.com/docs/hooks (developers.openai.com/codex/hooks redirects there), read 2026-12-18; assembled from the field list, the page gives no sample (not captured: Codex hooks need a trusted hooks file and a signed-in model run)",
+  "session_id": "sess_1",
+  "transcript_path": null,
+  "cwd": "/home/dev/repo",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-5-codex",
+  "permission_mode": "default",
+  "turn_id": "turn_1",
+  "tool_name": "Bash",
+  "tool_use_id": "call_1",
+  "tool_input": {
+    "command": "npm publish"
+  }
+}

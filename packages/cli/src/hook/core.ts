@@ -555,6 +555,9 @@ export const CLAUDE_HOST: HookHost = { hookFile: '.claude/settings.json' };
 
 const ask = (reason: string): HookVerdict => ({ effect: 'ask', reason });
 
+/** The tools whose input is a shell command line. */
+const SHELL_TOOL_NAMES = new Set(['Bash', 'PowerShell', 'Monitor']);
+
 /**
  * True when a POLICY.md that does not load is meant for policyascode: its front matter names a
  * policy, a parent or a spec, or it has a rules block. Another document with the same name, such
@@ -617,7 +620,16 @@ interface Match {
 export function check(input: HookInput, opts: HookOptions = {}, host: HookHost = CLAUDE_HOST): HookVerdict | undefined {
   const ci = opts.caseInsensitive ?? defaultCaseInsensitive();
   const actions = actionsFor(input, { currentBranch, caseInsensitive: ci, ...(opts.bothShells ? { bothShells: true } : {}) });
-  if (actions.length === 0) return undefined;
+  if (actions.length === 0) {
+    // A shell tool call whose command the hook cannot read is a call it cannot check, and silence
+    // would let it through. That is what a vendor renaming the field would look like, so it asks.
+    const tool = String(input.tool_name ?? '');
+    const ti = input.tool_input;
+    if (SHELL_TOOL_NAMES.has(tool) && !(ti && typeof ti === 'object' && typeof (ti as { command?: unknown }).command === 'string')) {
+      return ask(`policyascode: could not read the command of this ${tool} call, so POLICY.md was not checked against it. The tool's input may have changed shape: update policyascode, or check the call yourself.`);
+    }
+    return undefined;
+  }
 
   const file = opts.file ?? 'POLICY.md';
   const inputCwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
