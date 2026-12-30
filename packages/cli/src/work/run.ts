@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { PlanTask } from '../plan/tasks.js';
-import { acquire, leasedRefs, release } from './lease.js';
+import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { selectWork, type Pick, type Selection } from './select.js';
 
@@ -28,6 +28,8 @@ export interface WorkOptions {
   workersDir: string;
   /** Where leases live: shared by every worktree of the plan's repo. */
   leaseDir: string;
+  /** Where claims are kept. Left out, they are files in leaseDir. A git ref or the hosted lease lets workers on other machines see them. */
+  leases?: LeaseStore;
   max: number;
   allowRepos: string[];
   only: string[];
@@ -39,6 +41,7 @@ export interface WorkOptions {
   today: string;
 }
 
+const storeOf = (o: Pick2<WorkOptions, 'leaseDir' | 'leases'>): LeaseStore => o.leases ?? fileLeases(o.leaseDir);
 const slug = (ref: string) => ref.replace(/[^A-Za-z0-9._-]+/g, '_');
 
 /** The folder of a repo by name: the plan's own repo for a task that names none, else a folder of that name under reposDir. */
@@ -70,7 +73,7 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     max: o.max,
     repoOf: (t) => t.repo || planRepo,
     hasClone: (r) => repoDir(o, r === planRepo ? '' : r) !== null,
-    leased: leasedRefs(o.leaseDir, deps.now()),
+    leased: storeOf(o).leased(deps.now()),
     branched: existingBranches(o, tasks, deps),
     openPrNames: (t, r) => (gh ? gh.openPrNames(repoDir(o, r === planRepo ? '' : r) ?? o.root, t.ref) : false),
     openPrCount: (r) => (gh ? gh.openPrCount(repoDir(o, r === planRepo ? '' : r) ?? o.root) : 0),
@@ -97,7 +100,8 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
   const dir = repoDir(o, p.repo === basename(o.root) ? '' : p.repo) ?? o.root;
   const path = join(o.workersDir, `${p.repo}-${slug(ref)}`);
   const base: Omit<WorkerResult, 'outcome'> = { ref, repo: p.repo, branch, path };
-  const got = acquire(o.leaseDir, ref, { holder: `worker-${deps.pid}`, pid: deps.pid, ttlMinutes: o.budgetMinutes + 20, now: deps.now });
+  const store = storeOf(o);
+  const got = store.acquire(ref, { holder: `worker-${deps.pid}`, pid: deps.pid, ttlMinutes: o.budgetMinutes + 20, now: deps.now });
   if (!got.ok) return { ...base, outcome: 'lease-lost', detail: `held by ${got.holder.holder}` };
   try {
     mkdirSync(o.workersDir, { recursive: true });
@@ -118,7 +122,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     writeFileSync(file, `${JSON.stringify({ ref, repo: p.repo, branch, path, stoppedAt: new Date(deps.now()).toISOString(), budgetMinutes: o.budgetMinutes, committed }, null, 2)}\n`);
     return { ...base, outcome: 'stopped-at-budget', checkpoint: { committed, file } };
   } finally {
-    release(o.leaseDir, ref);
+    store.release(ref, { holder: `worker-${deps.pid}` });
   }
 }
 
