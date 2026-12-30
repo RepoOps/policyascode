@@ -111,7 +111,7 @@ export function priority(tasks: readonly PlanTask[], opts: { top?: number; start
   const blockedBy = new Map<string, number>();
   for (const [blocker, set] of frees) if (openRefs.has(blocker)) for (const y of set) blockedBy.set(y, (blockedBy.get(y) ?? 0) + 1);
   const row = (t: PlanTask): Ranked => ({
-    ref: t.ref, kind: t.kind, text: clip(t.text, 220), repo: t.repo, file: t.file, line: t.line, launch: t.launch,
+    ref: t.ref, kind: t.kind, text: clip((t.text.split(NOTE)[0] ?? t.text).trim(), 220), repo: t.repo, file: t.file, line: t.line, launch: t.launch,
     frees: frees.get(t.ref)?.size ?? 0, freesRefs: [...(frees.get(t.ref) ?? [])].slice(0, 6),
   });
   const cmp = (a: Ranked, b: Ranked) => b.frees - a.frees || Number(b.launch) - Number(a.launch);

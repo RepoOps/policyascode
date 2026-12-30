@@ -77,11 +77,15 @@ const git = (root: string, args: string[]): string | null => {
   return r.status === 0 ? r.stdout : null;
 };
 
-/** The history of the plan under `root`, or null when git is missing, the folder is not a repo, or the clone is shallow. */
-export function readHistory(root: string): History | null {
+/**
+ * The history of the plan under `root` for the last `sinceDays` days (default 8: the pace needs 7 and the recent list 3, and a
+ * transition inside the window carries its own old state, so nothing older is read), or null when git is missing, the folder is
+ * not a repo, or the clone is shallow. Reading the whole history of a large plan takes minutes.
+ */
+export function readHistory(root: string, sinceDays = 8): History | null {
   if (git(root, ['rev-parse', '--git-dir']) === null) return null;
   if (git(root, ['rev-parse', '--is-shallow-repository'])?.trim() === 'true') return null;
-  const log = git(root, ['log', '--reverse', '-p', '-U0', '--no-color', '--no-renames', '--format=@@@%H%x09%cI%x09%s', '--', ':(glob)openspec/changes/*/tasks.md']);
+  const log = git(root, ['log', '--reverse', '-p', '-U0', '--no-color', '--no-renames', `--since=${sinceDays}.days.ago`, '--format=@@@%H%x09%cI%x09%s', '--', ':(glob)openspec/changes/*/tasks.md']);
   return log === null ? null : parseHistory(log);
 }
 
