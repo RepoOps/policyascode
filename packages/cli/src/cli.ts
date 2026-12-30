@@ -176,7 +176,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 export async function main(argv: string[], io: Io = consoleIo): Promise<number> {
@@ -227,6 +227,16 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
         owner: { type: 'boolean' },
         agent: { type: 'boolean' },
         top: { type: 'string' },
+        workers: { type: 'string' },
+        repos: { type: 'string' },
+        'repos-dir': { type: 'string' },
+        cap: { type: 'string' },
+        'budget-minutes': { type: 'string' },
+        go: { type: 'boolean' },
+        task: { type: 'string', multiple: true },
+        'no-github-checks': { type: 'boolean' },
+        'claude-command': { type: 'string' },
+        'permission-mode': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -309,8 +319,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox and next`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next and work`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -339,6 +349,10 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
   }
   if (values.key !== undefined && !(command === 'init' && values['from-org']) && !(command === 'mcp' && values.connect) && command !== 'connect') {
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
+    return 1;
+  }
+  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined) && command !== 'work') {
+    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --go, --task, --no-github-checks, --claude-command and --permission-mode work with work');
     return 1;
   }
   if ((values.owner || values.agent || values.top !== undefined) && command !== 'next') {
@@ -470,6 +484,15 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     case 'sandbox': {
       const { sandboxCommand } = await import('./commands/sandbox.js');
       return sandboxCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write) });
+    }
+    case 'work': {
+      const sub = positionals[1] ?? 'plan';
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt') {
+        io.err('error: work takes plan, run or prompt');
+        return 1;
+      }
+      const { workCommand } = await import('./commands/work.js');
+      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'next': {
       const { nextCommand } = await import('./commands/next.js');

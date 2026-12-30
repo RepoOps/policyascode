@@ -10,6 +10,8 @@ All notable changes to this project are listed here. The format follows
 
 - `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. It counts only dependencies written in the task text, says so, and reads git history for the pace. `--owner` and `--agent` show one side, `--json` prints it all, and `--write` saves `openspec/NEXT.md` and `openspec/next.json` for an AI coding assistant to read. It sends nothing and never replaces a file it did not write. See [next](docs/cli.md#next).
 
+- `policyascode work` starts headless Claude workers that each do one safe task from the plan in their own git worktree: `work plan` shows what would start, `work run --go` starts it, `work prompt --task <ref>` prints a worker's prompt. One worker per repo and change, none when tests on main are red or open pull requests are at the cap, a time budget with a checkpoint commit, and file leases so two workers never take the same task.
+
 ## [0.9.0] - 2026-12-29
 
 Adds `sandbox`, `coverage`, `learn --allow`, the `brain@1` rule pack, an attack suite and payload replay for the hook, a per tool label for how each rule is held, and the hook handing a lesson back to the agent. One change to a decision: a shell call whose command the hook cannot read now asks, or is denied where the tool cannot ask, where it used to get no answer. A file that names no pack and a repo with no brain folder decide as before. If your repos pin the hook to 0.8.0 in their generated files, run `policyascode build` to move them to 0.9.0.

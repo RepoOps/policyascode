@@ -111,9 +111,12 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 **Built, in the next release.** `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. `--write` saves `openspec/NEXT.md` and `next.json`, so an AI coding assistant pointed at the repo knows what is finished and what to start. It counts only dependencies written in the task text, and says so.
 
+`policyascode work` is also in the next release. It starts headless Claude sessions that each do one safe task from that plan in their own git worktree: one worker per repo and change, none when tests on main are red or open pull requests are near the cap, a time budget with a checkpoint commit, and leases so two workers never take the same task. It prints what it would do and starts nothing without `--go`.
+
 **Coming.** These are plans, not features. None is built yet and none has a date.
 
 - **A master plan in your own repo, as a choice on the first run.** `next` above reads a plan you already have; this would also write one. `npx policyascode` would ask whether to also collect what your machine and repo already hold (plans, decision records, documents, session metadata) and write an `openspec/` master plan from it: changes, design, task lists and a page you can open from disk. Every task would cite the file it came from, guesses would be marked, and nothing would be written until you accept a draft. It would work for any repo and any host, with no setup.
+- **Workers across machines.** `work` holds its leases on one machine. A claim kept in git would let workers on several machines share one plan.
 - **Sessions that see each other.** The plan would be the shared record of history and of what each session is working on now. A session would claim a task through git, and a briefing at each prompt would name who holds what and warn of overlap, with no server.
 - **Billing costs in the plan.** The vendors you turn on (Vercel, GitHub, Railway, Claude, OpenAI, OpenRouter, and others added one file at a time) would fill a costs table in the plan, one combined number per window with each vendor on hover.
 - **A standard layout for the repo that holds the plan:** standards, strategy, mockups, tasks and manual work, with the standards your agents read first at the start of a session.

@@ -1,0 +1,114 @@
+import { priority } from '../plan/rank.js';
+import type { PlanTask } from '../plan/tasks.js';
+
+// Which tasks a worker may take alone. The rule is the owner's of 2026-12-30 (PromptReports wp-201 28.1): a task a worker takes alone is
+//   - ready (nothing written holds it back),
+//   - in one repo that has green tests on its main branch,
+//   - free of any secret, credential, token, key, grant, approval, publish, switch, migration, deploy, production or billing step,
+//   - given a "done when" it can check,
+//   - and not waiting on an owner's approval of a mockup.
+// Everything else a worker leaves for a person. The words are a first pass: a task can name none of them and still be risky, so a
+// person reads the plan the run prints before `--go`.
+
+export const RISKY = /\b(secrets?|credentials?|tokens?|api keys?|keys?|grants?|approvals?|publish(?:es|ed|ing)?|switch(?:es)?|migrat\w+|deploy\w*|production|prod|billing|stripe|payments?|delete|drop|revoke|rotate|passkeys?|dns|domains?|signing|ledger)\b/i;
+const OWNER_GATE = /\bowner (?:approves|approval|decides|says|signs)\b/i;
+const DONE_WHEN = /\bdone when\b/i;
+/** Where a dated note starts: what follows says what happened, not what the task is. */
+const NOTE = /\s\((?:Note|Done|Evidence|Re-checked|Checked|Partly|\d{4}-\d{2}-\d{2})/;
+
+/** Why a task is not safe to take alone, or null when it is. Pure. */
+export function unsafeReason(t: PlanTask): string | null {
+  const head = t.text.split(NOTE)[0] ?? t.text;
+  const risky = RISKY.exec(head);
+  if (risky) return `names "${risky[1]?.toLowerCase()}"`;
+  if (OWNER_GATE.test(head)) return 'waits on an owner decision';
+  if (!DONE_WHEN.test(t.text)) return 'has no done-when to check';
+  return null;
+}
+
+export interface SelectInput {
+  tasks: readonly PlanTask[];
+  /** At most this many workers. */
+  max: number;
+  /** The repo a task builds in: its own repo name, or the plan's repo when it names none. */
+  repoOf: (t: PlanTask) => string;
+  /** Whether the repo has a clone on this machine to put a worktree in. */
+  hasClone: (repo: string) => boolean;
+  /** Refs another worker already holds. */
+  leased: ReadonlySet<string>;
+  /** Refs a worker branch already exists for. */
+  branched: ReadonlySet<string>;
+  /** Whether an open pull request already names the task; null when that could not be read. */
+  openPrNames: (t: PlanTask, repo: string) => boolean | null;
+  /** The author's open pull requests in the repo, null when unknown. */
+  openPrCount: (repo: string) => number | null;
+  /** The cap on open pull requests per author in a repo. A worker is not started within one of it. */
+  cap: number;
+  /** Whether the repo's main branch has green tests; null when that could not be read. */
+  green: (repo: string) => boolean | null;
+  /** Only these repos; empty means any. */
+  allowRepos?: readonly string[];
+  /** Only these tasks, in this order, when the person names them. */
+  only?: readonly string[];
+}
+
+export interface Pick {
+  task: PlanTask;
+  repo: string;
+  frees: number;
+}
+
+export interface Selection {
+  picks: Pick[];
+  /** How many candidate tasks were skipped for each reason, and the first few refs. */
+  skipped: { reason: string; count: number; examples: string[] }[];
+  candidates: number;
+}
+
+/** Chooses up to `max` tasks, ranked by what they free, one per repo and one per change. Pure given the inputs. */
+export function selectWork(input: SelectInput): Selection {
+  const ranked = priority(input.tasks, { top: 1000, startTop: 100000 }).startNext;
+  const byRef = new Map(input.tasks.map((t) => [t.ref, t]));
+  let order = ranked.map((r) => ({ task: byRef.get(r.ref), frees: r.frees })).filter((x): x is { task: PlanTask; frees: number } => !!x.task);
+  if (input.only?.length) {
+    const want = new Map(input.only.map((r, i) => [r, i]));
+    order = order.filter((x) => want.has(x.task.ref)).sort((a, b) => (want.get(a.task.ref) ?? 0) - (want.get(b.task.ref) ?? 0));
+  }
+  const skips = new Map<string, string[]>();
+  const skip = (reason: string, ref: string) => skips.set(reason, [...(skips.get(reason) ?? []), ref]);
+  const picks: Pick[] = [];
+  const repos = new Set<string>();
+  const changes = new Set<string>();
+  const greenMemo = new Map<string, boolean | null>();
+  const capMemo = new Map<string, number | null>();
+  for (const { task, frees } of order) {
+    if (picks.length >= input.max) break;
+    const repo = input.repoOf(task);
+    const why = unsafeReason(task);
+    if (why) { skip(`not safe to take alone: ${why.replace(/"[^"]*"/, 'a risky word')}`, task.ref); continue; }
+    if (input.allowRepos?.length && !input.allowRepos.includes(repo)) { skip('repo not in --repos', task.ref); continue; }
+    if (!input.hasClone(repo)) { skip('no clone of the repo on this machine', task.ref); continue; }
+    if (input.leased.has(task.ref)) { skip('another worker holds it', task.ref); continue; }
+    if (input.branched.has(task.ref)) { skip('a worker branch for it already exists', task.ref); continue; }
+    if (repos.has(repo)) { skip('one worker per repo: this repo has one', task.ref); continue; }
+    if (changes.has(task.change)) { skip('one worker per change: this change has one', task.ref); continue; }
+    if (!greenMemo.has(repo)) greenMemo.set(repo, input.green(repo));
+    const green = greenMemo.get(repo);
+    if (green !== true) { skip(green === false ? 'tests are not green on main' : 'could not read whether tests are green on main', task.ref); continue; }
+    if (!capMemo.has(repo)) capMemo.set(repo, input.openPrCount(repo));
+    const open = capMemo.get(repo);
+    if (open === null || open === undefined) { skip('could not read the open pull requests', task.ref); continue; }
+    if (open >= input.cap - 1) { skip(`open pull requests are at ${open} of the cap of ${input.cap}`, task.ref); continue; }
+    const named = input.openPrNames(task, repo);
+    if (named === null) { skip('could not read whether a pull request names it', task.ref); continue; }
+    if (named) { skip('an open pull request already names it', task.ref); continue; }
+    picks.push({ task, repo, frees });
+    repos.add(repo);
+    changes.add(task.change);
+  }
+  return {
+    picks,
+    candidates: order.length,
+    skipped: [...skips.entries()].map(([reason, refs]) => ({ reason, count: refs.length, examples: refs.slice(0, 3) })).sort((a, b) => b.count - a.count),
+  };
+}
