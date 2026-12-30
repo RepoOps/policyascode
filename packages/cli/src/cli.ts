@@ -166,7 +166,7 @@ Options:
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model)
-  --days <n>         learn and coverage: read sessions from the last n days (default 14)
+  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record and measures: runs from the last n days
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
@@ -376,8 +376,8 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     io.err('error: choose --owner or --agent, not both');
     return 1;
   }
-  if (values.days !== undefined && command !== 'learn' && command !== 'coverage') {
-    io.err('error: --days works with learn and coverage');
+  if (values.days !== undefined && command !== 'learn' && command !== 'coverage' && command !== 'work') {
+    io.err('error: --days works with learn, coverage and work');
     return 1;
   }
   if (values.module !== undefined && command !== 'conformance') {
@@ -504,12 +504,12 @@ export async function main(argv: string[], io: Io = consoleIo): Promise<number> 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt') {
-        io.err('error: work takes plan, run or prompt');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures') {
+        io.err('error: work takes plan, run, prompt, record or measures');
         return 1;
       }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'next': {
       const { nextCommand } = await import('./commands/next.js');
