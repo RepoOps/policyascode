@@ -3,9 +3,12 @@ import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
 import { readPlan } from '../plan/tasks.js';
-import { greenOnMain, openPrCount, openPrNames } from '../work/github.js';
+import { greenOnMain, openPrCount, openPrNames, pullRequestFor } from '../work/github.js';
 import { fileLeases, gitRefLeases } from '../work/lease-store.js';
+import { computeMeasures, MEASURES } from '../work/measures.js';
 import { workerPrompt } from '../work/prompt.js';
+import { readRecords, RECORD_PATH } from '../work/record.js';
+import { unsafeReason } from '../work/select.js';
 import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../work/run.js';
 import { parsePolicy } from '../parse/index.js';
 import { analyze, noRoleNotice, readRoles } from '../roles/index.js';
@@ -13,8 +16,10 @@ import { realGithub, type RolesGithub } from '../roles/github.js';
 import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
-  /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. */
-  sub: 'plan' | 'run' | 'prompt';
+  /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
+  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures';
+  /** record and measures: only runs that ended in the last n days. */
+  days?: number;
   workers?: number;
   repos?: string[];
   reposDir?: string;
@@ -60,7 +65,7 @@ const realDeps = (): WorkDeps => ({
   pid: process.pid,
 });
 
-const ghChecks: GithubChecks = { openPrCount, openPrNames, greenOnMain };
+const ghChecks: GithubChecks = { openPrCount, openPrNames, greenOnMain, pullRequestFor };
 
 /** The folder leases live in: shared by every worktree of the plan's repo (the git common directory). */
 function leaseDirOf(root: string, deps: WorkDeps): string {
@@ -79,6 +84,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const out = (...lines: string[]) => lines.forEach((l) => io.out(l));
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const tasks = readPlan(root);
+  if (opts.sub === 'record' || opts.sub === 'measures') return readCommand(opts, root, tasks);
   if (tasks.length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing (done when it passes)".');
     return 1;
@@ -104,6 +110,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     root, reposDir, workersDir: join(reposDir, '_policyascode-workers'), leaseDir, leases,
     max, allowRepos: opts.repos ?? [], only: opts.tasks ?? [], cap: opts.cap ?? 6, budgetMinutes,
     claude: opts.claude ?? 'claude', permissionMode: opts.permissionMode ?? 'auto', today: new Date(deps.now()).toISOString().slice(0, 10),
+    gh: opts.noGithubChecks ? null : gh,
   };
 
   if (opts.sub === 'prompt') {
@@ -165,4 +172,55 @@ function rolesNotes(root: string, file: string, gh: RolesGithub): string[] {
   if (none) out.push(none);
   for (const g of report.gaps) if (g.kind === 'lost-access' || g.kind === 'no-holder') out.push(`${g.message}. ${g.fix ?? ''}`.trim());
   return out;
+}
+
+const fmt = (v: number | null, unit: string): string => {
+  if (v === null) return 'no data';
+  if (unit.startsWith('share')) return `${(v * 100).toFixed(0)}%`;
+  if (unit.startsWith('dollars')) return `$${v.toFixed(2)}`;
+  return v.toFixed(2);
+};
+
+/** `work record` lists the factory record; `work measures` computes the measures from it. Both only read. */
+function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<typeof readPlan>): number {
+  const io = opts.io;
+  if (opts.days !== undefined && (!Number.isFinite(opts.days) || opts.days < 1)) {
+    io.err('error: --days must be a whole number of 1 or more');
+    return 1;
+  }
+  const file = join(root, RECORD_PATH);
+  const { records, skipped } = readRecords(file);
+  const now = Date.now();
+  if (opts.sub === 'record') {
+    const shown = opts.days === undefined ? records : records.filter((r) => Date.parse(r.endedAt) >= now - opts.days! * 86_400_000);
+    if (opts.json) {
+      io.out(JSON.stringify({ schema: 'policyascode-factory-record/v1', file: RECORD_PATH, skippedLines: skipped, records: shown }, null, 2));
+      return 0;
+    }
+    if (shown.length === 0) {
+      io.out(`No runs in ${RECORD_PATH} yet. "work run --go" writes one line for each worker run.`);
+    } else {
+      io.out(`${shown.length} run${shown.length === 1 ? '' : 's'} in ${RECORD_PATH}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
+      for (const r of shown.slice(-20)) {
+        const cost = r.costUsd === null ? 'cost not reported' : `$${r.costUsd.toFixed(2)} ${r.vendor}`;
+        io.out(`  ${r.endedAt.slice(0, 16).replace('T', ' ')}  ${r.taskRef} [${r.repo}]  ${r.outcome}${r.pullRequest ? `  #${r.pullRequest.number}` : ''}  ${r.model ?? 'model unknown'}  ${cost}`);
+      }
+      if (shown.length > 20) io.out(`  ... and ${shown.length - 20} earlier; --json prints them all`);
+    }
+    return 0;
+  }
+  const open = tasks.filter((t) => !t.done);
+  const plan = { open: open.length, takeable: open.filter((t) => t.kind === 'agent' && unsafeReason(t) === null).length };
+  const m = computeMeasures(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), plan });
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-measures/v1', file: RECORD_PATH, skippedLines: skipped, definitions: MEASURES, ...m }, null, 2));
+    return 0;
+  }
+  io.out(`Measures from ${m.runs} run${m.runs === 1 ? '' : 's'} in ${RECORD_PATH}${m.windowDays ? `, last ${m.windowDays} days` : ''}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
+  for (const d of MEASURES) {
+    const v = m.values.find((x) => x.id === d.id)!;
+    io.out(`  ${d.name}: ${fmt(v.value, d.unit)}  (${v.n} ${d.id === 'worker-takeable-share' ? 'open tasks' : 'runs'}; ${d.unit})`);
+  }
+  if (m.costEstimatedRuns) io.out(`${m.costEstimatedRuns} run${m.costEstimatedRuns === 1 ? '' : 's'} reported no cost and ${m.costEstimatedRuns === 1 ? 'is' : 'are'} left out of the cost measures.`);
+  return 0;
 }

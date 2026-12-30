@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Five steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update --check`, to the npm registry; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -464,6 +464,22 @@ A task frees another when the other's text says it waits on it (`after 2.1`, `wa
 
 Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--write` would replace a file that is not its own. With no git history (a shallow clone, or no git) the counts still print and the pace is left out.
 
+## update
+
+```
+policyascode update --check [--cwd <dir>]
+```
+
+Looks up the latest published version of `policyascode` on npm and says what changed. It installs nothing, writes nothing and reads nothing from your repo. It prints:
+
+- the installed version and the latest version;
+- the changelog entries after the installed version, up to the latest, as written in the `CHANGELOG.md` of the latest release;
+- the "What is built, and what is coming" section of that release's README.
+
+With the same version it prints `policyascode <version> is up to date.` When the registry cannot be reached, answers with an error or takes longer than 10 seconds, it prints one plain message, changes nothing and exits 0, so a script is never stopped by being offline.
+
+How it reads the release: one `GET` to `https://registry.npmjs.org/policyascode/latest`, and, only when that version is newer, one `GET` of the package file (the tarball) the registry names, which it unpacks in memory and reads `CHANGELOG.md` and `README.md` from. It follows no redirect, takes the package file only from an `https` address, and reads nothing else from it. That is the same text npm installs, so what you read is what you would get. A release made before this command carries no `CHANGELOG.md`; the command says so and points to the changelog on GitHub. Without `--check`, `update` prints how to run it and exits 1; it never upgrades anything.
+
 ## sandbox
 
 ```sh
@@ -862,6 +878,8 @@ The commands that change the policy check the signed-in GitHub user against the 
 policyascode work [plan]            say what a run would start (the default)
 policyascode work run [--go]        start the workers; a dry run without --go
 policyascode work prompt --task <ref>   print the prompt one worker would get
+policyascode work record [--days n]     list the factory record of worker runs
+policyascode work measures [--days n]   compute the measures from the record
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -888,8 +906,44 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
-| `--json` | Machine-readable plan |
+| `--days <n>` | `record` and `measures`: only runs that ended in the last n days |
+| `--json` | Machine-readable plan, record or measures |
 
 Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leases are files under the git common directory, so they hold across worktrees of one clone on one machine.
 
 With `--lease git`, a lease is a ref `refs/policyascode/leases/<task>` on the remote, a commit with no files whose subject line is the lease. The remote picks the winner: a new claim is a commit with no parent, so a second claim on the same task is refused as a push with no shared history. A stale lease is taken over with a commit whose parent is the stale one, which is a fast forward, so of two takeovers one is refused. Nothing is forced. A release deletes the ref and only when it is the holder's own. If the remote cannot be reached, the claim fails and says so; it never reads as held by nobody. Two workers on different machines can claim one task and leave exactly one holder. The hosted lease (RepoOps `claim_split_task`, a two hour lease) sits behind the same functions in `lease-store.ts`; it takes a client from whoever holds the RepoOps connection, and this package makes no RepoOps call of its own. The hosted mode is not wired to a command yet.
+
+### The factory record and the measures
+
+Every worker that `work run --go` starts appends one line to `openspec/factory/runs.jsonl` in the plan's repo when it ends. The file is plain JSON lines, written by `work` itself, and nothing is sent anywhere. `work` runs the assistant as `claude -p --output-format json` so the cost and usage can be read from its result.
+
+| Field | Meaning |
+| --- | --- |
+| `schema` | `policyascode-factory-run/v1`. A reader skips a line with a newer version number. |
+| `runId` | One id per run. A later line with the same id replaces an earlier one. |
+| `taskRef`, `outcomeRef`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), its repo and its worker branch. |
+| `pullRequest` | `{ number, url }` or null. Read with `gh` when the run ends; `--no-github-checks` leaves it null. |
+| `startedAt`, `endedAt` | ISO times. |
+| `outcome` | `merged`, `open` (a pull request is open), `stopped-at-budget`, `failed` (a non zero exit or no start), or `abandoned` (it exited cleanly and left no open pull request). |
+| `checksFailedFirst` | Names of failed checks when the run ended, `[]` when none failed, null when no check had reported. |
+| `reworkRounds` | Reviews that asked for changes, or null with no pull request. |
+| `waitMs` | `cap`, `review`, `redMain` in milliseconds, or null when not measured. `review` is the pull request's open time to its merge, when both are known. |
+| `model`, `effort`, `turns`, `modelCalls` | From the assistant's output. `effort` is null unless the output names one. |
+| `tokens` | `new`, `cached`, `cacheWritten`, `output`. |
+| `costUsd`, `vendor`, `costEstimated` | Dollars as the assistant reported them, the vendor (`anthropic`), and true with a null `costUsd` when the output had no cost field. No price is guessed. |
+| `machine` | `cores`, `memoryTotalMb` and `memoryUsedMb` when the run ended. |
+
+A failure to write the record never fails the run. A run that lost its lease did not start and writes no line.
+
+`work record` lists the last 20 runs, or all of them with `--json`, and says how many unreadable lines it skipped. `work measures` computes each measure over all runs, or the last `--days`:
+
+| Measure | Unit | Computed from the record |
+| --- | --- | --- |
+| Tasks finished per worker hour | tasks per hour | runs ending merged or open, divided by the hours workers ran |
+| Pull requests that merge unchanged | share of merged | merged runs with no rework, over merged runs |
+| First time check pass rate | share of pull requests | pull requests with no failed check, over those whose first checks are known |
+| Hours waiting on the cap, on review, on a red main | hours per task | mean of `waitMs` over runs that measured it |
+| Cost per task, per pull request, per outcome | dollars | reported dollars over finished tasks, distinct pull requests and distinct outcomes |
+| Share of the open list a worker can take alone | share of open tasks | from the plan, not the record |
+
+A measure with no run behind it prints "no data", never zero, and each shows how many runs it rests on. Runs with no reported cost are left out of the cost measures and counted in a note. `--json` prints the definitions (unit, formula, source fields) with the values, so a page, a dashboard or a tuner reads one list. The hours waiting on the cap and on a red main are not measured by `work` yet and print "no data" until a later release records them.

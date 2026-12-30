@@ -44,6 +44,11 @@ Commands:
   diff        Show what build would change, without writing anything.
   watch       Build, then build again each time POLICY.md, policy.config.ts or a file
               in the extends chain changes. Offline. Ctrl+C stops it.
+  update --check
+              Look up the latest published version on npm, and print the installed and the
+              latest version, the changelog entries between them, and what is built and what
+              is coming at the latest. Installs nothing. Makes one network call, to the npm
+              registry, only when you run it.
   say "<sentence>"
               Draft a rule and tests from one sentence with your own model key
               (ANTHROPIC_API_KEY or OPENAI_API_KEY). Sends the sentence and the rule
@@ -170,22 +175,23 @@ Options:
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model)
-  --days <n>         learn and coverage: read sessions from the last n days (default 14)
+  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record and measures: runs from the last n days
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
+  --check            update: look up the latest version and print what changed; installs nothing
   --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
 
 policyascode sends no telemetry. It makes a network call only when you ask for one:
-say, to the model provider whose key you set; init --from-org, to PromptCompute; and
-mcp --connect, to PromptReports. Only preview, init --from-org and
+say, to the model provider whose key you set; update --check, to the npm registry;
+init --from-org, to PromptCompute; and mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'roles', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'work', 'roles', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -250,6 +256,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         lease: { type: 'string' },
         'lease-remote': { type: 'string' },
         go: { type: 'boolean' },
+        check: { type: 'boolean' },
         task: { type: 'string', multiple: true },
         'no-github-checks': { type: 'boolean' },
         'no-pr': { type: 'boolean' },
@@ -286,6 +293,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
   } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
+    return 1;
+  }
+  if (values.check && command !== 'update') {
+    io.err('error: --check works with update');
     return 1;
   }
   if ((values.provider !== undefined || values.model !== undefined) && command !== 'say') {
@@ -381,8 +392,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: choose --owner or --agent, not both');
     return 1;
   }
-  if (values.days !== undefined && command !== 'learn' && command !== 'coverage') {
-    io.err('error: --days works with learn and coverage');
+  if (values.days !== undefined && command !== 'learn' && command !== 'coverage' && command !== 'work') {
+    io.err('error: --days works with learn, coverage and work');
     return 1;
   }
   if (values.module !== undefined && command !== 'conformance') {
@@ -475,6 +486,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         process.off('SIGTERM', onSignal);
       }
     }
+    case 'update': {
+      const { updateCommand } = await import('./commands/update.js');
+      return updateCommand({ ...opts, check: Boolean(values.check) });
+    }
     case 'say': {
       const { sayCommand } = await import('./commands/say.js');
       return sayCommand({
@@ -515,12 +530,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt') {
-        io.err('error: work takes plan, run or prompt');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures') {
+        io.err('error: work takes plan, run, prompt, record or measures');
         return 1;
       }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'next': {
       const { nextCommand } = await import('./commands/next.js');

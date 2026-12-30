@@ -99,6 +99,10 @@ const sbom = {
 };
 writeFileSync(join(root, 'sbom.cdx.json'), JSON.stringify(sbom, null, 2) + '\n');
 
+// Both packages ship the changelog, so `policyascode update --check` can read the entries between two versions from
+// the latest published package. The repo keeps one copy, at its root.
+for (const dir of [root, thin]) if (existsSync(join(dir, 'package.json'))) cpSync(join(root, '..', '..', 'CHANGELOG.md'), join(dir, 'CHANGELOG.md'));
+
 // The thin package ships the same bundle.
 if (existsSync(join(thin, 'package.json'))) {
   rmSync(join(thin, 'dist'), { recursive: true, force: true });

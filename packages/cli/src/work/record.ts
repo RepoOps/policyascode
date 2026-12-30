@@ -1,0 +1,268 @@
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+// The factory record: one JSON line for every worker run, appended to openspec/factory/runs.jsonl by `work` itself. It is a plain file in
+// the repo, so a user with no other telemetry still has it. The measures in measures.ts are computed from these lines and from nothing else.
+
+export const RECORD_SCHEMA = 'policyascode-factory-run/v1';
+export const RECORD_VERSION = 1;
+export const RECORD_PATH = join('openspec', 'factory', 'runs.jsonl');
+
+export type RunOutcome = 'merged' | 'open' | 'stopped-at-budget' | 'failed' | 'abandoned';
+export const OUTCOMES: readonly RunOutcome[] = ['merged', 'open', 'stopped-at-budget', 'failed', 'abandoned'];
+
+export interface TokenCounts {
+  /** Input tokens that were not read from the cache. */
+  new: number;
+  /** Input tokens read from the cache. */
+  cached: number;
+  /** Input tokens written to the cache. */
+  cacheWritten: number;
+  output: number;
+}
+
+export interface MachineUse {
+  cores: number;
+  memoryTotalMb: number;
+  memoryUsedMb: number;
+}
+
+export interface PullRequestFacts {
+  number: number;
+  url: string;
+  /** 'merged', 'open' or 'closed'. */
+  state: 'merged' | 'open' | 'closed';
+  createdAt?: string;
+  mergedAt?: string | null;
+  /** Names of the checks that failed on the first run of the checks, or null when that is not known. */
+  failedChecksFirst: string[] | null;
+  /** Reviews that asked for changes, so work done after review. */
+  reworkRounds: number;
+}
+
+export interface RunRecord {
+  schema: typeof RECORD_SCHEMA;
+  /** One id per run. A later line with the same runId replaces an earlier one when the record is read, so a run can be updated by appending. */
+  runId: string;
+  taskRef: string;
+  /** The outcome this task serves (a capability shipped, a switch on, a figure moved), when the task line names one. */
+  outcomeRef: string | null;
+  repo: string;
+  branch: string;
+  pullRequest: { number: number; url: string } | null;
+  startedAt: string;
+  endedAt: string;
+  outcome: RunOutcome;
+  /** The checks that failed first on the pull request, [] when none did, null when not known. */
+  checksFailedFirst: string[] | null;
+  /** Reviews that asked for changes before the pull request merged, or null when not known. */
+  reworkRounds: number | null;
+  /** Milliseconds a task waited, by cause, when the run knows it. null means not measured for this run. */
+  waitMs: { cap: number | null; review: number | null; redMain: number | null };
+  model: string | null;
+  effort: string | null;
+  turns: number | null;
+  /** Model calls. The assistant reports turns, so this is the same number until a finer count exists. */
+  modelCalls: number | null;
+  tokens: TokenCounts | null;
+  /** Dollars, as the assistant reported them. null when it reported none. */
+  costUsd: number | null;
+  vendor: string;
+  /** True when the assistant reported no cost, so costUsd is not a reading. */
+  costEstimated: boolean;
+  machine: MachineUse | null;
+}
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+
+export interface UsageFacts {
+  model: string | null;
+  effort: string | null;
+  turns: number | null;
+  tokens: TokenCounts | null;
+  costUsd: number | null;
+  costEstimated: boolean;
+}
+
+/**
+ * Reads what `claude -p --output-format json` printed. The output is one JSON object (a `result` message); stderr may share the log, so
+ * the last line that parses as a result object is used. A missing field stays null, and a run with no cost field is marked estimated.
+ */
+export function parseClaudeOutput(text: string): UsageFacts {
+  const empty: UsageFacts = { model: null, effort: null, turns: null, tokens: null, costUsd: null, costEstimated: true };
+  const candidates = [text.trim(), ...text.split('\n').map((l) => l.trim()).filter(Boolean).reverse()];
+  for (const c of candidates) {
+    let v: unknown;
+    try {
+      v = JSON.parse(c);
+    } catch {
+      continue;
+    }
+    // stream-json style output is a list of messages: take the result one
+    const obj = Array.isArray(v) ? [...v].reverse().find((m) => m && typeof m === 'object' && (m as { type?: unknown }).type === 'result') : v;
+    if (!obj || typeof obj !== 'object') continue;
+    const r = obj as Record<string, unknown>;
+    if (r.type !== undefined && r.type !== 'result') continue;
+    if (r.usage === undefined && r.total_cost_usd === undefined && r.num_turns === undefined && r.modelUsage === undefined) continue;
+    const u = (r.usage && typeof r.usage === 'object' ? r.usage : {}) as Record<string, unknown>;
+    const hasTokens = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'].some((k) => num(u[k]) !== null);
+    const mu = (r.modelUsage && typeof r.modelUsage === 'object' ? r.modelUsage : {}) as Record<string, { costUSD?: unknown }>;
+    // the model that cost the most is the worker's model; the others are helpers such as a small model for tool summaries
+    const model = Object.keys(mu).sort((a, b) => (num(mu[b]?.costUSD) ?? 0) - (num(mu[a]?.costUSD) ?? 0))[0] ?? str(r.model);
+    const cost = num(r.total_cost_usd) ?? num(r.cost_usd);
+    return {
+      model: model ?? null,
+      effort: str(r.effort),
+      turns: num(r.num_turns),
+      tokens: hasTokens ? { new: num(u.input_tokens) ?? 0, cached: num(u.cache_read_input_tokens) ?? 0, cacheWritten: num(u.cache_creation_input_tokens) ?? 0, output: num(u.output_tokens) ?? 0 } : null,
+      costUsd: cost,
+      costEstimated: cost === null,
+    };
+  }
+  return empty;
+}
+
+/** Appends one line. The line is written in one call to a file opened for append, so two workers finishing together do not mix their lines. A torn last line is closed first. */
+export function appendRecord(file: string, rec: RunRecord): void {
+  mkdirSync(dirname(file), { recursive: true });
+  let prefix = '';
+  if (existsSync(file)) {
+    const fd = openSync(file, 'r');
+    try {
+      const size = fstatSync(fd).size;
+      if (size > 0) {
+        const b = Buffer.alloc(1);
+        readSync(fd, b, 0, 1, size - 1);
+        if (b[0] !== 0x0a) prefix = '\n';
+      }
+    } finally {
+      closeSync(fd);
+    }
+  }
+  appendFileSync(file, `${prefix}${JSON.stringify(rec)}\n`, { encoding: 'utf8', flag: 'a' });
+}
+
+export interface ReadResult {
+  records: RunRecord[];
+  /** Lines that were not read: blank lines are not counted, a line that is not JSON, not a run record or from a newer schema is. */
+  skipped: number;
+}
+
+/** Reads the record, one line at a time, and keeps going past a bad line. Where two lines share a runId the later one wins. */
+export function readRecords(file: string): ReadResult {
+  if (!existsSync(file)) return { records: [], skipped: 0 };
+  const byId = new Map<string, RunRecord>();
+  let skipped = 0;
+  for (const raw of readFileSync(file, 'utf8').split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    let v: unknown;
+    try {
+      v = JSON.parse(line);
+    } catch {
+      skipped++;
+      continue;
+    }
+    const rec = coerce(v);
+    if (!rec) {
+      skipped++;
+      continue;
+    }
+    byId.set(rec.runId, rec);
+  }
+  return { records: [...byId.values()], skipped };
+}
+
+/** Accepts a line of this schema version or an earlier one, and fills fields an earlier version did not have. Anything else is null. */
+function coerce(v: unknown): RunRecord | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const m = typeof r.schema === 'string' ? /^policyascode-factory-run\/v(\d+)$/.exec(r.schema) : null;
+  if (!m || Number(m[1]) > RECORD_VERSION) return null;
+  const outcome = OUTCOMES.find((o) => o === r.outcome);
+  const startedAt = str(r.startedAt);
+  const endedAt = str(r.endedAt);
+  const taskRef = str(r.taskRef);
+  if (!outcome || !startedAt || !endedAt || !taskRef || Number.isNaN(Date.parse(startedAt)) || Number.isNaN(Date.parse(endedAt))) return null;
+  const w = (r.waitMs && typeof r.waitMs === 'object' ? r.waitMs : {}) as Record<string, unknown>;
+  const pr = r.pullRequest && typeof r.pullRequest === 'object' ? (r.pullRequest as Record<string, unknown>) : null;
+  const t = r.tokens && typeof r.tokens === 'object' ? (r.tokens as Record<string, unknown>) : null;
+  const mach = r.machine && typeof r.machine === 'object' ? (r.machine as Record<string, unknown>) : null;
+  return {
+    schema: RECORD_SCHEMA,
+    runId: str(r.runId) ?? `${taskRef}@${startedAt}`,
+    taskRef,
+    outcomeRef: str(r.outcomeRef),
+    repo: str(r.repo) ?? '',
+    branch: str(r.branch) ?? '',
+    pullRequest: pr && num(pr.number) !== null ? { number: pr.number as number, url: str(pr.url) ?? '' } : null,
+    startedAt,
+    endedAt,
+    outcome,
+    checksFailedFirst: Array.isArray(r.checksFailedFirst) ? r.checksFailedFirst.filter((x): x is string => typeof x === 'string') : null,
+    reworkRounds: num(r.reworkRounds),
+    waitMs: { cap: num(w.cap), review: num(w.review), redMain: num(w.redMain) },
+    model: str(r.model),
+    effort: str(r.effort),
+    turns: num(r.turns),
+    modelCalls: num(r.modelCalls),
+    tokens: t ? { new: num(t.new) ?? 0, cached: num(t.cached) ?? 0, cacheWritten: num(t.cacheWritten) ?? 0, output: num(t.output) ?? 0 } : null,
+    costUsd: num(r.costUsd),
+    vendor: str(r.vendor) ?? 'unknown',
+    costEstimated: r.costEstimated === true || num(r.costUsd) === null,
+    machine: mach ? { cores: num(mach.cores) ?? 0, memoryTotalMb: num(mach.memoryTotalMb) ?? 0, memoryUsedMb: num(mach.memoryUsedMb) ?? 0 } : null,
+  };
+}
+
+export interface RunFacts {
+  runId: string;
+  taskRef: string;
+  outcomeRef?: string | null;
+  repo: string;
+  branch: string;
+  startedMs: number;
+  endedMs: number;
+  /** What the run itself did. */
+  ran: 'finished' | 'stopped-at-budget' | 'failed-to-start';
+  exitCode: number | null;
+  timedOut: boolean;
+  pr: PullRequestFacts | null;
+  usage: UsageFacts;
+  vendor: string;
+  machine: MachineUse | null;
+}
+
+/** Turns what a run did into the one line it writes. A finished run with a merged pull request is merged, with an open one is open, with none is abandoned; a non zero exit is failed. */
+export function buildRecord(f: RunFacts): RunRecord {
+  let outcome: RunOutcome;
+  if (f.ran === 'stopped-at-budget' || f.timedOut) outcome = 'stopped-at-budget';
+  else if (f.ran === 'failed-to-start' || f.exitCode !== 0) outcome = 'failed';
+  else if (!f.pr || f.pr.state === 'closed') outcome = 'abandoned';
+  else outcome = f.pr.state === 'merged' ? 'merged' : 'open';
+  const reviewWait = f.pr?.createdAt && f.pr.mergedAt ? Date.parse(f.pr.mergedAt) - Date.parse(f.pr.createdAt) : null;
+  return {
+    schema: RECORD_SCHEMA,
+    runId: f.runId,
+    taskRef: f.taskRef,
+    outcomeRef: f.outcomeRef ?? null,
+    repo: f.repo,
+    branch: f.branch,
+    pullRequest: f.pr ? { number: f.pr.number, url: f.pr.url } : null,
+    startedAt: new Date(f.startedMs).toISOString(),
+    endedAt: new Date(f.endedMs).toISOString(),
+    outcome,
+    checksFailedFirst: f.pr ? f.pr.failedChecksFirst : null,
+    reworkRounds: f.pr ? f.pr.reworkRounds : null,
+    waitMs: { cap: null, review: reviewWait !== null && Number.isFinite(reviewWait) && reviewWait >= 0 ? reviewWait : null, redMain: null },
+    model: f.usage.model,
+    effort: f.usage.effort,
+    turns: f.usage.turns,
+    modelCalls: f.usage.turns,
+    tokens: f.usage.tokens,
+    costUsd: f.usage.costUsd,
+    vendor: f.vendor,
+    costEstimated: f.usage.costEstimated,
+    machine: f.machine,
+  };
+}

@@ -18,6 +18,8 @@ const ALLOWED = [
   /^src\/commands\/say\.ts$/,
   /^src\/connect\//,
   /^src\/commands\/init-org\.ts$/,
+  /^src\/update\//,
+  /^src\/commands\/update\.ts$/,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/(client\/|shared\/|experimental\/tasks\/client\.js$)/,
   /node_modules\/(eventsource-parser|pkce-challenge|content-type)\//,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/server\/auth\/errors\.js$/,
@@ -43,7 +45,7 @@ describe('the bundle', () => {
     expect(names.some((n) => n.startsWith('dist/chunks/'))).toBe(true);
   });
 
-  it('reaches the network only from say and the connect code', () => {
+  it('reaches the network only from say, update --check and the connect code', () => {
     const wrong = files
       .filter((f) => f.hits.length)
       .map((f) => ({ out: f.out, hits: f.hits, others: f.inputs.filter((i) => !ALLOWED.some((a) => a.test(i))) }))
