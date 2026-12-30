@@ -496,6 +496,32 @@ The block is written with every object's keys sorted and has no clock in it, so 
 
 `plan restore <file> <folder>` runs the same check first and refuses a file that fails it. Then it writes the source files of the record under `<folder>`: everything that was under `openspec/`, and `POLICY.md`, with the exact text they had, including line endings. Delete the `openspec` folder, restore from the page, and the files are identical to the ones you had. It writes only `POLICY.md` and paths under `openspec/` with no `..`, because a hash proves the file is intact, not who wrote it. It never overwrites a file that holds other content (it names them and writes nothing), never writes through a link, and skips a file that is already identical. Files the record left out for size or because they are not text are named when it finishes.
 
+### The layout file
+
+`openspec/master-plan.layout.json` says how the page is laid out, apart from the plan's data and the renderer's code. `plan page` writes it with the default layout when it is missing, and so does `init` in a folder that has `openspec/changes`. Neither ever replaces it. A release changes the renderer and the default layout and never rewrites your file: a panel your file does not name is listed in the page footer as offered, not added.
+
+```json
+{
+  "layoutVersion": 1,
+  "rendererVersion": 1,
+  "look": { "accent": "#2e6b4f", "font": "system", "density": "comfortable" },
+  "panels": [
+    { "id": "summary", "visible": true, "title": "Where the plan stands", "section": "readiness", "place": "full", "options": {} },
+    { "id": "start-next", "visible": true, "title": "Start these next", "section": "readiness", "place": "full",
+      "options": { "top": 10, "columns": "#,Task,Repo,What,Frees,Source", "sort": "" } }
+  ],
+  "notes": [{ "id": "goals", "title": "Goals", "markdown": "Ship by the end of the month.\n\n- one\n- two" }]
+}
+```
+
+- `panels` is the order on the page. Each has an `id` (`summary`, `burndown`, `timeline`, `start-next`, `for-a-person`, `factory-summary`, `factory-hours`, `factory-runs`, `factory-measures`, `factory-tuning`, `changes`), `visible`, a `title`, a `section` (`readiness`, `factory` or `plan`), a `place` (`full`, or `half` to sit beside another half) and `options`. A panel id the renderer does not know is kept and not drawn.
+- Options: `top` (rows shown), `window` (days a chart or the factory summary covers), `days` (the burn-down horizon), `openOnly` (`changes`: leave out done tasks). A table panel also takes `columns` (the column names to show, comma separated) and `sort` (the column to sort by first, with a leading `-` for the largest first).
+- `look` sets the accent color (`#` and six hex digits), the font (`system`, `serif` or `mono`) and the density (`comfortable` or `compact`).
+- `notes` are your own sections in markdown (paragraphs, `-` lists, `#` headings and code spans), shown after the panels.
+- `layoutVersion` is the version of this file's format and `rendererVersion` the page renderer it was made for.
+
+A field with a wrong value stops the build and names the field. A field you leave out takes the default. The page and the data block both carry the layout, and the file is part of the record that `plan restore` rebuilds, so changing the file changes the page and a second build of the same inputs is still byte identical.
+
 | Option | What it does |
 |---|---|
 | `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |

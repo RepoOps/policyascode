@@ -1,7 +1,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
+import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layout.js';
 import { buildData, pageOf } from '../plan/page/model.js';
+import { readPlan } from '../plan/tasks.js';
 import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
@@ -44,11 +46,18 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   const io = opts.io;
   if (opts.sub === 'verify' || opts.sub === 'restore') return verifyOrRestore(opts);
   const root = planRoot(opts.cwd);
-  const data = buildData(root);
-  if (data.tasks.length === 0) {
+  if (readPlan(root).length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
     return 1;
   }
+  const wroteLayout = writeLayoutIfMissing(root);
+  const lay = readLayout(root);
+  if (lay.errors.length) {
+    for (const e of lay.errors) io.err(`error: ${LAYOUT_PATH}: ${e}`);
+    return 1;
+  }
+  if (wroteLayout) io.out(`wrote ${LAYOUT_PATH}: the default layout. Edit it to reorder, hide or retitle panels, change the look or add notes.`);
+  const data = buildData(root, lay.layout);
   const rel = opts.out ?? PAGE_PATH;
   const r = savePage(root, rel, pageOf(data), io);
   if (!r) return 1;

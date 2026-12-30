@@ -35,9 +35,11 @@ describe('plan page', () => {
     const dir = planFolder();
     try {
       git(dir, 'init', '-q'); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'add the plan');
+      await cli(['plan', 'page', '--cwd', dir]); // writes the layout file as well
+      git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'add the layout');
       await cli(['plan', 'page', '--cwd', dir]);
       const first = page(dir);
-      expect(first).toContain('add the plan');
+      expect(first).toContain('add the layout');
       git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'commit the page');
       const again = await cli(['plan', 'page', '--cwd', dir]);
       expect(again.out).toContain('already current');

@@ -7,7 +7,7 @@ import { readFactory } from './factory.js';
 import { flowFromHistory } from './flow.js';
 import { embed, seal } from './record.js';
 import { readIndex, readSettings, readSources } from './source.js';
-import { defaultLayout } from './layout.js';
+import { readLayout } from './layout.js';
 import { renderPage } from './render.js';
 import { DATA_SCHEMA, RENDERER_VERSION, type ChangeInfo, type Layout, type PlanData } from './types.js';
 import type { PlanTask } from '../tasks.js';
@@ -44,7 +44,7 @@ export function planCommit(root: string): PlanData['commit'] {
 }
 
 /** Everything the page is drawn from, read from `root`. Reads files and runs `git log`; sends nothing. */
-export function buildData(root: string, layout: Layout = defaultLayout()): PlanData {
+export function buildData(root: string, layout: Layout = readLayout(root).layout): PlanData {
   const tasks = readPlan(root);
   const history = readHistory(root, SINCE_DAYS);
   const { files, omitted } = readSources(root);

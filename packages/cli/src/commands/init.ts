@@ -1,5 +1,6 @@
 import { VERSION } from '../version.js';
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { LAYOUT_PATH, writeLayoutIfMissing } from '../plan/page/layout.js';
 import { basename, join, resolve } from 'node:path';
 import { stripBlock } from '../targets/common.js';
 import { TARGETS } from '../targets/index.js';
@@ -191,7 +192,18 @@ export interface InitOptions extends CommandOptions {
   includePersonal?: boolean;
 }
 
+/** In a folder that has a plan (openspec/), init also saves the default layout of the master plan page, unless one is there. */
+function planLayout(opts: InitOptions): void {
+  if (!existsSync(join(opts.cwd, 'openspec', 'changes'))) return;
+  if (writeLayoutIfMissing(opts.cwd)) opts.io.out(`wrote ${LAYOUT_PATH}: the layout of the master plan page, which "policyascode plan page" builds. Edit it to arrange the page.`);
+}
+
 export function initCommand(opts: InitOptions): number {
+  planLayout(opts);
+  return initPolicy(opts);
+}
+
+function initPolicy(opts: InitOptions): number {
   const file = opts.file ?? POLICY_FILE;
   const target = resolve(opts.cwd, file);
   if (existsSync(target)) {

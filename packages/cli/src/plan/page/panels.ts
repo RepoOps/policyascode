@@ -1,7 +1,7 @@
 import { burnDown, priority, type Ranked } from '../rank.js';
 import { summarize } from './factory.js';
 import { barsSvg, paceOf, series } from './flow.js';
-import { empty, esc, inline, n0, n1, table, tile, usd, when, type Col } from './html.js';
+import { empty, esc, inline, n0, n1, table as rawTable, tile, usd, when, type Col } from './html.js';
 import type { PanelSetting, PlanData } from './types.js';
 
 // One function per panel id. Each takes the plan data and its setting from the layout and returns the HTML inside the panel.
@@ -13,6 +13,10 @@ const opt = (s: PanelSetting, k: string, fallback: number): number => {
   const v = s.options[k];
   return typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : fallback;
 };
+
+const str = (s: PanelSetting, k: string): string => (typeof s.options[k] === 'string' ? (s.options[k] as string) : '');
+/** A table with the columns and the first sort the panel's layout options name. */
+const tbl = (s: PanelSetting, heads: readonly string[], rows: readonly (readonly Col[])[], id: string): string => rawTable(heads, rows, id, { columns: str(s, 'columns'), sort: str(s, 'sort') });
 
 const where = (r: Ranked) => `<code>${esc(r.file)}#L${r.line}</code>`;
 const rankedRows = (rows: readonly Ranked[]): Col[][] => rows.map((r, i) => [
@@ -58,7 +62,7 @@ const timeline: Render = (d, s) => {
 const startNext: Render = (d, s) => {
   const p = priority(d.tasks, { startTop: opt(s, 'top', 10) });
   if (!p.startNext.length) return empty('No agent task is ready to start.');
-  return `<p class="meta">Ready agent tasks, ranked: the ones that free other tasks first, then launch tasks, then the order of the plan.</p>${table(RANK_HEADS, rankedRows(p.startNext), 'start-next')}`;
+  return `<p class="meta">Ready agent tasks, ranked: the ones that free other tasks first, then launch tasks, then the order of the plan.</p>${tbl(s, RANK_HEADS, rankedRows(p.startNext), 'start-next')}`;
 };
 
 const forAPerson: Render = (d, s) => {
@@ -69,8 +73,8 @@ const forAPerson: Render = (d, s) => {
     { head: 'where', html: esc(x.where) }, { head: 'kind', html: esc(x.kind) },
     { head: 'count', v: x.count, html: String(x.count) }, { head: 'frees', v: x.frees, html: String(x.frees) },
   ] as Col[]);
-  return `${rows.length ? `<p class="meta">The ones that free the most other tasks first.</p>${table(RANK_HEADS, rankedRows(rows), 'for-a-person')}` : '<p class="meta">None of the open person tasks frees another by a written dependency.</p>'}
-<h3>Biggest sittings</h3>${table(['Where', 'Kind', 'Open tasks', 'Frees'], sit, 'sittings')}`;
+  return `${rows.length ? `<p class="meta">The ones that free the most other tasks first.</p>${tbl(s, RANK_HEADS, rankedRows(rows), 'for-a-person')}` : '<p class="meta">None of the open person tasks frees another by a written dependency.</p>'}
+<h3>Biggest sittings</h3>${rawTable(['Where', 'Kind', 'Open tasks', 'Frees'], sit, 'sittings')}`;
 };
 
 const NO_FACTORY = 'No factory record yet. Workers write <code>openspec/factory/runs.jsonl</code>, one line per run; until a worker has run, this panel has nothing to show.';
@@ -106,12 +110,12 @@ const factoryRuns: Render = (d, s) => {
     { head: 'task', html: esc(r.task) }, { head: 'outcome', html: `<span class="chip">${r.outcome}</span>` },
     { head: 'minutes', v: r.minutes, html: n0(r.minutes) }, { head: 'cost', v: r.costUsd, html: usd(r.costUsd) },
   ] as Col[]);
-  return table(['When', 'Worker', 'Repo', 'Task', 'Outcome', 'Minutes', 'Cost'], rows, 'factory-runs');
+  return tbl(s, ['When', 'Worker', 'Repo', 'Task', 'Outcome', 'Minutes', 'Cost'], rows, 'factory-runs');
 };
 
-const factoryMeasures: Render = (d) => {
+const factoryMeasures: Render = (d, s) => {
   if (!d.factory.measures) return empty('No measures yet. Put named figures in <code>openspec/factory/measures.json</code> and they show here.');
-  return table(['Measure', 'Value'], Object.entries(d.factory.measures).map(([k, v]) => [{ head: 'm', html: esc(k) }, { head: 'v', html: esc(v) }] as Col[]), 'factory-measures');
+  return tbl(s, ['Measure', 'Value'], Object.entries(d.factory.measures).map(([k, v]) => [{ head: 'm', html: esc(k) }, { head: 'v', html: esc(v) }] as Col[]), 'factory-measures');
 };
 
 const factoryTuning: Render = (d, s) => {
@@ -119,7 +123,7 @@ const factoryTuning: Render = (d, s) => {
   const rows = d.factory.tuning.slice(-opt(s, 'top', 10)).reverse().map((t) => [
     { head: 'when', v: Date.parse(t.at), html: when(t.at) }, { head: 'change', html: inline(t.change) }, { head: 'kept', html: t.kept ? 'kept' : 'reverted' }, { head: 'note', html: inline(t.note) },
   ] as Col[]);
-  return table(['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning');
+  return tbl(s, ['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning');
 };
 
 const changes: Render = (d, s) => {

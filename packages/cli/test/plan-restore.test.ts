@@ -19,7 +19,7 @@ describe('plan verify and plan restore', () => {
       await cli(['plan', 'page', '--cwd', dir]);
       const r = await cli(['plan', 'verify', PAGE, '--cwd', dir]);
       expect(r.code, r.err).toBe(0);
-      expect(r.out).toMatch(/ok: .* is intact\. Snapshot mp-[0-9a-f]{12}, content hash [0-9a-f]{64}, 7 tasks, 2 source files/);
+      expect(r.out).toMatch(/ok: .* is intact\. Snapshot mp-[0-9a-f]{12}, content hash [0-9a-f]{64}, 7 tasks, 3 source files/);
     } finally { cleanup(dir); }
   });
 
@@ -33,20 +33,20 @@ describe('plan verify and plan restore', () => {
       git(dir, 'init', '-q'); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'plan');
       await cli(['plan', 'page', '--cwd', dir, '--out', 'master-plan.html']);
       const before = buildData(dir).files;
-      expect(Object.keys(before).length).toBe(7);
+      expect(Object.keys(before).length).toBe(8);
       const html = readFileSync(join(dir, 'master-plan.html'), 'utf8');
       const fresh = tempDir();
       try {
         writeFileSync(join(fresh, 'master-plan.html'), html);
         const r = await cli(['plan', 'restore', 'master-plan.html', 'out', '--cwd', fresh]);
         expect(r.code, r.err).toBe(0);
-        expect(r.out).toContain('restored 7 file(s) into out');
+        expect(r.out).toContain('restored 8 file(s) into out');
         for (const [p, text] of Object.entries(before)) expect(readFileSync(join(fresh, 'out', p), 'utf8'), p).toBe(text);
         // and the rebuilt folder builds the same plan
         expect(Object.keys(buildData(join(fresh, 'out')).files)).toEqual(Object.keys(before));
         // restoring again over identical files is fine and writes nothing
         const again = await cli(['plan', 'restore', 'master-plan.html', 'out', '--cwd', fresh]);
-        expect(again.out).toContain('restored 0 file(s) into out (7 already identical)');
+        expect(again.out).toContain('restored 0 file(s) into out (8 already identical)');
       } finally { cleanup(fresh); }
       rmSync(join(dir, 'openspec'), { recursive: true, force: true });
       const here = await cli(['plan', 'restore', 'master-plan.html', '.', '--cwd', dir]);

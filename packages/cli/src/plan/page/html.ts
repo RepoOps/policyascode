@@ -15,10 +15,33 @@ export interface Col {
   html: string;
 }
 
-/** A table whose columns sort on click. Pure. */
-export function table(heads: readonly string[], rows: readonly (readonly Col[])[], id: string): string {
-  const th = heads.map((h) => `<th>${esc(h)}</th>`).join('');
-  const body = rows.map((r) => `<tr>${r.map((c) => `<td${c.v === undefined ? '' : ` data-v="${c.v}"`}>${c.html}</td>`).join('')}</tr>`).join('');
+export interface TableOptions {
+  /** Column names to show, comma separated, in the order of the table. Unknown names are ignored; none known shows all. */
+  columns?: string;
+  /** A column name to sort by first, with a leading "-" for the largest first. */
+  sort?: string;
+}
+
+/** A table whose columns sort on click, with the columns and the first sort a layout may set. Pure. */
+export function table(heads: readonly string[], rows: readonly (readonly Col[])[], id: string, o: TableOptions = {}): string {
+  const want = (o.columns ?? '').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean);
+  let keep = heads.map((_, i) => i).filter((i) => want.includes((heads[i] as string).toLowerCase()));
+  if (!keep.length) keep = heads.map((_, i) => i);
+  let ordered = [...rows];
+  const sortName = (o.sort ?? '').replace(/^-/, '').trim().toLowerCase();
+  const col = heads.findIndex((h) => h.toLowerCase() === sortName);
+  if (col >= 0) {
+    const dir = (o.sort ?? '').startsWith('-') ? -1 : 1;
+    const key = (r: readonly Col[]) => r[col] as Col;
+    ordered = ordered.map((r, i) => ({ r, i })).sort((a, b) => {
+      const x = key(a.r);
+      const y = key(b.r);
+      const c = x.v !== undefined && y.v !== undefined ? x.v - y.v : x.html.localeCompare(y.html, 'en');
+      return dir * c || a.i - b.i;
+    }).map((e) => e.r);
+  }
+  const th = keep.map((i) => `<th>${esc(heads[i] as string)}</th>`).join('');
+  const body = ordered.map((r) => `<tr>${keep.map((i) => { const c = r[i] as Col; return `<td${c.v === undefined ? '' : ` data-v="${c.v}"`}>${c.html}</td>`; }).join('')}</tr>`).join('');
   return `<div class="tablewrap"><table class="sortable" id="${esc(id)}"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
