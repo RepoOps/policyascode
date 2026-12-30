@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
 import { readPlan } from '../plan/tasks.js';
 import { greenOnMain, openPrCount, openPrNames } from '../work/github.js';
+import { fileLeases, gitRefLeases } from '../work/lease-store.js';
 import { workerPrompt } from '../work/prompt.js';
 import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../work/run.js';
 import type { CommandOptions } from './shared.js';
@@ -22,6 +23,9 @@ export interface WorkCommandOptions extends CommandOptions {
   noGithubChecks?: boolean;
   claude?: string;
   permissionMode?: string;
+  /** Where claims live: file (this machine, the default) or git (a ref on a remote, so other machines see them). */
+  lease?: 'file' | 'git';
+  leaseRemote?: string;
   json?: boolean;
 }
 
@@ -86,9 +90,15 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     io.err('error: --workers must be a whole number from 1 to 12');
     return 1;
   }
+  if (opts.lease !== undefined && opts.lease !== 'file' && opts.lease !== 'git') {
+    io.err('error: --lease is file (this machine) or git (a ref on a remote, so other machines see it)');
+    return 1;
+  }
   const reposDir = resolve(opts.reposDir ?? dirname(root));
+  const leaseDir = leaseDirOf(root, deps);
+  const leases = opts.lease === 'git' ? gitRefLeases((args) => deps.git(root, args), opts.leaseRemote ?? 'origin') : fileLeases(leaseDir);
   const o: WorkOptions = {
-    root, reposDir, workersDir: join(reposDir, '_policyascode-workers'), leaseDir: leaseDirOf(root, deps),
+    root, reposDir, workersDir: join(reposDir, '_policyascode-workers'), leaseDir, leases,
     max, allowRepos: opts.repos ?? [], only: opts.tasks ?? [], cap: opts.cap ?? 6, budgetMinutes,
     claude: opts.claude ?? 'claude', permissionMode: opts.permissionMode ?? 'auto', today: new Date(deps.now()).toISOString().slice(0, 10),
   };

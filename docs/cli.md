@@ -839,8 +839,12 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 | `--task <ref>` | Only this task; repeat it for several |
 | `--cap <n>` | Open pull request cap per repo (default 6) |
 | `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40) |
+| `--lease <file\|git>` | Where claims live: `file` for this machine (default), `git` for a ref on a remote so other machines see them |
+| `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
 | `--json` | Machine-readable plan |
 
-Worktrees and logs go under `<repos-dir>/_policyascode-workers`. Leases are files under the git common directory, so they hold across worktrees of one clone on one machine. A lease across machines is not built yet.
+Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leases are files under the git common directory, so they hold across worktrees of one clone on one machine.
+
+With `--lease git`, a lease is a ref `refs/policyascode/leases/<task>` on the remote, a commit with no files whose subject line is the lease. The remote picks the winner: a new claim is a commit with no parent, so a second claim on the same task is refused as a push with no shared history. A stale lease is taken over with a commit whose parent is the stale one, which is a fast forward, so of two takeovers one is refused. Nothing is forced. A release deletes the ref and only when it is the holder's own. If the remote cannot be reached, the claim fails and says so; it never reads as held by nobody. Two workers on different machines can claim one task and leave exactly one holder. The hosted lease (RepoOps `claim_split_task`, a two hour lease) sits behind the same functions in `lease-store.ts`; it takes a client from whoever holds the RepoOps connection, and this package makes no RepoOps call of its own. The hosted mode is not wired to a command yet.
