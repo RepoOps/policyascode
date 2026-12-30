@@ -27,6 +27,8 @@ export interface SeenAction {
   outcome: Outcome;
   /** For blocked: who stopped it, such as "hook" or "classifier". */
   by?: string;
+  /** The command's text appeared in a web page, a search result or an MCP result in the same session. Set only when the scan was asked to look (`taint`). */
+  tainted?: boolean;
 }
 
 export interface LogScan {
@@ -47,6 +49,8 @@ export interface ScanOptions {
   chunkBytes?: number;
   /** Keep every action, not only the ones that may be risky or that someone was asked about. `coverage` reads this way. */
   all?: boolean;
+  /** Mark a Claude Code shell command whose text appears in a web or MCP tool result of the same session (`learn --allow`). */
+  taint?: boolean;
 }
 
 /** Folders on the way down that hold .jsonl files, up to a few levels deep. */
@@ -230,6 +234,7 @@ export function scanClaudeCode(opts: ScanOptions, scan: LogScan): void {
     const entries = lines(file, (l) => l.includes('"tool_use"') || (l.includes('"tool_result"') && decided.test(l)), opts.chunkBytes);
     type Call = { tool: string; input: Record<string, unknown>; cwd: string; time?: string; session: string };
     const calls = new Map<string, Call>();
+    const untrusted = opts.taint ? untrustedText(file, entries, opts.chunkBytes) : '';
     let counted = false;
     const record = (call: Call, outcome: Outcome, by?: string) => {
       if (!counted) scan.sessions['claude-code'] = (scan.sessions['claude-code'] ?? 0) + 1;
@@ -237,7 +242,8 @@ export function scanClaudeCode(opts: ScanOptions, scan: LogScan): void {
       scan.calls++;
       if (outcome === 'ran' && !opts.all && !mayBeRisky(call.tool, call.input)) return;
       for (const a of toActions(call.tool, call.input, call.cwd, opts.root)) {
-        scan.actions.push({ agent: 'claude-code', session: call.session, call: scan.calls, ...(call.time ? { time: call.time } : {}), ...a, outcome, ...(by ? { by } : {}) });
+        const tainted = untrusted !== '' && a.action === 'shell.command.run' && typeof a.args.command === 'string' && a.args.command.length >= 4 && untrusted.includes(a.args.command);
+        scan.actions.push({ agent: 'claude-code', session: call.session, call: scan.calls, ...(call.time ? { time: call.time } : {}), ...a, outcome, ...(by ? { by } : {}), ...(tainted ? { tainted: true } : {}) });
       }
     };
     for (const e of entries) {
@@ -263,6 +269,40 @@ export function scanClaudeCode(opts: ScanOptions, scan: LogScan): void {
     }
     for (const call of calls.values()) record(call, 'ran');
   }
+}
+
+/** The tools whose results carry text a stranger wrote: a web page, a search result, an MCP server's answer. */
+const UNTRUSTED_TOOL = /^(WebFetch|WebSearch|mcp__)/;
+/** The most untrusted text kept for one session. */
+const MAX_UNTRUSTED = 4 * 1024 * 1024;
+
+/**
+ * The text of every web, search and MCP tool result in one session log, joined. A command a person
+ * approved whose text is in it may have been put there by whoever wrote that page, so `learn
+ * --allow` does not count the approval. It reads the whole session, not only what came before the
+ * call, which is the cautious side.
+ */
+function untrustedText(file: string, entries: Array<Record<string, unknown>>, chunkBytes?: number): string {
+  const ids = new Set<string>();
+  for (const e of entries) {
+    const content = (e.message as { content?: unknown } | undefined)?.content;
+    if (e.type !== 'assistant' || !Array.isArray(content)) continue;
+    for (const c of content as Array<Record<string, unknown>>) if (c.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string' && UNTRUSTED_TOOL.test(c.name)) ids.add(c.id);
+  }
+  if (ids.size === 0) return '';
+  let text = '';
+  const results = lines(file, (l) => l.includes('"tool_result"') && [...ids].some((id) => l.includes(id)), chunkBytes);
+  for (const e of results) {
+    const content = (e.message as { content?: unknown } | undefined)?.content;
+    if (!Array.isArray(content)) continue;
+    for (const c of content as Array<Record<string, unknown>>) {
+      if (c.type !== 'tool_result' || typeof c.tool_use_id !== 'string' || !ids.has(c.tool_use_id)) continue;
+      const body = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? (c.content as Array<Record<string, unknown>>).map((p) => (typeof p.text === 'string' ? p.text : '')).join('\n') : '';
+      text += body + '\n';
+      if (text.length > MAX_UNTRUSTED) return text.slice(0, MAX_UNTRUSTED);
+    }
+  }
+  return text;
 }
 
 export function projectFolder(dir: string): string {

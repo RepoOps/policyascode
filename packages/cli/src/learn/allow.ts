@@ -69,6 +69,8 @@ interface Tally {
   sessions: Set<string>;
   days: Set<string>;
   said_no: boolean;
+  /** Approvals left out because the command's text was in a web page or tool result of the same session. */
+  tainted: number;
 }
 
 export function suggestAllows(seen: SeenAction[], policy: MergedPolicy | undefined, policyText: string | undefined, policyFile: string, cwd: string): { suggestions: Suggestion[]; dropped: Array<{ label: string; why: string }> } {
@@ -80,7 +82,7 @@ export function suggestAllows(seen: SeenAction[], policy: MergedPolicy | undefin
   for (const a of seen) byCall.set(a.call, [...(byCall.get(a.call) ?? []), a]);
 
   const tallies = new Map<string, Tally>();
-  const tally = (c: string) => tallies.get(c) ?? tallies.set(c, { approved: 0, sessions: new Set(), days: new Set(), said_no: false }).get(c)!;
+  const tally = (c: string) => tallies.get(c) ?? tallies.set(c, { approved: 0, sessions: new Set(), days: new Set(), said_no: false, tainted: 0 }).get(c)!;
   for (const call of byCall.values()) {
     const a = call[0]!;
     if (a.action !== 'shell.command.run' || typeof a.args.command !== 'string') continue;
@@ -94,6 +96,10 @@ export function suggestAllows(seen: SeenAction[], policy: MergedPolicy | undefin
     // One plain command: the call made this action and no other.
     if (call.length !== 1 || a.outcome !== 'approved') continue;
     const t = tally(command);
+    if (a.tainted) {
+      t.tainted += 1;
+      continue;
+    }
     t.approved += 1;
     t.sessions.add(a.session);
     const d = day(a.time);
@@ -103,6 +109,7 @@ export function suggestAllows(seen: SeenAction[], policy: MergedPolicy | undefin
   const ids = new Set(policy.rules.map((r) => r.id));
   for (const [command, t] of tallies) {
     const shape = SAFE_SHAPES.find((s) => s.line.test(command));
+    if (shape && t.tainted > 0) dropped.push({ label: command, why: `${t.tainted} approval${t.tainted === 1 ? '' : 's'} left out: the command's text was in a web page, a search or an MCP result in the same session` });
     if (!shape || t.approved === 0) continue;
     if (t.said_no) {
       dropped.push({ label: command, why: 'a person said no to it at least once' });

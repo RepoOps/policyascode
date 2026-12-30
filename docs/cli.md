@@ -392,10 +392,12 @@ suggestion says which `package.json` script it runs and a short hash of the scri
 cannot read a script and the hook cannot see inside one. Read the warning, review the script, then
 remove the rule or learn it again.
 
-Not done yet: `learn` does not look at whether the command's text came from a web page or another
-tool result earlier in the session. A command a person approves five times in two sessions is far
-less likely to be an injection, and it is still the person's decision, which is why the rule is a
-suggestion you review and not a change.
+An approval does not count when the command's text appears in a `WebFetch`, `WebSearch` or MCP tool
+result of the same Claude Code session: whoever wrote that page may have put it there. `learn`
+reads the whole session, not only what came before the call, which is the cautious side, and says
+how many approvals it left out. It matches the command line as written, so a model that rephrases
+what a page told it is not caught, and a command a person approves five times in two sessions is
+still a suggestion you review and not a change.
 
 Everything happens on this machine. `learn` reads local files, sends nothing, and writes
 only with `--write`. From a command, it prints and writes only the prefix: the program and, for

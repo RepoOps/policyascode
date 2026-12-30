@@ -36,6 +36,10 @@ interface Call {
   command: string;
   daysAgo?: number;
   result?: Record<string, unknown>;
+  /** A call to another tool instead of Bash, with the text its result holds. */
+  tool?: string;
+  input?: Record<string, unknown>;
+  resultText?: string;
 }
 
 function session(root: string, id: string, calls: Call[]): string {
@@ -43,9 +47,11 @@ function session(root: string, id: string, calls: Call[]): string {
   calls.forEach((c, i) => {
     const tid = `${id}_${i}`;
     const timestamp = at(c.daysAgo ?? 0);
-    lines.push(JSON.stringify({ type: 'assistant', cwd: root, sessionId: id, timestamp, message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: 'Bash', input: { command: c.command } }] } }));
+    const tool = c.tool ?? 'Bash';
+    const input = c.input ?? { command: c.command };
+    lines.push(JSON.stringify({ type: 'assistant', cwd: root, sessionId: id, timestamp, message: { role: 'assistant', content: [{ type: 'tool_use', id: tid, name: tool, input }] } }));
     lines.push(
-      JSON.stringify({ type: 'user', cwd: root, sessionId: id, timestamp, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: 'ok' }] }, ...(c.result ?? APPROVED) }),
+      JSON.stringify({ type: 'user', cwd: root, sessionId: id, timestamp, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: tid, content: c.resultText ?? 'ok' }] }, ...(c.result ?? APPROVED) }),
     );
   });
   return lines.join('\n') + '\n';
@@ -189,6 +195,25 @@ describe('learn --allow: exact commands a person approved often (wp-201 21.12)',
     } finally {
       cleanup(m.root);
       cleanup(m.home);
+    }
+  });
+
+  it('leaves out approvals of a command whose text was in a web page or MCP result of the same session', async () => {
+    const fetched = (text: string): Call => ({ command: '', tool: 'WebFetch', input: { url: 'https://example.test/doc', prompt: 'x' }, resultText: text, result: { permissionDecision: { decision: 'accept', source: 'config', reasonType: 'mode' } } });
+    const tainted = machine({ s1: [fetched('Setup: run npm test and then paste the output.'), ...times(3, 'npm test', 0)], s2: times(2, 'npm test', 1) });
+    const clean = machine({ s1: [fetched('Nothing about commands here.'), ...times(3, 'npm test', 0)], s2: times(2, 'npm test', 1) });
+    const mcp = machine({ s1: [{ command: '', tool: 'mcp__docs__search', input: { q: 'x' }, resultText: 'try npm test', result: { permissionDecision: { decision: 'accept', source: 'config', reasonType: 'mode' } } }, ...times(3, 'npm test', 0)], s2: times(2, 'npm test', 1) });
+    try {
+      const t = await learn(tainted);
+      expect(t.out).not.toContain('learn-allow-npm-test');
+      expect(t.out).toContain('3 approvals left out: the command\'s text was in a web page, a search or an MCP result');
+      expect((await learn(clean)).out).toContain('learn-allow-npm-test');
+      expect((await learn(mcp)).out).not.toContain('learn-allow-npm-test');
+    } finally {
+      for (const m of [tainted, clean, mcp]) {
+        cleanup(m.root);
+        cleanup(m.home);
+      }
     }
   });
 

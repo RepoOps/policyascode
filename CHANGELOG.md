@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `learn --allow` leaves out an approval when the command's text appears in a `WebFetch`, `WebSearch` or MCP tool result
+  of the same Claude Code session, and says how many it left out.
 - The Claude Code hook hands a lesson back to the agent. A lesson in `.claude/brain/lessons/lessons.jsonl`
   that has a `match` and that a person turned on (`"active": true`) is added, as a short quoted note in
   `additionalContext`, to a tool call it matches. The hook never denies, asks or allows because of a

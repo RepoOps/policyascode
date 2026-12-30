@@ -32,7 +32,7 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const since = new Date(Date.now() - days * 24 * 3600 * 1000);
   io.out(`reading the Claude Code and Codex sessions from the last ${days} days that ran in ${root}`);
-  const scan = scanLogs({ root, home: opts.home ?? homedir(), since });
+  const scan = scanLogs({ root, home: opts.home ?? homedir(), since, ...(opts.allow ? { taint: true } : {}) });
 
   let src;
   try {
