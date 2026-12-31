@@ -9,6 +9,7 @@ import { initCommand } from './commands/init.js';
 import type { PullRequestOpener, RolesGithub } from './roles/github.js';
 import type { UpdateOptions } from './commands/update.js';
 import type { SetupCommandOptions } from './commands/setup.js';
+import type { ExampleOptions } from './commands/example.js';
 import { consoleIo, type Io } from './commands/shared.js';
 import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
@@ -76,6 +77,12 @@ Commands:
               one step. --yes takes every default and --answers <file> (JSON, keys such as
               rules.write) gives the rest, with no terminal. Offline: it sends nothing, and the one
               word floor probe in the workers step starts the assistant only when you say yes.
+  example     Write an example of a complete setup, one page you can open from disk, and open it.
+              It is a mockup with made up data: parts are marked planned, not released or account
+              only, and it is not what this version builds from your repo. It goes to a new folder
+              under the system temp folder; --out <file> sets the place, and a file that is not the
+              example is never replaced. --no-open only writes it, and it is never opened without a
+              terminal or in CI. No network, no account.
   doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
               also lists each setup step as done, skipped or not started, and each panel of the master
               plan page as full or empty with the command that fills it.
@@ -234,6 +241,8 @@ Options:
   --include-personal init: also turn the deny and ask entries in your personal settings
                      (.claude/settings.local.json, ~/.claude/settings.json) into rules.
                      Entries that look like they hold a secret are always left out.
+  --no-open          example: write the page and do not open it
+  --out <file>       example: where to write the page
   --no-pr            roles: write the changed files here instead of opening a pull request
   --json             scan: print the inventory as JSON (format policyascode-scan/v1)
   --roots <dirs>     scan: look for repos here instead of the usual code folders
@@ -276,7 +285,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'example', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -290,7 +299,9 @@ export interface MainDeps {
   /** plan build: fetchers, environment and date a test passes in place of the real ones. */
   planBuild?: { fetchers: import('./plan/build/types.js').Fetchers; env?: Record<string, string | undefined>; today?: string };
   /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
-  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'today' | 'machine' | 'fetchers' | 'work'>;
+  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'env' | 'today' | 'machine' | 'fetchers' | 'work'>;
+  /** example: the browser opener, whether there is a terminal, and the environment. */
+  example?: Pick<ExampleOptions, 'open' | 'tty' | 'env'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
   onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
 }
@@ -328,6 +339,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         'repo-only': { type: 'boolean' },
         'include-personal': { type: 'boolean' },
         managed: { type: 'boolean' },
+        'no-open': { type: 'boolean' },
         out: { type: 'string' },
         from: { type: 'string' },
         serve: { type: 'boolean' },
@@ -498,9 +510,9 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --managed works with build and hook');
     return 1;
   }
-  const managedOnly = [command === 'plan' ? undefined : values.out, values['managed-dir'], values['managed-dir-windows'], values['managed-node'], values['managed-node-windows']];
+  const managedOnly = [command === 'plan' || command === 'example' ? undefined : values.out, values['managed-dir'], values['managed-dir-windows'], values['managed-node'], values['managed-node-windows']];
   if (managedOnly.some((v) => v !== undefined) && !(command === 'build' && values.managed)) {
-    io.err('error: --out, --managed-dir, --managed-dir-windows, --managed-node and --managed-node-windows work with build --managed');
+    io.err('error: --out, --managed-dir, --managed-dir-windows, --managed-node and --managed-node-windows work with build --managed (--out also with plan and example)');
     return 1;
   }
   if (values.managed && command === 'build' && (values.target || values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook'])) {
@@ -509,6 +521,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if ((values.answers !== undefined || values.step !== undefined) && command !== 'setup') {
     io.err('error: --answers and --step work with setup');
+    return 1;
+  }
+  if (values['no-open'] && command !== 'example') {
+    io.err('error: --no-open works with example');
     return 1;
   }
   if (values['time-hooks'] && command !== 'doctor') {
@@ -706,6 +722,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     case 'sandbox': {
       const { sandboxCommand } = await import('./commands/sandbox.js');
       return sandboxCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write) });
+    }
+    case 'example': {
+      const { exampleCommand } = await import('./commands/example.js');
+      return exampleCommand({ ...opts, ...(values.out !== undefined ? { out: values.out } : {}), noOpen: Boolean(values['no-open']), ...(deps.example ?? {}) });
     }
     case 'setup': {
       const { setupCommand } = await import('./commands/setup.js');
