@@ -36,7 +36,7 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune';
+  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims';
   /** context: a stream log to read the context measures from. */
   logFile?: string;
   /** floor: measure, or show, the floor of a lean worker (the trimmed setup). */
@@ -133,6 +133,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const tasks = readPlan(root);
   const file = opts.file ?? 'POLICY.md';
+  if (opts.sub === 'claims') return (await import('./claims.js')).claimsCommand(opts);
   const models = readModelsFile(root, file);
   if (typeof models === 'string') {
     io.err(models);

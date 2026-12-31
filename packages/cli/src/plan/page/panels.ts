@@ -126,6 +126,18 @@ const factoryTuning: Render = (d, s) => {
   return tbl(s, ['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning');
 };
 
+const workingNow: Render = (d, s) => {
+  if (!d.claims) return empty('This build took no snapshot of the claims. Build with <code>policyascode plan page --claims</code> to list what is being worked on now.');
+  const c = d.claims;
+  const head = `<p class="meta">Snapshot of the claims at ${when(c.at)} (${esc(c.source)}). It is a picture from build time and goes stale; the claims are never committed as files.</p>`;
+  if (!c.rows.length) return `${head}${empty('No session held a claim at that time.')}`;
+  const rows = c.rows.slice(0, opt(s, 'top', 20)).map((r) => [
+    { head: 'task', html: `<b>${esc(r.task)}</b>` }, { head: 'what', html: inline(r.title) }, { head: 'session', html: `<code>${esc(r.session.slice(0, 8))}</code>` },
+    { head: 'repo', html: esc(r.repo) }, { head: 'branch', html: esc(r.branch) }, { head: 'heartbeat', v: Date.parse(r.seen), html: when(r.seen) },
+  ] as Col[]);
+  return `${head}${tbl(s, ['Task', 'What', 'Session', 'Repo', 'Branch', 'Last heartbeat'], rows, 'working-now')}`;
+};
+
 const changes: Render = (d, s) => {
   if (!d.changes.length) return empty('No change folder holds a task list. Expected <code>openspec/changes/&lt;change&gt;/tasks.md</code>.');
   const openOnly = s.options.openOnly === true;
@@ -140,5 +152,5 @@ const changes: Render = (d, s) => {
 export const PANELS: Readonly<Record<string, Render>> = {
   summary, burndown: burndownPanel, timeline, 'start-next': startNext, 'for-a-person': forAPerson,
   'factory-summary': factorySummary, 'factory-hours': factoryHours, 'factory-runs': factoryRuns,
-  'factory-measures': factoryMeasures, 'factory-tuning': factoryTuning, changes,
+  'factory-measures': factoryMeasures, 'factory-tuning': factoryTuning, changes, 'working-now': workingNow,
 };

@@ -1,4 +1,4 @@
-import { acquire as acquireFile, heldLeases, leasedRefs, release as releaseFile, type Lease } from './lease.js';
+import { acquire as acquireFile, heldLeases, lastSeen, leasedRefs, release as releaseFile, renew as renewFile, type Lease } from './lease.js';
 
 // One place a worker asks for a lease, so it does not care where the lease lives (PromptReports wp-201 28.5):
 //   file   a file in the git common directory: workers on one machine (the default, no network).
@@ -10,6 +10,8 @@ export interface Who {
   pid: number;
   ttlMinutes?: number;
   now?: () => number;
+  /** What a session claim says about itself. Kept in the lease and handed back by `held`. */
+  meta?: Record<string, unknown>;
 }
 
 export type Claim = { ok: true } | { ok: false; holder: Lease };
@@ -18,6 +20,8 @@ export interface LeaseStore {
   mode: 'file' | 'git' | 'hosted';
   acquire(ref: string, who: Who): Claim;
   release(ref: string, who?: Pick<Who, 'holder'>): void;
+  /** The holder says it is still there, so the lease does not expire. False when it no longer holds the lease. Left out by a store that cannot say. */
+  renew?(ref: string, who: Who): boolean;
   /** The refs under a live lease. */
   leased(now: number): Set<string>;
   /** Each live lease with its holder and time, for a person looking at who holds what. Left out by a store that cannot say. */
@@ -27,7 +31,8 @@ export interface LeaseStore {
 export const fileLeases = (dir: string): LeaseStore => ({
   mode: 'file',
   acquire: (ref, who) => acquireFile(dir, ref, who),
-  release: (ref) => releaseFile(dir, ref),
+  release: (ref, who) => releaseFile(dir, ref, who?.holder),
+  renew: (ref, who) => renewFile(dir, ref, who),
   leased: (now) => leasedRefs(dir, now),
   held: (now) => heldLeases(dir, now),
 });
@@ -37,7 +42,7 @@ export type Git = (args: string[]) => { status: number; stdout: string };
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const PREFIX = 'refs/policyascode/leases';
 const slug = (ref: string) => ref.replace(/[^A-Za-z0-9._-]+/g, '_');
-const live = (l: Lease, now: number) => now - Date.parse(l.takenAt) < l.ttlMinutes * 60_000;
+const live = (l: Lease, now: number) => now - lastSeen(l) < l.ttlMinutes * 60_000;
 const unknown = (ref: string, now: number, why: string): Lease => ({ ref, holder: why, pid: 0, takenAt: new Date(now).toISOString(), ttlMinutes: 1 });
 
 const parse = (text: string): Lease | null => {
@@ -96,7 +101,7 @@ export function gitRefLeases(git: Git, remote = 'origin'): LeaseStore {
     mode: 'git',
     acquire(ref, who) {
       const now = (who.now ?? Date.now)();
-      const mine: Lease = { ref, holder: who.holder, pid: who.pid, takenAt: new Date(now).toISOString(), ttlMinutes: who.ttlMinutes ?? 120 };
+      const mine: Lease = { ref, holder: who.holder, pid: who.pid, takenAt: new Date(now).toISOString(), ttlMinutes: who.ttlMinutes ?? 120, ...(who.meta ? { meta: who.meta } : {}) };
       const have = read(ref);
       if (have === undefined) return { ok: false, holder: unknown(ref, now, `unknown (could not reach ${remote})`) };
       if (have && have.lease && live(have.lease, now)) return { ok: false, holder: have.lease };
@@ -112,6 +117,15 @@ export function gitRefLeases(git: Git, remote = 'origin'): LeaseStore {
       if (!have) return;
       if (who && have.lease && have.lease.holder !== who.holder) return;
       git(['push', '--quiet', remote, `:${refOf(ref)}`]);
+    },
+    renew(ref, who) {
+      const now = (who.now ?? Date.now)();
+      const have = read(ref);
+      if (!have || !have.lease || have.lease.holder !== who.holder) return false;
+      const next: Lease = { ...have.lease, heartbeat: new Date(now).toISOString(), ...(who.meta ? { meta: who.meta } : {}) };
+      const sha = commit(next, have.sha);
+      // a push on top of the holder's own commit is a fast forward; it is refused if anyone replaced the lease meanwhile
+      return sha ? push(sha, ref) : false;
     },
     held(now) {
       return gitHeld(now);

@@ -468,7 +468,7 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 ## plan
 
 ```
-policyascode plan page [--out <file>] [--cwd <dir>]
+policyascode plan page [--claims] [--out <file>] [--cwd <dir>]
 policyascode plan page --from <file> [--out <file>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
@@ -509,6 +509,8 @@ The block is written with every object's keys sorted and has no clock in it, so 
 `plan restore <file> <folder>` runs the same check first and refuses a file that fails it. Then it writes the source files of the record under `<folder>`: everything that was under `openspec/`, and `POLICY.md`, with the exact text they had, including line endings. Delete the `openspec` folder, restore from the page, and the files are identical to the ones you had. It writes only `POLICY.md` and paths under `openspec/` with no `..`, because a hash proves the file is intact, not who wrote it. It never overwrites a file that holds other content (it names them and writes nothing), never writes through a link, and skips a file that is already identical. Files the record left out for size or because they are not text are named when it finishes.
 
 ### The layout file
+
+`plan page --claims` adds the panel "Being worked on now": a snapshot, taken when the page is built and marked with its time, of the live session claims this machine can see (the claim files of the repo's git directory, the lease refs already fetched, and the cache of the coordination repo when POLICY.md names one). It fetches nothing and writes no claim anywhere, so the list is a picture of that moment and goes stale; the claims are never committed as files, and a build without `--claims` has no snapshot and says so in the panel. The snapshot is part of the sealed data block, so `plan verify` covers it. A page built with `--claims` differs from one built a minute later, because the time differs. A layout file made before this release has no `working-now` panel; add it with `plan layout add working-now`.
 
 `openspec/master-plan.layout.json` says how the page is laid out, apart from the plan's data and the renderer's code. `plan page` writes it with the default layout when it is missing, and so does `init` in a folder that has `openspec/changes`. Neither ever replaces it. A release changes the renderer and the default layout and never rewrites your file: a panel your file does not name is listed in the page footer as offered, not added.
 
@@ -1035,6 +1037,49 @@ session transcript and reports the calls those entries refused, which no `PreToo
 sees. See
 [Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger). The [Claude Code guide](guides/claude-code.md) has the full mapping.
 
+### Claims for your own sessions
+
+`hook claude-code` also answers Claude Code's `SessionStart` event and, on the same `UserPromptSubmit` entry as the advice above, writes a claim for the session and tells it what the other sessions are doing. It is not added by `build`. Add both events to your own `.claude/settings.local.json`:
+
+```json
+{ "hooks": {
+  "SessionStart": [ { "hooks": [ { "type": "command", "command": "npx --no-install policyascode hook claude-code" } ] } ],
+  "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "npx --no-install policyascode hook claude-code" } ] } ]
+} }
+```
+
+What it does:
+
+- **A claim at session start.** It writes the session's record: session id, branch, repo, machine, the plan tasks it expects to touch (the ones the prompts name, as `wp-201 25.3` or `tasks 25.3`; a bare `1.2` in a sentence is not a claim), the files the working folder has changed, and a heartbeat. Every prompt renews the heartbeat. A task a prompt names is claimed on its own, and only one session can hold it: a second session is told who holds it, with the branch and the time of the last heartbeat. The claim is a lease taken through `openLeases`, the one function `work` and `work up` use, so a worker and a session never take one task. With no coordination repo named, the claim is a file in the git common directory (`.git/policyascode/leases`), shared by every worktree of the clone, and the hook makes no network call. With a coordination repo named in `orchestration.coordination_repo`, the claim is also a git ref there (written at session start and at most every five minutes after, each git call with a six second timeout), so other machines see it; a repo that cannot be reached leaves the local claim in force. No claim is ever a file in the repo, so none can be committed.
+- **A briefing at each prompt.** The agent is given the other live sessions with their branches, tasks and last heartbeat; any remote branch that changes a file the current branch changes (found by `git fetch origin`, made at most once in five minutes with a six second timeout, then `git diff --name-only` against the default branch; no host API); and a task another repo of the workspace already holds. The workspace is the sibling folders of the repo that hold a `.git`, or the repos named once in `~/.policyascode/workspace.json` as `{ "repos": ["C:/Projects/a", "C:/Projects/b"] }`. Two tasks count as the same work when at least 80 percent of their words are shared. `policyascode work claims` prints the same claims for a person; `--json` prints them as data.
+- **Stale claims.** A claim with no heartbeat for 30 minutes is stale and the next session takes it. Two sessions replacing one stale claim leave one holder: a file claim is replaced under a lock folder, and a git claim is replaced by a fast forward push that only one of them wins.
+- **Block or warn.** Claims warn by default. A `session.claim` rule in POLICY.md makes a held task stop the prompt instead. The action has the args `task`, `holder`, `branch`, `repo` and `minutes` (since the holder's last heartbeat):
+
+```rules
+- id: one-session-per-task
+  match:
+    action: session.claim
+  effect: deny
+```
+
+A `deny` rule refuses the prompt with `decision: "block"`, naming the rule and the holder. A `require_approval` rule only warns, because the hook cannot ask. The hook never blocks on `SessionStart`, and never blocks when it cannot read the plan, the policy or the store.
+
+The hook stays quiet and fast: with a plain repo it makes a few local git calls and no network call except the cached fetch. Every failure prints nothing and lets the prompt through.
+
+#### What was tested about hosts (25.1)
+
+Run on 2026-12-31 in a scratch git repo with a bare remote, using real git: session A pushed a commit to `refs/policyascode/claims/<task>`, and session B's push of a different commit to the same ref was refused (non fast forward), while B's claim on another task was accepted. The same holds for `refs/policyascode/leases/<task>`, the namespace the code uses. So the mechanism works in git itself. The hook never forces a push, because a forced push would overwrite a claim. The test is `session-claims.test.ts`.
+
+Not tested, because they need accounts this project does not have: whether GitHub, GitLab, Bitbucket and Azure DevOps each accept a custom ref namespace and each refuse the second push of the same ref. Treat each as untested.
+
+| Host | Accepts the custom namespace | Refuses a second push of one ref |
+| --- | --- | --- |
+| git itself (local bare remote), 2026-12-31 | yes | yes |
+| GitHub | untested | untested |
+| GitLab | untested | untested |
+| Bitbucket | untested | untested |
+| Azure DevOps | untested | untested |
+
 ### Advice for your own sessions
 
 `hook claude-code` also answers Claude Code's `UserPromptSubmit` event, which is how a person's own interactive session gets advice on its context. It is not added by `build`; to turn it on, add an entry to your own `.claude/settings.local.json` (or your user settings) that runs the same command on that event:
@@ -1172,6 +1217,7 @@ policyascode work floor [--probe] [--lean] [--models a,b]    the tokens a sessio
 policyascode work learn [--json]        the model learner: the cheapest model within the tolerance, for each class
 policyascode work context <log> [--json]   the context measures of one run, from its stream log
 policyascode work suggest [--days n] [--json]       the ways to raise output the record supports
+policyascode work claims [--json]                   who is working on what: live session claims of this repo and the workspace
 policyascode work tune [--json]                     one tick of the tuner: suggest, apply, keep or put back
 ```
 
@@ -1201,7 +1247,7 @@ Without `--go`, `work up` prints this and starts nothing. It also starts when PO
 
 ### Claims across machines and an organization
 
-Every claim goes through one function, `openLeases`, so `work`, `work up` and a claim hook take a task the same way. It picks the route in this order: the hosted lease when a signed in RepoOps connection is handed in, the coordination repo, a ref on the plan's own remote (`--lease git`), and a file in the git common directory (`--lease file` forces it). A route named by a flag that is not available is an error, never a quiet change to another route.
+Every claim goes through one function, `openLeases`, so `work`, `work up` and the [claim hook](#claims-for-your-own-sessions) take a task the same way. It picks the route in this order: the hosted lease when a signed in RepoOps connection is handed in, the coordination repo, a ref on the plan's own remote (`--lease git`), and a file in the git common directory (`--lease file` forces it). A route named by a flag that is not available is an error, never a quiet change to another route.
 
 The coordination repo is a repo you name, as `owner/name` on GitHub or a git URL, in `orchestration.coordination_repo` or `--coordination`. A claim is a git ref, `refs/policyascode/leases/<task>`, that points at a commit with no files, so nothing is committed to a branch and no claim file exists. Each machine keeps a small bare cache of the repo under `~/.policyascode/coordination/` and fetches and pushes only those refs. Of two clones claiming one task, one push wins and the other is told who holds it; a claim past its time is stale and can be taken, and a machine that cannot reach the repo claims nothing and says why. The package reads and writes no credential: git and `gh` use whatever the person already has. Choosing the repo and giving the workers a token that can open pull requests is the owner's step.
 
