@@ -8,7 +8,7 @@
 //
 // Usage: node test/visual/plan-page.mjs [--update] [--no-pixels]   (from site/; builds the CLI bundle first)
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -81,7 +81,7 @@ const SHOTS = [
 ];
 
 async function main() {
-  execFileSync(process.execPath, [join(CLI, 'scripts/bundle.mjs')], { cwd: CLI, stdio: 'pipe' });
+  execSync('npm run build', { cwd: CLI, stdio: 'pipe' }); // the bundle needs the declarations tsc writes first
   const pw = await import('@playwright/test');
   const root = fixture();
   const built = pathToFileURL(join(root, 'openspec/master-plan.html')).href;
