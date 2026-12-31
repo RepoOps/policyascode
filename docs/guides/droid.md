@@ -68,6 +68,18 @@ Droid runs a hook from its working folder, which can be a subfolder. In a monore
 subfolder has its own `package.json`, the local form may not find the package. The hook then
 fails, and Droid blocks the call.
 
+## Setup, scan and learn
+
+`init` counts Droid when the repository has `.factory/` or `droid` is on this machine, and says
+what Droid enforces. `setup` offers the droid target in a repository with `.factory/`. `scan`
+lists the servers in `.factory/mcp.json` and `~/.factory/mcp.json` and says when a repository
+has `.factory/` and a `POLICY.md` but no Droid hook.
+
+`learn --droid-sessions` also reads Droid's sessions for the repository, under
+`~/.factory/sessions`, on this machine only. Without the flag they are not opened beyond the
+first line, which names the folder. Factory does not document the file format; this was read
+from Droid 1.44.1, and a line it does not recognize is left out.
+
 ## What the hook answers
 
 A Droid hook that answers `ask` does not prompt anyone: normal permissions apply, so a call

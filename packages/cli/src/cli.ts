@@ -278,6 +278,7 @@ Options:
   --base <path>      plan merge: the last common copy of the plan
   --new-panels <s>   migrate: add the panels an update brought to the page layout as visible or hidden (default hidden)
   --write            learn, say and scan: add the rules to POLICY.md
+  --droid-sessions   learn: also read Factory Droid's sessions for this repository
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
   --yes              update and migrate: go ahead without asking. setup: take every default
@@ -339,6 +340,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         'exit-code': { type: 'boolean' },
         strict: { type: 'boolean' },
         allow: { type: 'boolean' },
+        'droid-sessions': { type: 'boolean' },
         'hook-command': { type: 'string', multiple: true },
         'hook-fail-open': { type: 'boolean' },
         'cursor-hook': { type: 'boolean' },
@@ -501,6 +503,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox' && command !== 'next' && !(command === 'plan' && (positionals[1] === 'ids' || positionals[1] === 'merge'))) {
     io.err('error: --write works with learn, say, scan, sandbox, next, plan ids and plan merge');
+    return 1;
+  }
+  if (values['droid-sessions'] && command !== 'learn') {
+    io.err('error: --droid-sessions works with learn');
     return 1;
   }
   if (values.allow && command !== 'learn') {
@@ -827,7 +833,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'learn': {
       const { learnCommand } = await import('./commands/learn.js');
-      return learnCommand({ ...opts, ...(deps.github ? { github: deps.github } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write), allow: Boolean(values.allow) });
+      return learnCommand({ ...opts, ...(deps.github ? { github: deps.github } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), write: Boolean(values.write), allow: Boolean(values.allow), droidSessions: Boolean(values['droid-sessions']) });
     }
     case 'conformance': {
       const { conformanceCommand } = await import('./commands/conformance.js');

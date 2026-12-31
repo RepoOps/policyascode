@@ -61,6 +61,8 @@ export interface RepoFinding {
   agentFiles: string[];
   policy: 'none' | 'POLICY.md' | 'built';
   claude: { hook: boolean; deny: number; ask: number };
+  /** Set when the repo has a .factory folder: whether it runs the Droid hook. */
+  droid?: { hook: boolean };
   stack: string[];
   /** Service ids the repo's files and CI workflows point at. */
   services: string[];

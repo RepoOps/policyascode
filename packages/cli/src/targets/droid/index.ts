@@ -181,6 +181,18 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   return files;
 }
 
+/** What Droid does with this policy, in plain lines for init, setup and scan. */
+export function droidEnforces(policy: MergedPolicy): string[] {
+  const hooked = droidHookRules(policy);
+  const permissions = droidPermissions(policy).rules;
+  const advice = policy.rules.filter((r) => !hooked.includes(r.id)).map((r) => r.id);
+  return [
+    `Factory Droid: the hook decides ${hooked.length} rule${hooked.length === 1 ? '' : 's'}${hooked.length ? ` (${hooked.join(', ')})` : ''}. It denies a require_approval call, since a Droid hook cannot ask.`,
+    `  ${permissions.length} Droid permission rule${permissions.length === 1 ? '' : 's'} for shell command prefixes.`,
+    `  Advice only, through AGENTS.md: ${advice.length ? advice.join(', ') : 'no rule'}. The prose of POLICY.md is advice too.`,
+  ];
+}
+
 export const droid: Target = {
   name: 'droid',
   detect: (ctx) => ctx.exists('.factory'),

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
-import { scanLogs } from '../learn/logs.js';
+import { droidSessions, scanLogs } from '../learn/logs.js';
 import { staleAllows, suggestAllows } from '../learn/allow.js';
 import { appendSection, renderSuggestions, suggest, SECTION_HEADING } from '../learn/suggest.js';
 import { loadSource, resolveSource, type CommandOptions } from './shared.js';
@@ -18,6 +18,8 @@ export interface LearnOptions extends CommandOptions {
   write?: boolean;
   /** Who signed in to GitHub, for the roles check before a write. Default: gh. */
   github?: RolesGithub;
+  /** Read Factory Droid's sessions too: the person's yes, given as --droid-sessions. */
+  droidSessions?: boolean;
   /** Where the session logs live. Default: the home folder. */
   home?: string;
 }
@@ -35,8 +37,12 @@ export async function learnCommand(opts: LearnOptions): Promise<number> {
   }
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const since = new Date(Date.now() - days * 24 * 3600 * 1000);
-  io.out(`reading the Claude Code and Codex sessions from the last ${days} days that ran in ${root}`);
-  const scan = scanLogs({ root, home: opts.home ?? homedir(), since });
+  const home = opts.home ?? homedir();
+  io.out(`reading the Claude Code and Codex${opts.droidSessions ? ' and Factory Droid' : ''} sessions from the last ${days} days that ran in ${root}`);
+  const scan = scanLogs({ root, home, since, ...(opts.droidSessions ? { droid: true } : {}) });
+  if (!opts.droidSessions && droidSessions({ root, home, since }).length) {
+    io.out('Factory Droid sessions for this repository are here too and were not read. To read them: policyascode learn --droid-sessions');
+  }
 
   let src;
   try {
