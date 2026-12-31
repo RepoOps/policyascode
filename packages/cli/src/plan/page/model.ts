@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readHistory } from '../history.js';
 import { readPlan } from '../tasks.js';
+import { readStrategy } from '../../sources/draft.js';
+import { QUESTIONS, readInterview } from '../../sources/interview.js';
 import { readReadFile } from '../../sources/build.js';
 import { readSourcesFile, SOURCES_PATH } from '../../sources/store.js';
 import { KIND_LABEL, sourceId, sourceName } from '../../sources/types.js';
@@ -62,6 +64,8 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
   const history = readHistory(root, SINCE_DAYS);
   const { files, omitted } = readSources(root);
   const sources = sourceRows(root);
+  const answers = readInterview(root);
+  const strategy = readStrategy(root);
   return {
     schema: DATA_SCHEMA,
     rendererVersion: RENDERER_VERSION,
@@ -77,6 +81,8 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     settings: readSettings(root),
     ...(o.claims ? { claims: o.claims } : {}),
     ...(sources ? { sources } : {}),
+    ...(answers ? { interview: QUESTIONS.map((q) => ({ label: q.label, answer: answers[q.id] ?? null })) } : {}),
+    ...(strategy ? { strategy: strategy.map(({ title, lines, horizons, from }) => ({ title, lines, horizons, from })) } : {}),
   };
 }
 

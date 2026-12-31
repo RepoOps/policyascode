@@ -8,8 +8,11 @@ import type { PanelSetting, PlanData } from './types.js';
 
 /** A panel the page can draw: a custom one, or a built in one by its id or a former id. */
 const drawn = (p: PanelSetting): boolean => Boolean(p.custom) || Boolean(PANELS[panelDef(p.id)?.id ?? p.id]);
-/** A panel about sources is left off a page whose plan has none, so a plan built by hand looks as it did. */
-const hasData = (d: PlanData, p: PanelSetting): boolean => Boolean(p.custom) || !panelDef(p.id)?.needs.includes('sources') || d.sources !== undefined;
+/** The panels about a person's sources, interview and draft are left off a page without them, so a plan built by hand looks as it did. */
+const hasData = (d: PlanData, p: PanelSetting): boolean => {
+  const needs = p.custom ? [] : (panelDef(p.id)?.needs ?? []);
+  return (['sources', 'interview', 'strategy'] as const).every((k) => !needs.includes(k) || d[k] !== undefined);
+};
 
 const SECTION_ORDER = ['readiness', 'factory', 'plan'];
 

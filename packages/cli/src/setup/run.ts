@@ -21,7 +21,9 @@ import { COORDINATION_REPO, measureWorkers, orchestrationSection, parseLevel, re
 import { FACTORY_SCHEMA, FACTORY_SOURCES, readFactory, WORK_SCHEMA, type FactorySource } from '../work/section.js';
 import { buildFromSources, buildLines } from '../sources/build.js';
 import { places } from '../sources/places.js';
-import { reviewSources } from '../sources/review.js';
+import { interview } from '../sources/interview.js';
+import { applyKept, draftFlow } from '../sources/plan-flow.js';
+import { reviewSources, type ReviewAnswers } from '../sources/review.js';
 import { readSourcesFile } from '../sources/store.js';
 import { readValue, VALUE_PATH } from '../work/value.js';
 import { VERSION } from '../version.js';
@@ -238,6 +240,17 @@ async function roles(c: Ctx): Promise<Outcome> {
   return failed ? 'skipped' : 'done';
 }
 
+/** What a person said to the sources question, as names to turn on and places to add. "all" names nothing. */
+function namedSources(said: string): ReviewAnswers {
+  const on: string[] = [];
+  const add: string[] = [];
+  for (const part of said.split(';').map((p) => p.trim()).filter(Boolean)) {
+    if (/^add\s+/i.test(part)) add.push(part.replace(/^add\s+/i, ''));
+    else if (!/^none$/i.test(part)) on.push(part);
+  }
+  return { on, add };
+}
+
 /** A connector a person turned on is also listed in the factory section, which is what `plan build` and the dashboards read. */
 async function recordConnectors(c: Ctx, on: FactorySource[]): Promise<void> {
   const path = join(c.cwd, c.file);
@@ -277,16 +290,20 @@ async function plan(c: Ctx): Promise<Outcome> {
     } else {
       const where = places(root, c.opts.places);
       c.io.out(`Step ${stepInfo('plan').n} of ${STEPS.length}: sources`);
+      const byName = c.opts.assistant ? async () => namedSources(await c.opts.prompter.ask('sources.on', 'Which sources may be read? Say each by name or number, separated by ";", "add <path or address>" for one not listed, or "none".', 'none')) : undefined;
       const reviewed = await reviewSources({
-        places: where, io: c.io, prompter: c.opts.prompter, nonInteractive: c.opts.nonInteractive ?? false, env: process.env,
-        ...(c.opts.reviewAnswers ? { answers: c.opts.reviewAnswers } : {}),
+        places: where, io: c.io, prompter: c.opts.prompter, nonInteractive: byName ? true : (c.opts.nonInteractive ?? false), env: process.env,
+        ...(c.opts.reviewAnswers ? { answers: c.opts.reviewAnswers } : {}), ...(byName ? { choose: byName } : {}),
       });
       const on = reviewed.file.sources.filter((s) => s.on);
+      c.io.out('Step 2: a short interview. Six questions; skip any, and the page shows that part as not filled in.');
+      const answers = await interview(root, c.opts.prompter);
       if (!on.length) c.io.out('Nothing was turned on, so nothing was read. Turn a source on with policyascode sources, or start from a blank plan.');
       else {
         await recordConnectors(c, FACTORY_SOURCES.filter((f) => on.some((s) => s.at === `connector:${f}`)));
         const built = await buildFromSources({ places: where, env: process.env, today: c.opts.today ?? new Date().toISOString().slice(0, 10), ...(c.opts.fetchers ? { fetchers: c.opts.fetchers } : {}), ...(c.opts.fetchers?.gh ? { gh: c.opts.fetchers.gh } : {}), ...(c.opts.reader ?? {}) });
         for (const l of buildLines(built)) c.io.out(l);
+        const kept = await draftFlow({ root, prompter: c.opts.prompter, io: c.io, readings: built.readings, answers, assistant: c.opts.assistant ?? false, again: 'policyascode setup --step plan' });
         const fresh = built.proposed;
         for (const f of built.files.filter((x) => fresh.includes(x))) showChange(c.io, f, undefined, readFileSync(join(root, f), 'utf8'));
         if (fresh.length && (await c.opts.prompter.confirm('plan.accept', 'Accept all of them as the plan now? Say no to review them first.', false))) {
@@ -297,6 +314,8 @@ async function plan(c: Ctx): Promise<Outcome> {
             c.io.out(`Accepted: the marker line is gone from ${f}.`);
           }
         }
+        // written after the last question, so a run that stops part way asks again
+        applyKept(root, kept, c.io);
       }
       tasks = readPlan(root);
       if (tasks.length === 0) {
@@ -502,13 +521,13 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
   } catch (e) {
     if (e instanceof SetupStopped) {
       writeState(cwd, state);
-      opts.io.out('Stopped. Run policyascode setup to pick up where it stopped.');
+      opts.io.out(opts.assistant ? 'Waiting for the person.' : 'Stopped. Run policyascode setup to pick up where it stopped.');
       return 0;
     }
     throw e;
   } finally {
     opts.prompter.close?.();
   }
-  if (opts.step === undefined) opts.io.out('Setup finished. Run policyascode doctor to see what each panel of the master plan still needs.');
+  if (opts.step === undefined && !opts.assistant) opts.io.out('Setup finished. Run policyascode doctor to see what each panel of the master plan still needs.');
   return 0;
 }
