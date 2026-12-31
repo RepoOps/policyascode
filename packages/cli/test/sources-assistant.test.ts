@@ -133,7 +133,7 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(r.text).toContain('+## Git and shell');
     r = await x.setup('rules.write=yes');
     expect(r.text).toContain('+++ b/CLAUDE.md');
-    r = await x.setup('rules.build=no');
+    await x.setup('rules.build=no');
     r = await x.setup('level.choice=2');
     expect(r.text).toContain('You said no to the agent files');
     expect(r.text).not.toContain('CLAUDE.md\n');
