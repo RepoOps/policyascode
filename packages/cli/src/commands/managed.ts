@@ -4,6 +4,9 @@ import type { MergedPolicy } from '../types.js';
 import { VERSION } from '../version.js';
 import { loadOrReport, writeOutput, type CommandOptions } from './shared.js';
 
+import { DROID_HOOK_TIMEOUT } from '../targets/droid/index.js';
+import { droidHookRules, droidPermissions } from '../targets/droid/rules.js';
+
 /**
  * `policyascode build --managed`: the device-management form of the Claude Code and Codex
  * files. An administrator installs these where only an administrator can write, or pushes
@@ -36,6 +39,12 @@ export interface ManagedOptions extends CommandOptions {
   managedNode?: string;
   /** Absolute path of node.exe on Windows. */
   managedNodeWindows?: string;
+  /** Factory Droid: allowManagedHooksOnly. */
+  droidManagedHooksOnly?: boolean;
+  /** Factory Droid: maxAutonomyLevel. */
+  droidMaxAutonomy?: string;
+  /** Factory Droid: the MCP allowlist. */
+  droidMcpAllow?: string[];
 }
 
 export interface ManagedFile {
@@ -119,7 +128,7 @@ export const PS_TAIL_END = 'if ($LASTEXITCODE -eq 0) { exit 0 } else { exit 1 }'
  * removes X for the processes PowerShell starts), call node by its path with &, so no command
  * lookup happens, and end with PS_TAIL.
  */
-function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex', tail = PS_TAIL): string {
+function psScript(at: ManagedPlace, tool: 'claude-code' | 'codex' | 'droid', tail = PS_TAIL): string {
   return `${psClear()}& ${psQuote(at.node)} ${psQuote(cliPath(at.dir, true))} hook ${tool} --managed; ${tail}`;
 }
 
@@ -153,6 +162,8 @@ export function managedCodexCommand(at: ManagedPlace, windows: boolean): string 
 /** A problem with an install folder or node path, or undefined when it is absolute. */
 export function managedPathProblem(flag: string, value: string, windows: boolean): string | undefined {
   if (/[\r\n"]/.test(value)) return `${flag} cannot hold a line break or a double quote.`;
+  // cmd.exe, which runs the Droid hook, expands %NAME% even inside quotes.
+  if (windows && value.includes('%')) return `${flag} cannot hold a percent sign.`;
   const absolute = windows ? /^[A-Za-z]:[\\/]/.test(value) : value.startsWith('/');
   return absolute ? undefined : `${flag} must be an absolute path${windows ? ' that starts with a drive letter, such as C:\\' : ' that starts with /'}, so the hook never looks anything up on PATH.`;
 }
@@ -258,6 +269,58 @@ export function plist(value: Record<string, unknown>): string {
   ].join('\n');
 }
 
+/**
+ * Factory Droid, checked against docs.factory.com on 2026-12-31 (enterprise/hierarchical-settings-and-org-control
+ * and harness/hooks):
+ * - the org settings file is C:\Program Files\Factory\settings.json, /Library/Application Support/Factory/settings.json
+ *   or /etc/factory/settings.json, in the same schema as the Factory App's Enterprise Controls;
+ * - while that file is there it is the only source of org settings on the machine, and one that does not load is not
+ *   replaced by the console's, so Droid has no org policy then;
+ * - org hooks sit under "hooks" by event, and a member's hooksDisabled never stops them;
+ * - Droid runs a hook command with cmd.exe /d /s /c on Windows and /bin/sh elsewhere. Org hooks take no "args".
+ */
+export interface DroidManagedChoices {
+  /** allowManagedHooksOnly: no user, project or plugin hook beside ours. Default off. */
+  managedHooksOnly?: boolean;
+  /** maxAutonomyLevel: off, low, medium or high. */
+  maxAutonomy?: string;
+  /** mcpPolicy.allowlist: host names or commands. Given, the MCP allowlist is enforced. */
+  mcpAllow?: string[];
+}
+
+export const DROID_AUTONOMY = ['off', 'low', 'medium', 'high'];
+
+/**
+ * The managed Droid hook command. The Windows form starts with the path of powershell.exe, unquoted and with
+ * no space, so cmd.exe runs it as it stands, and holds its script in double quotes with only single quotes inside.
+ */
+export function managedDroidCommand(at: ManagedPlace, windows: boolean): string {
+  if (windows) return `${WINDOWS_POWERSHELL} -NoProfile -NonInteractive -Command "${psScript(at, 'droid')}"`;
+  return `${POSIX_ENV} ${MANAGED_CLEARED_ENV.map((v) => `-u ${v} `).join('')}${shQuote(at.node)} ${shQuote(cliPath(at.dir, false))} hook droid --managed || exit 2`;
+}
+
+/** Factory's org managed settings for one platform. */
+export function droidManagedSettings(policy: MergedPolicy, command: string, choices: DroidManagedChoices = {}): Record<string, unknown> {
+  const { rules } = droidPermissions(policy);
+  return {
+    ...(choices.managedHooksOnly ? { allowManagedHooksOnly: true } : {}),
+    ...(choices.maxAutonomy ? { maxAutonomyLevel: choices.maxAutonomy } : {}),
+    hooks: {
+      PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command, timeout: DROID_HOOK_TIMEOUT, onFailure: 'block' }] }],
+    },
+    ...(rules.length ? { permissionRules: { version: 1, rules } } : {}),
+    ...(choices.mcpAllow?.length ? { mcpPolicy: { enabled: true, allowlist: choices.mcpAllow } } : {}),
+  };
+}
+
+export function droidManagedFiles(policy: MergedPolicy, o: ManagedPlaces, choices: DroidManagedChoices = {}): ManagedFile[] {
+  const file = (path: string, at: ManagedPlace, windows: boolean): ManagedFile => ({ path, content: JSON.stringify(droidManagedSettings(policy, managedDroidCommand(at, windows), choices), null, 2) + '\n' });
+  return [
+    file('droid/macos-linux/settings.json', { dir: o.dir, node: o.node }, false),
+    file('droid/windows/settings.json', { dir: o.dirWindows, node: o.nodeWindows }, true),
+  ];
+}
+
 /** Every file build --managed writes, relative to the output folder. */
 export function managedFiles(policy: MergedPolicy, o: ManagedPlaces & { reportRefusals?: boolean }): ManagedFile[] {
   const macAt = { dir: o.dir, node: o.node };
@@ -292,7 +355,24 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
     io.err(`error: ${problem}`);
     return 1;
   }
+  if (opts.droidMaxAutonomy !== undefined && !DROID_AUTONOMY.includes(opts.droidMaxAutonomy)) {
+    io.err(`error: --droid-max-autonomy takes ${DROID_AUTONOMY.join(', ')}.`);
+    return 1;
+  }
   for (const f of managedFiles(policy, { dir, dirWindows, node, nodeWindows, reportRefusals: opts.reportRefusals === true })) {
+    const changed = writeOutput(opts.cwd, { path: `${out}/${f.path}`, content: f.content });
+    io.out(`${changed ? 'wrote    ' : 'unchanged'} ${out}/${f.path}`);
+  }
+  const choices: DroidManagedChoices = {
+    ...(opts.droidManagedHooksOnly ? { managedHooksOnly: true } : {}),
+    ...(opts.droidMaxAutonomy !== undefined ? { maxAutonomy: opts.droidMaxAutonomy } : {}),
+    ...(opts.droidMcpAllow?.length ? { mcpAllow: opts.droidMcpAllow } : {}),
+  };
+  for (const f of droidManagedFiles(policy, { dir, dirWindows, node, nodeWindows }, choices)) {
+    // Shown before it is written: an administrator reads it before it goes to any machine.
+    io.out('');
+    io.out(`--- ${out}/${f.path}`);
+    for (const l of f.content.replace(/\n$/, '').split('\n')) io.out(l);
     const changed = writeOutput(opts.cwd, { path: `${out}/${f.path}`, content: f.content });
     io.out(`${changed ? 'wrote    ' : 'unchanged'} ${out}/${f.path}`);
   }
@@ -305,6 +385,11 @@ export async function buildManagedCommand(opts: ManagedOptions): Promise<number>
   io.out('  Only managed permission rules count: deny, ask and allow rules in user, project and local settings are ignored, people\'s own deny rules included. Add the ones you need to the managed file.');
   io.out('  The hook entry needs Claude Code 2.1.295 or later. Older versions let calls through when the hook cannot run, and versions before 2.1.139 ignore the entry\'s args, which lets every call through.');
   io.out(`codex: the hook decides ${codex.length} rule${codex.length === 1 ? '' : 's'} and is pinned on; only managed hooks load. Codex hooks can only deny.`);
+  io.out(`droid: the hook decides ${droidHookRules(policy).length} rules and only denies; ${droidPermissions(policy).rules.length} permission rules.${choices.managedHooksOnly ? ' Only org hooks run.' : ' User and project hooks still run beside it (--droid-managed-hooks-only stops them).'}`);
+  io.out('  Install droid/<platform>/settings.json as C:\\Program Files\\Factory\\settings.json, /Library/Application Support/Factory/settings.json or /etc/factory/settings.json, where only an administrator can write.');
+  io.out('  While that file is there, Droid takes no org settings from the Factory console on that machine, and a file that does not load leaves Droid with no org policy. Merge in the console settings you use, and check one machine with /hooks before the rest.');
+  io.out('  Or paste "hooks" and "permissionRules" into Enterprise Controls in the Factory App, which reaches the members without a file (see the hook command: it names one platform).');
+  io.out('  Check the permission rules with: droid rules check --file .policyascode/droid-rules.json');
   io.out('cursor, copilot: no managed hook form, so their rules stay advice. Route their tools through a gateway or give them low-risk credentials only.');
   io.out('');
   io.out('Install node and policyascode on each machine before the files arrive, where only an administrator can write. Without them the hook blocks every tool call, so try one machine first:');

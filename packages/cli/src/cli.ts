@@ -248,6 +248,13 @@ Options:
   --managed-node-windows <path>
                      build --managed: the same on Windows (default
                      C:\\Program Files\\nodejs\\node.exe)
+  --droid-managed-hooks-only
+                     build --managed: Factory Droid runs only org hooks
+  --droid-max-autonomy <level>
+                     build --managed: Droid's maxAutonomyLevel (off, low, medium, high)
+  --droid-mcp-allow <host>
+                     build --managed: allow only these MCP hosts or commands in Droid
+                     (repeatable)
   --repo-only        init, scan and setup: look only in the repo, not at the tools and settings
                      on this machine
   --include-personal init: also turn the deny and ask entries in your personal settings
@@ -372,6 +379,9 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         'managed-dir-windows': { type: 'string' },
         'managed-node': { type: 'string' },
         'managed-node-windows': { type: 'string' },
+        'droid-managed-hooks-only': { type: 'boolean' },
+        'droid-max-autonomy': { type: 'string' },
+        'droid-mcp-allow': { type: 'string', multiple: true },
         connect: { type: 'boolean' },
         'from-org': { type: 'boolean' },
         key: { type: 'string' },
@@ -538,6 +548,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --out, --managed-dir, --managed-dir-windows, --managed-node and --managed-node-windows work with build --managed (--out also with plan and example)');
     return 1;
   }
+  if ((values['droid-managed-hooks-only'] || values['droid-max-autonomy'] !== undefined || values['droid-mcp-allow'] !== undefined) && !(command === 'build' && values.managed)) {
+    io.err('error: --droid-managed-hooks-only, --droid-max-autonomy and --droid-mcp-allow work with build --managed');
+    return 1;
+  }
   if (values.managed && command === 'build' && (values.target || values['hook-command'] !== undefined || values['hook-fail-open'] || values['cursor-hook'])) {
     io.err('error: build --managed writes the Claude Code and Codex managed files only; --target, --hook-command, --hook-fail-open and --cursor-hook do not apply');
     return 1;
@@ -686,6 +700,9 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
           ...(values['managed-dir-windows'] !== undefined ? { managedDirWindows: values['managed-dir-windows'] } : {}),
           ...(values['managed-node'] !== undefined ? { managedNode: values['managed-node'] } : {}),
           ...(values['managed-node-windows'] !== undefined ? { managedNodeWindows: values['managed-node-windows'] } : {}),
+          ...(values['droid-managed-hooks-only'] ? { droidManagedHooksOnly: true } : {}),
+          ...(values['droid-max-autonomy'] !== undefined ? { droidMaxAutonomy: values['droid-max-autonomy'] } : {}),
+          ...(values['droid-mcp-allow'] !== undefined ? { droidMcpAllow: values['droid-mcp-allow'] } : {}),
         });
       }
       const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']), ...(deps.github ? { github: deps.github } : {}) }) : await buildCommand(opts);

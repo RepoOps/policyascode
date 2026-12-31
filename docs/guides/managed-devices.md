@@ -1,6 +1,6 @@
 ---
 title: Managed devices
-description: Push the policy hook and the deny and ask rules to every machine through device management, so a person cannot turn them off or loosen them with local settings. Claude Code and Codex.
+description: Push the policy hook and the deny and ask rules to every machine through device management, so a person cannot turn them off or loosen them with local settings. Claude Code, Codex and Factory Droid.
 order: 8
 section: Guides
 ---
@@ -73,6 +73,34 @@ document. We checked them on 2026-12-11.
 
 `allowManagedPermissionRulesOnly` also ignores the deny and ask rules people and projects wrote
 themselves. If some of those must hold, add them to the managed file.
+
+## Factory Droid
+
+`build --managed` also writes `droid/macos-linux/settings.json` and
+`droid/windows/settings.json`, in Factory's
+[org managed settings shape](https://docs.factory.com/enterprise/hierarchical-settings-and-org-control),
+and prints each one before it writes it. Each holds the `PreToolUse` hook with
+`"onFailure": "block"`, the `permissionRules` for your shell rules and, only when you ask:
+
+| Flag | Setting |
+|---|---|
+| `--droid-managed-hooks-only` | `allowManagedHooksOnly: true`: user, project and plugin hooks do not run |
+| `--droid-max-autonomy <level>` | `maxAutonomyLevel` |
+| `--droid-mcp-allow <host>` | `mcpPolicy` with its allowlist, repeatable. It matches host names or commands, not POLICY.md rules |
+
+Install the file for the platform as `C:\Program Files\Factory\settings.json`,
+`/Library/Application Support/Factory/settings.json` or `/etc/factory/settings.json`. Two
+things to know first, both from Factory's documentation:
+
+- While the file is there, it is the only source of org settings on that machine. Droid asks
+  the Factory console for none, so add the console settings you use to the file.
+- A file that does not load is not replaced by the console's, so Droid has no org policy then.
+  Try one machine and look at `/hooks` before the rest.
+
+A member's `hooksDisabled: true` does not stop an org hook. The files have not been installed
+on a machine or checked in Enterprise Controls by us yet. The permission rules of the same
+build pass `droid rules check --file` (Droid 1.44.1), and the Windows hook command was run
+under `cmd.exe`, where it denied a force push and passed `git status`.
 
 ## Merge with what you have
 
