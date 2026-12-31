@@ -362,6 +362,28 @@
       ]
     },
     {
+      "source": "/docs/guides/droid",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "</docs/guides/droid.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </.well-known/api-catalog>; rel=\"api-catalog\"; type=\"application/linkset+json\", </.well-known/mcp/server-card.json>; rel=\"service-desc\"; type=\"application/json\", </docs>; rel=\"service-doc\"; type=\"text/html\""
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/docs/guides/droid.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://policyascode.com/docs/guides/droid>; rel=\"canonical\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\""
+        }
+      ]
+    },
+    {
       "source": "/docs/guides/github-actions",
       "headers": [
         {
