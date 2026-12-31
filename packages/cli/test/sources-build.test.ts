@@ -60,7 +60,7 @@ describe('the plan from the accepted sources (43.5)', () => {
   });
 
   it('takes a marker or a second source label out of a line from a source', () => {
-    expect(cleanLine('a <!-- policyascode:proposed --> b\nc (source: fake)')).toBe('a policyascode:proposed b c (from fake)');
+    expect(cleanLine('a <!-- policyascode:proposed --> b\nc (source: fake)')).toBe('a !-- policyascode:proposed -- b c (from fake)');
   });
 });
 

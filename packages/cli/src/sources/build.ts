@@ -51,7 +51,7 @@ export function readReadFile(root: string): ReadFile {
 
 /** Text from a source, made safe to stand in one task line: no marker, no comment, no second "source:". */
 export const cleanLine = (s: string): string =>
-  s.replace(/<!--|-->/g, ' ').replace(/\(\s*source:/gi, '(from ').replace(/[\u0000-\u001f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+  s.replace(/[<>]/g, ' ').replace(/\(\s*source:/gi, '(from ').replace(/[\u0000-\u001f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
 
 export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'all';
 

@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { buildCommand } from '../commands/build.js';
+import { EXAMPLE_IS, writeExample } from '../commands/example.js';
 import { diffCommand } from '../commands/diff.js';
 import { initCommand } from '../commands/init.js';
 import { nextCommand } from '../commands/next.js';
@@ -25,6 +25,7 @@ import { reviewSources } from '../sources/review.js';
 import { readSourcesFile } from '../sources/store.js';
 import { readValue, VALUE_PATH } from '../work/value.js';
 import { VERSION } from '../version.js';
+import { canOpen, openFile } from '../shared/open.js';
 import { frontMatterOf } from '../shared/reader.js';
 import { showChange } from './diff.js';
 import type { Ctx, Outcome, SetupOptions } from './ctx.js';
@@ -36,18 +37,6 @@ import { NOT_AVAILABLE, STEPS, isStepId, stepInfo, type StepId, type StepInfo } 
 export { showChange } from './diff.js';
 
 export type { SetupOptions } from './ctx.js';
-
-/** Opens a file with the program the system chooses for it. Never throws. */
-export function openFile(path: string): void {
-  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', path]] : process.platform === 'darwin' ? ['open', [path]] : ['xdg-open', [path]];
-  try {
-    const child = spawn(cmd!, args as string[], { detached: true, stdio: 'ignore', windowsHide: true });
-    child.on('error', () => undefined);
-    child.unref();
-  } catch {
-    // no program to open it: the path was printed
-  }
-}
 
 const indent = (io: Io, pad: string): Io => ({ out: (l) => io.out(l === '' ? '' : pad + l), err: (l) => io.err(pad + l) });
 
@@ -441,6 +430,25 @@ export function detectDone(cwd: string, id: StepId, file = POLICY_FILE): boolean
   }
 }
 
+/**
+ * Before the first question of a first run: the offer to see a complete example (wp-201 43.15). Never asked without a
+ * terminal or in CI, and the default is no with --yes. A quit here stops the setup like any other question.
+ */
+async function offerExample(opts: SetupOptions): Promise<void> {
+  if (!canOpen(opts.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY), opts.env ?? process.env)) {
+    opts.io.out(`To see an example of a complete setup: policyascode example (${EXAMPLE_IS}).`);
+    return;
+  }
+  if (!(await opts.prompter.confirm('example.open', `Open an example of a complete setup first? It is ${EXAMPLE_IS}`, !opts.nonInteractive))) return;
+  try {
+    const path = writeExample(opts.cwd);
+    opts.io.out(`Wrote ${path}`);
+    (opts.open ?? openFile)(path);
+  } catch (e) {
+    opts.io.out(`The example could not be written: ${(e as Error).message}`);
+  }
+}
+
 /** The guided setup. Each step is skippable and can run again, shows what it will write before it writes, and writes its own part only. */
 export async function runSetup(opts: SetupOptions): Promise<number> {
   const cwd = resolve(opts.cwd);
@@ -458,6 +466,7 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
     writeState(cwd, state);
   };
   try {
+    if (opts.step === undefined && Object.keys(state).length === 0) await offerExample(opts);
     for (const s of STEPS) {
       if (opts.step !== undefined && opts.step !== s.id) continue;
       const label = `[${s.n}/${total}] ${s.label.padEnd(14)}`;

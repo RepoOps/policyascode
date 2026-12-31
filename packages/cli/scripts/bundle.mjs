@@ -118,6 +118,8 @@ if (existsSync(join(thin, 'package.json'))) {
     mkdirSync(dirname(join(thin, 'dist', name)), { recursive: true });
     cpSync(join(dist, name), join(thin, 'dist', name));
   }
+  // The example of a complete setup, for `policyascode example` (one copy in the repo, under packages/cli/example).
+  cpSync(join(root, 'example'), join(thin, 'example'), { recursive: true });
   for (const f of ['THIRD_PARTY_NOTICES.md', 'policy.schema.json', 'policy.schema.v0.1.json']) cpSync(join(root, f), join(thin, f));
 }
 

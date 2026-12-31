@@ -704,6 +704,20 @@ Brings each versioned section of `POLICY.md` up to the version this package read
 
 `migrate` also carries the master plan layout, `openspec/master-plan.layout.json`, forward to the renderer this package has, when the file exists. A layout file is made for one renderer version (its `rendererVersion`). For each panel that arrived in a later version, `migrate` adds it at the end of the layout, marked `"new": true` (the page shows a New mark beside its title), hidden unless you pass `--new-panels visible` or answer yes when it asks whether to show them; `--yes` alone adds them hidden. A panel held under a former id is renamed to its current id, in the same place, with its title and options. It never moves, hides, shows or removes a panel, and never changes a title, an option, a note or the look. A panel you removed from the layout earlier is not added again, because it arrived before your file was made; the footer of the page still offers it. It prints the diff of the file and writes after a yes, like the sections of `POLICY.md`, and `git checkout` undoes it. `plan layout seen <panel>` clears the New mark.
 
+## example
+
+```
+policyascode example [--out <file>] [--no-open] [--cwd <dir>]
+```
+
+Writes the example of a complete setup, one HTML page, and opens it in your browser. It shows what the setup is designed to build for you, so you can look around before you begin.
+
+**It is a mockup, not output.** The studio, the projects, the names, the dates and the figures are made up, and nothing is read from your repo. The page marks each part that is planned (not built), built and not released, or needs a PromptReports account; a part with no mark is in the released package. The package's own plan page (`plan page`) is simpler than this layout. The GitHub links on the page are made up too.
+
+The page goes to a new folder under the system temp folder, and the command prints the path. `--out <file>` puts it where you say; a file that already exists and is not the example, such as your `master-plan.html`, is left as it is and the command exits with code 1. `--no-open` writes it only. It is also not opened without a terminal or when `CI` is set. It makes no network call and needs no account.
+
+The [guided setup](#setup) offers the same page before the first question of a first run. The answers key is `example.open`, and it is false with `--yes`. Without a terminal or in CI the setup prints the command and opens nothing.
+
 ## sources
 
 ```sh
@@ -737,6 +751,8 @@ Never listed or added: `.env` files, keys, certificates, password stores, files 
 like a secret, what git ignores, links, network paths, and anything outside your user folder, the
 project and the folder beside it. A website named inside a file is not found here, because no file
 is opened.
+
+
 
 ### Reading what is on
 
@@ -813,7 +829,7 @@ With no command, `policyascode` starts the setup when there is no POLICY.md (or 
 }
 ```
 
-The keys are `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (false with `--yes`), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
+The keys are `example.open` (open the [example](#example) before the first question; false with `--yes`), `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (false with `--yes`), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
 
 ## doctor
 
