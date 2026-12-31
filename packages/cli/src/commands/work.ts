@@ -10,13 +10,15 @@ import { checkModels, DEFAULT_THIN_BELOW, readModels, type ModelsSection } from 
 import { appendProbe, PROBE_PATH, probeAdapter, probeNote, promised, type ProbeRunner } from '../route/probe.js';
 import { choosePhases, chooseRoute } from '../route/route.js';
 import { computeQuality } from '../work/quality.js';
-import { greenOnMain, openPrCount, openPrNames, pullRequestFor } from '../work/github.js';
+import { greenOnMain, mergedPulls, MERGED_LIMIT, openPrCount, openPrNames, pullRequestFor } from '../work/github.js';
 import { openLeases } from '../work/coordination.js';
 import { checkOrchestration, readOrchestration } from '../work/orchestration.js';
 import { upCommand, type UpSeams } from './work-up.js';
 import { AGE_BUCKETS, AUTHOR_CLASSES, flowReport, type AuthorClass } from '../work/flow.js';
 import { describeSetup, FLOOR_PATH, measureFloor, readFloor, setupId, storeFloor, type ProbeRun } from '../work/floor.js';
 import { computeMeasures, MEASURES } from '../work/measures.js';
+import { comparePeriods, type Period } from '../work/compare.js';
+import { sessionTotals } from '../work/session-record.js';
 import { floorGain, leanArgs, LEAN_FLAGS } from '../work/lean.js';
 import { learn as learnRoutes, overridesOf, readState, writeState } from '../work/learner.js';
 import { StreamMeter } from '../work/context.js';
@@ -48,6 +50,8 @@ export interface WorkCommandOptions extends CommandOptions {
   model?: string;
   /** record, measures, outcomes and quality: only runs that ended in the last n days. focus: tasks added in the last n days (default 30). */
   days?: number;
+  /** measures: compare the last n days with the n days before. */
+  compare?: number;
   /** focus: whose added tasks count: anyone (the default), me, workers or others. */
   author?: string;
   /** floor: the models to probe, each by the name the assistant takes. Left out, the assistant's default model. */
@@ -132,7 +136,7 @@ const realDeps = (): WorkDeps => ({
   load: probeLoad,
 });
 
-const ghChecks: GithubChecks = { openPrCount, openPrNames, greenOnMain, pullRequestFor };
+const ghChecks: GithubChecks = { openPrCount, openPrNames, greenOnMain, pullRequestFor, mergedPulls };
 
 /** The folder leases live in: shared by every worktree of the plan's repo (the git common directory). */
 function leaseDirOf(root: string, deps: WorkDeps): string {
@@ -164,7 +168,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   if (opts.sub === 'learn') return learnCommand(opts, root, models);
   if (opts.sub === 'context') return contextCommand(opts, root, models);
   if (opts.sub === 'suggest' || opts.sub === 'tune') return tunerCommand(opts, root, deps);
-  if (opts.sub === 'record' || opts.sub === 'measures' || opts.sub === 'quality' || opts.sub === 'outcomes' || opts.sub === 'focus') return readCommand(opts, root, tasks, models);
+  if (opts.sub === 'record' || opts.sub === 'measures' || opts.sub === 'quality' || opts.sub === 'outcomes' || opts.sub === 'focus') return readCommand(opts, root, tasks, models, gh, deps.now());
   if (tasks.length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing (done when it passes)".');
     return 1;
@@ -346,15 +350,17 @@ const fmt = (v: number | null, unit: string): string => {
 };
 
 /** `work record` lists the factory record; `work measures` computes the measures from it. Both only read. */
-function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<typeof readPlan>, models: ModelsSection | null): number {
+function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<typeof readPlan>, models: ModelsSection | null, gh: GithubChecks, at: number): number {
   const io = opts.io;
   if (opts.days !== undefined && (!Number.isFinite(opts.days) || opts.days < 1)) {
     io.err('error: --days must be a whole number of 1 or more');
     return 1;
   }
   const file = join(root, RECORD_PATH);
-  const { records, skipped } = readRecords(file);
+  const { records, sessions, skipped } = readRecords(file);
   const now = Date.now();
+  if (opts.sub === 'measures' && opts.compare !== undefined) return compareOut(opts, root, gh, at);
+  const inDays = <T extends { endedAt: string }>(xs: T[]) => (opts.days === undefined ? xs : xs.filter((r) => Date.parse(r.endedAt) >= now - opts.days! * 86_400_000));
   if (opts.sub === 'quality') {
     const q = computeQuality(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), thinBelow: models?.thin_below ?? DEFAULT_THIN_BELOW });
     if (opts.json) {
@@ -371,9 +377,10 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     return 0;
   }
   if (opts.sub === 'record') {
-    const shown = opts.days === undefined ? records : records.filter((r) => Date.parse(r.endedAt) >= now - opts.days! * 86_400_000);
+    const shown = inDays(records);
+    const mine = inDays(sessions);
     if (opts.json) {
-      io.out(JSON.stringify({ schema: 'policyascode-factory-record/v1', file: RECORD_PATH, skippedLines: skipped, records: shown }, null, 2));
+      io.out(JSON.stringify({ schema: 'policyascode-factory-record/v1', file: RECORD_PATH, skippedLines: skipped, records: shown, sessions: mine }, null, 2));
       return 0;
     }
     if (shown.length === 0) {
@@ -385,6 +392,15 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
         io.out(`  ${r.endedAt.slice(0, 16).replace('T', ' ')}  ${r.taskRef} [${r.repo}]  ${r.outcome}${r.pullRequest ? `  #${r.pullRequest.number}` : ''}  ${r.model ?? 'model unknown'}  ${cost}`);
       }
       if (shown.length > 20) io.out(`  ... and ${shown.length - 20} earlier; --json prints them all`);
+    }
+    if (mine.length) {
+      const t = sessionTotals(mine);
+      io.out(`Sessions, not counted in the worker measures: ${t.interactive} interactive and ${t.agents} agent, ${t.tokens.toLocaleString('en-US')} tokens, ${t.costUsd === null ? 'no cost reported' : `$${t.costUsd.toFixed(2)}`}.`);
+      const last = [...mine].sort((a, b) => a.endedAt.localeCompare(b.endedAt)).slice(-20);
+      for (const s of last) {
+        io.out(`  ${s.endedAt.slice(0, 16).replace('T', ' ')}  ${s.kind}/${s.assistant} [${s.repo}]  ${s.result}${s.pullRequests.map((p) => ` #${p.number}`).join('')}  ${s.taskRefs.join(', ') || 'no task id'}  ${s.model ?? 'model unknown'}  ${s.costUsd === null ? '' : `$${s.costUsd.toFixed(2)}`}`.trimEnd());
+      }
+      if (mine.length > 20) io.out(`  ... and ${mine.length - 20} earlier; --json prints them all`);
     }
     return 0;
   }
@@ -404,6 +420,57 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     io.out(`  ${d.name}: ${fmt(v.value, d.unit)}  (${v.n} ${d.id === 'worker-takeable-share' ? 'open tasks' : d.id === 'finished-name-outcome-share' ? 'finished tasks' : 'runs'}; ${d.unit})`);
   }
   if (m.costEstimatedRuns) io.out(`${m.costEstimatedRuns} run${m.costEstimatedRuns === 1 ? '' : 's'} reported no cost and ${m.costEstimatedRuns === 1 ? 'is' : 'are'} left out of the cost measures.`);
+  if (sessions.length) io.out(`${sessions.length} interactive and agent session lines in the record are not in these measures. "work record" lists them.`);
+  return 0;
+}
+
+/** `work measures --compare <days>`: pull requests merged and tasks closed against the period before, and how long they took. */
+function compareOut(opts: WorkCommandOptions, root: string, gh: GithubChecks, now: number): number {
+  const io = opts.io;
+  const d = opts.compare!;
+  if (!Number.isInteger(d) || d < 1 || d > 365) {
+    io.err('error: --compare is a whole number of days from 1 to 365');
+    return 1;
+  }
+  // a month more than the two periods, so a task closed in them usually has the commit that added it
+  const history = readHistory(root, 2 * d + 30);
+  const notes: string[] = [];
+  let pulls: Parameters<typeof comparePeriods>[0]['pulls'] = null;
+  if (!opts.noGithubChecks && gh.mergedPulls) {
+    const since = new Date(now - 2 * d * 86_400_000).toISOString().slice(0, 10);
+    const reposDir = resolve(opts.reposDir ?? dirname(root));
+    const dirs = opts.repos?.length ? opts.repos.map((r) => ({ repo: r, dir: join(reposDir, r) })) : [{ repo: basename(root), dir: root }];
+    const all: NonNullable<Parameters<typeof comparePeriods>[0]['pulls']>[number][] = [];
+    let read = 0;
+    for (const { repo, dir } of dirs) {
+      const rows = gh.mergedPulls(dir, since);
+      if (!rows) {
+        notes.push(`the pull requests of ${repo} could not be read with gh`);
+        continue;
+      }
+      read++;
+      if (rows.length >= MERGED_LIMIT) notes.push(`${repo} returned ${MERGED_LIMIT} pull requests, the most one read asks for, so the older period may be short`);
+      all.push(...rows.map((r) => ({ ...r, repo })));
+    }
+    if (read) pulls = all;
+  }
+  if (!history) notes.push('the plan history could not be read (no git, or a shallow clone)');
+  const c = comparePeriods({ days: d, now, history, pulls });
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-compare/v1', notes, ...c }, null, 2));
+    return 0;
+  }
+  const num = (v: number | null | undefined, unit: string) => (v === null || v === undefined ? 'no data' : `${v.toFixed(1)} ${unit}`);
+  const line = (name: string, p: Period) => {
+    io.out(`  ${name} (${p.from.slice(0, 10)} to ${p.to.slice(0, 10)})`);
+    io.out(`    pull requests merged: ${p.pulls?.merged ?? 'no data'}; opened to merged: median ${num(p.pulls?.medianHours, 'hours')}, mean ${num(p.pulls?.meanHours, 'hours')}`);
+    io.out(`    tasks closed: ${p.tasks?.closed ?? 'no data'}; added to ticked: median ${num(p.tasks?.medianDays, 'days')}, mean ${num(p.tasks?.meanDays, 'days')}${p.tasks ? ` (${p.tasks.timed} with a known add)` : ''}`);
+  };
+  io.out(`The last ${d} days against the ${d} before:`);
+  line('now', c.current);
+  line('before', c.previous);
+  for (const n of notes) io.out(`note: ${n}`);
+  io.out('--json lists each pull request and task with its time.');
   return 0;
 }
 

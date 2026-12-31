@@ -1443,6 +1443,9 @@ policyascode work up [--go]         the worker pool on this machine as one comma
 policyascode work prompt --task <ref>   print the prompt one worker would get
 policyascode work record [--days n]     list the factory record of worker runs
 policyascode work measures [--days n]   compute the measures from the record
+policyascode work measures --compare 7  merged pull requests and closed tasks against the 7 days before
+policyascode work record on|off|status  record your own sessions, or stop
+policyascode work record import         add past sessions to the record
 policyascode work quality [--days n]    quality per task class and model, from the record
 policyascode work probe <adapter> [--model m] [--go]   test an assistant before its adapter is used
 policyascode work outcomes [--days n]   the cost of the runs behind each outcome
@@ -1502,6 +1505,33 @@ Without `--go`, `work up` prints this and starts nothing. It also starts when PO
 - What was held, started again, paused and resumed, and why, is written to `openspec/factory/load.jsonl`, with a reading at most every 15 minutes.
 
 There is no background service: the load is read only while `work up` or `work run` runs.
+
+### Sessions in the record
+
+The record can also hold your own assistant sessions and their subagents. It is off until you turn it on.
+
+```sh
+policyascode work record on --all-repos              # record from now on
+policyascode work record import --since 2026-12-31   # add sessions already run
+policyascode work record status
+policyascode work record off
+```
+
+Run `on` in the repo whose `openspec/factory/runs.jsonl` should take the lines. Without `--all-repos` only sessions of that repo and its worktrees are taken. `on` adds `Stop`, `SubagentStop` and `SessionEnd` hooks to `~/.claude/settings.json`, and to Droid's `~/.factory` settings when that folder is there; `off` removes them. The hooks run the policyascode that turned recording on, so run `on` again after you move it. `import` takes every session with activity from `--since` (default today) to `--until`, whole, and can be run again: a session is written again only when it says something new.
+
+Each line holds the user (git `user.name`, or `--user`), the organization (`--organization`, or the one the assistant logs), the session id, the parent session, the assistant, the model, input, output and cache tokens, start, end and duration (wall clock, idle time included), plan task ids, pull requests, a result and a cost. Nothing is sent anywhere. The file is in your repo, so what you commit, others can read.
+
+- **Task ids** come from the session's claims, its branch name and the subjects of commits made on that branch while it ran. No message is read for them. A session on `main` with no claim has none.
+- **Pull requests** are the ones Claude Code linked to the session. Droid logs none.
+- **Result** is `pull-request`, `ended` or `unfinished` (a subagent Claude Code marks as not finished). It does not say the work was good.
+- **Cost** is what Claude Code reported for the session, which includes its subagents, so a subagent line under it has no cost of its own. Failing that, it is the tokens at a price in `models.prices`. Otherwise it is blank.
+- **Workers** that `work` starts are left out: they write their own line.
+
+The lines are marked `interactive` or `agent` (a subagent, or a headless run), use their own schema (`policyascode-factory-session/v1`) and are listed apart by `work record` and the plan page. No worker measure, quality figure, ceiling or tuner step counts them.
+
+The session logs are not a documented format. policyascode reads them as Claude Code 2.1.358 and Droid 1.44.1 write them, and leaves out what it cannot read. Codex is not read, because OpenAI does not document its session log format.
+
+`work measures --compare <days>` sets the last so many days against the days before: pull requests merged, with hours from opened to merged (read with `gh`; `--repos` names sibling repos, `--no-github-checks` skips it), and tasks closed, with days from added to ticked (read from the plan's git history).
 
 ### work sessions
 

@@ -253,12 +253,13 @@ const ownerWaiting: Render = (d) => {
 const efficiency: Render = (d) => {
   const runs = d.factory.runs;
   if (!runs.length) return empty('No factory record yet. Workers write `openspec/factory/runs.jsonl`; the line appears after the first run.');
-  const by = new Map<string, { minutes: number; finished: number; cost: number }>();
+  const by = new Map<string, { minutes: number; finished: number; cost: number; costed: number }>();
   for (const r of runs) {
     const k = day(r.at);
-    const x = by.get(k) ?? { minutes: 0, finished: 0, cost: 0 };
+    const x = by.get(k) ?? { minutes: 0, finished: 0, cost: 0, costed: 0 };
     x.minutes += r.minutes;
     x.cost += r.costUsd;
+    if (!r.costUnknown) x.costed++;
     if (r.outcome === 'finished') x.finished++;
     by.set(k, x);
   }
@@ -268,7 +269,7 @@ const efficiency: Render = (d) => {
   const x = (i: number) => (days.length === 1 ? 275 : 46 + (i * 442) / (days.length - 1)).toFixed(1);
   const y = (v: number) => (150 - (v / top) * 130).toFixed(1);
   const svg = `<svg viewBox="0 0 520 180" class="chart" role="img" aria-label="Tasks finished per worker hour, by day"><line x1="40" y1="150" x2="510" y2="150" class="gridline"/><line x1="40" y1="20" x2="40" y2="150" class="gridline"/><text x="6" y="24" class="axis">${n1(top)}</text><text x="6" y="154" class="axis">0</text><polyline class="avg-finished" points="${rate.map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>${rate.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="var(--info)"><title>${days[i]?.[0]}: ${n1(v)} per worker hour</title></circle>`).join('')}<text x="40" y="172" class="axis">${days[0]?.[0]}</text><text x="488" y="172" text-anchor="end" class="axis">${days.at(-1)?.[0]}</text></svg>`;
-  const rows = days.map(([k, v], i) => [text('Day', k), num('Finished', v.finished), c('Worker hours', n1(v.minutes / 60), v.minutes), c('Per worker hour', n1(rate[i] as number), rate[i]), c('Cost', usd(v.cost), v.cost)]).reverse();
+  const rows = days.map(([k, v], i) => [text('Day', k), num('Finished', v.finished), c('Worker hours', n1(v.minutes / 60), v.minutes), c('Per worker hour', n1(rate[i] as number), rate[i]), c('Cost', v.costed ? usd(v.cost) : 'none', v.cost)]).reverse();
   return `${svg}<p class="meta">Tasks finished per worker hour, the last ${days.length} days with a run.</p>${table(['Day', 'Finished', 'Worker hours', 'Per worker hour', 'Cost'], rows, 'efficiency-table')}`;
 };
 
@@ -283,7 +284,7 @@ const outcomes: Render = (d) => {
     const dates = ts.filter((t) => !t.done).map((t) => valueOf(value, t, day(d.commit?.at ?? '1970-01-01')).neededBy).filter((x): x is string => !!x).sort();
     const v = value.outcomes[name];
     const cost = runs.reduce((a, r) => a + r.costUsd, 0);
-    return [c('Outcome', `<code>${esc(name)}</code>`), v ? num('Weight', v.weight) : c('Weight', 'not weighed', 0), c('Launch critical', v?.launchCritical ? 'yes' : 'no'), c('Needed by', dates[0] ? esc(dates[0]) : 'none'), num('Open tasks', ts.filter((t) => !t.done).length), num('Done', ts.filter((t) => t.done).length), num('Runs', runs.length), c('Cost', runs.length ? usd(cost) : 'none', cost)];
+    return [c('Outcome', `<code>${esc(name)}</code>`), v ? num('Weight', v.weight) : c('Weight', 'not weighed', 0), c('Launch critical', v?.launchCritical ? 'yes' : 'no'), c('Needed by', dates[0] ? esc(dates[0]) : 'none'), num('Open tasks', ts.filter((t) => !t.done).length), num('Done', ts.filter((t) => t.done).length), num('Runs', runs.length), c('Cost', runs.some((r) => !r.costUnknown) ? usd(cost) : 'none', cost)];
   });
   return `<p class="meta">What each outcome is worth, from <code>openspec/value.json</code>, and what the worker runs of its tasks cost. A weight, a launch flag or a date is yours to set.</p>${table(['Outcome', 'Weight', 'Launch critical', 'Needed by', 'Open tasks', 'Done', 'Runs', 'Cost'], rows, 'outcomes-table')}`;
 };

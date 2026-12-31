@@ -45,7 +45,8 @@ export function planRoot(cwd: string): string {
 
 /** Writes `text` to `rel` under `root` unless it is already that. Returns 'wrote', 'unchanged' or null on refusal. */
 export function savePage(root: string, rel: string, text: string, io: CommandOptions['io']): 'wrote' | 'unchanged' | null {
-  const path = join(root, rel);
+  // --out may be absolute, which join would glue onto the root (C:\repo\C:\... on Windows)
+  const path = resolve(root, rel);
   if (existsSync(path)) {
     if (lstatSync(path).isSymbolicLink()) { io.err(`error: ${rel} is a link; not writing through it`); return null; }
     const have = readFileSync(path, 'utf8');

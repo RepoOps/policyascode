@@ -74,6 +74,8 @@ export interface FactoryRun {
   outcome: 'finished' | 'stopped' | 'failed';
   minutes: number;
   costUsd: number;
+  /** True when a worker's run reported no cost, so costUsd is 0 and is not a reading. */
+  costUnknown?: true;
   /** True when the line says it is example data (`"sample": true`). The page then carries the sample data marker. */
   sample?: true;
 }
@@ -103,10 +105,27 @@ export interface TuningEntry {
   step?: string;
 }
 
+/** An interactive session or a subagent, shown apart from the worker runs. It holds no user or organization: a page may be shared. */
+export interface PageSession {
+  at: string;
+  /** interactive or agent, then the assistant. */
+  source: string;
+  repo: string;
+  task: string;
+  result: string;
+  minutes: number;
+  tokens: number | null;
+  costUsd: number | null;
+}
+
 export interface FactoryData {
   /** True when openspec/factory held a record. */
   present: boolean;
   runs: FactoryRun[];
+  /** Present only when the record holds session lines. None of the run figures count them. */
+  sessions?: PageSession[];
+  /** The counts and sums of those sessions, with a session's reported cost not added to its subagents' again. */
+  sessionTotals?: { interactive: number; agents: number; tokens: number; costUsd: number | null };
   /** Lines of runs.jsonl or tuning.jsonl that were not read. */
   skipped: number;
   measures: Record<string, string> | null;

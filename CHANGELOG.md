@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The factory record takes your own assistant sessions and their subagents, not only the workers `work` starts. `work record on` records Claude Code and Factory Droid sessions as they run, and `work record import --since <date>` reads past ones. It is off until you turn it on, stays on this machine and keeps no message text. Session lines are marked interactive or agent, are shown apart on the plan page and are not counted in any worker measure. See [sessions in the record](docs/cli.md#sessions-in-the-record).
+- `work measures --compare <days>` shows pull requests merged and tasks closed against the period before, with the time from opened to merged and from added to ticked.
+
+### Fixed
+
+- `plan page --out` with an absolute path joined it onto the repo folder, which failed on Windows.
+- The plan page's run panels did not read the lines `work` writes, so worker runs did not show.
+
 ### Changed
 
 - An unattended `setup` (`--yes`, an answers file, `--assistant` or no terminal) prints the build, floor probe and worker commands for a person to run, instead of running them, says they were not run and records the step as not done. A person at a terminal is asked as before. See [unattended setup](docs/cli.md#unattended-setup).

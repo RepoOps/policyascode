@@ -154,6 +154,11 @@ Commands:
               The assistant sessions, subagents and workers running on this machine, whoever started
               them, with CPU, memory, age and pause order, against what the machine has, and what each
               tool call hook costs. Reads this machine only. --json prints it all for a dashboard.
+  work record The factory record: worker runs, and apart from them the assistant sessions recorded here.
+  work record on|off|status|import
+              Record your own Claude Code and Factory Droid sessions and their subagents in
+              openspec/factory/runs.jsonl. Off until you turn it on; kept on this machine; no message
+              text. on adds hooks to your user settings, off takes them out, import reads past logs.
   work claims Who is working on what: the live session claims of this repo and the other repos of
               the workspace (sibling folders with a .git, or the repos named in
               ~/.policyascode/workspace.json). Reads this machine only. --json prints them.
@@ -286,6 +291,12 @@ Options:
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model); work probe: the model to test the model flag with
+  --since <date>     work record import: sessions active on or after this day (YYYY-MM-DD; default today)
+  --until <date>     work record import: sessions started on or before this day (default now)
+  --all-repos        work record on and import: every repo's sessions, not only this repo and its worktrees
+  --user <name>      work record on and import: the user name to write (default: git user.name)
+  --organization <n> work record on and import: the organization to write (default: the one the assistant logs)
+  --compare <days>   work measures: pull requests merged and tasks closed in the last n days against the n before
   --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures, outcomes and quality: runs from the last n days; work suggest: runs for the suggestions (default the factory window); work focus: tasks added in the last n days (default 30)
   --base <path>      plan merge: the last common copy of the plan
   --new-panels <s>   migrate: add the panels an update brought to the page layout as visible or hidden (default hidden)
@@ -421,6 +432,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         'no-github-checks': { type: 'boolean' },
         'no-pr': { type: 'boolean' },
         author: { type: 'string' },
+        since: { type: 'string' },
+        until: { type: 'string' },
+        'all-repos': { type: 'boolean' },
+        user: { type: 'string' },
+        organization: { type: 'string' },
+        compare: { type: 'string' },
         models: { type: 'string' },
         probe: { type: 'boolean' },
         assistant: { type: 'boolean' },
@@ -467,7 +484,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -632,6 +649,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if (values.owner && values.agent) {
     io.err('error: choose --owner or --agent, not both');
+    return 1;
+  }
+  const recordAction = command === 'work' && positionals[1] === 'record' ? positionals[2] : undefined;
+  if ((values.since !== undefined || values.until !== undefined || values['all-repos'] || values.user !== undefined || values.organization !== undefined) && recordAction !== 'on' && recordAction !== 'import') {
+    io.err('error: --since, --until, --all-repos, --user and --organization work with work record on and work record import');
+    return 1;
+  }
+  if (values.compare !== undefined && !(command === 'work' && positionals[1] === 'measures')) {
+    io.err('error: --compare works with work measures');
     return 1;
   }
   if (values.days !== undefined && command !== 'learn' && command !== 'coverage' && command !== 'work') {
@@ -821,8 +847,16 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         io.err('error: --model works with work probe');
         return 1;
       }
+      if (recordAction !== undefined) {
+        if (recordAction !== 'on' && recordAction !== 'off' && recordAction !== 'status' && recordAction !== 'import' && recordAction !== 'hook') {
+          io.err('error: work record takes on, off, status or import, or nothing to list the record');
+          return 1;
+        }
+        const { sessionRecordCommand } = await import('./commands/session-record.js');
+        return sessionRecordCommand({ ...opts, action: recordAction, ...(positionals[3] ? { assistant: positionals[3] } : {}), json: Boolean(values.json), ...(values.since !== undefined ? { since: values.since } : {}), ...(values.until !== undefined ? { until: values.until } : {}), ...(values['all-repos'] ? { allRepos: true } : {}), ...(values.user !== undefined ? { user: values.user } : {}), ...(values.organization !== undefined ? { organization: values.organization } : {}) });
+      }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.compare !== undefined ? { compare: Number(values.compare) } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
