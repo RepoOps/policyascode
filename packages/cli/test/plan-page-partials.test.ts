@@ -126,7 +126,7 @@ describe('33.7: the learner shows on the tuning panel', () => {
 describe('35.6: the costs panel', () => {
   it('is in the registry at renderer version 2 with options a layout can set', () => {
     const def = panelDef('factory-costs');
-    expect(RENDERER_VERSION).toBe(2);
+    expect(RENDERER_VERSION).toBeGreaterThanOrEqual(2);
     expect(def?.arrived).toBe(2);
     expect(def?.needs).toEqual(['costs']);
     expect(Object.keys(def?.options ?? {}).sort()).toEqual(['columns', 'sort', 'top']);
@@ -140,7 +140,7 @@ describe('35.6: the costs panel', () => {
     try {
       put(dir, 'openspec/costs.json', TYPED);
       const html = renderPage(buildData(dir, defaultLayout()));
-      const panel = /<div class="panel half" id="panel-factory-costs">.*?<\/div><\/div>/s.exec(html)?.[0] ?? '';
+      const panel = /<div class="panel half" id="panel-factory-costs".*?<\/div><\/div>/s.exec(html)?.[0] ?? '';
       expect(panel).toContain('$1,900.50 a month across 2 vendors');
       expect(panel).toContain('Claude');
       expect(panel).toContain('$1,500.50');

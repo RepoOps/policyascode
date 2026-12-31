@@ -83,7 +83,7 @@ describe('plan layout', () => {
       expect(a.code, a.err).toBe(0);
       expect(readLayout(dir).layout.panels.at(-1)).toMatchObject({ id: 'my-open', title: 'Open and done', section: 'plan', custom: { show: 'tile', sources: ['plan:open', 'plan:done'] } });
       await cli(['plan', 'page', '--cwd', dir]);
-      expect(readFileSync(join(dir, 'openspec/master-plan.html'), 'utf8')).toContain('<h3>Open and done</h3><div class="tiles">');
+      expect(readFileSync(join(dir, 'openspec/master-plan.html'), 'utf8')).toContain('<h2>Open and done</h2></summary><div class="docbody"><div class="tiles">');
       expect((await run(dir, 'add', 'summary2', '--source', 'plan:nope', '--as', 'tile')).err).toContain('not a plan field');
       expect((await run(dir, 'add', 'x', '--source', 'plan:open')).err).toContain('--as');
       expect((await run(dir, 'add', 'x', '--as', 'dial', '--source', 'plan:open')).err).toContain('table, tile or chart');

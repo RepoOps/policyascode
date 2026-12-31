@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 import { guardLayout } from './guard.js';
 import { optionProblem, panelDef, REGISTRY, reservedId } from './registry.js';
+import { DEFAULT_ACCENT } from './style.js';
 import { sourceProblem, SHOWS } from './custom.js';
 import { RENDERER_VERSION, type CustomPanel, type Layout, type Note, type PanelSetting } from './types.js';
 
@@ -16,9 +17,12 @@ export const LAYOUT_VERSION = 1;
 export const DEFAULT_PANELS: readonly PanelSetting[] = REGISTRY.map((d) => d.defaults);
 
 export const SECTION_TITLES: Readonly<Record<string, string>> = {
-  readiness: 'Where the plan stands',
+  setup: 'Your setup',
+  readiness: 'Start here',
   factory: 'Factory: workers, output and cost',
-  plan: 'The plan, change by change',
+  added: 'What was added',
+  queue: 'Work queue',
+  plan: 'Reference',
   notes: 'Notes',
 };
 
@@ -26,7 +30,7 @@ export function defaultLayout(): Layout {
   return {
     layoutVersion: LAYOUT_VERSION,
     rendererVersion: RENDERER_VERSION,
-    look: { accent: '#2e6b4f', font: 'system', density: 'comfortable' },
+    look: { accent: DEFAULT_ACCENT, font: 'system', density: 'comfortable' },
     panels: DEFAULT_PANELS.map((p) => ({ ...p, options: { ...p.options } })),
     notes: [],
   };
@@ -136,7 +140,12 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
     });
   }
   if (errors.length) return { layout: null, errors };
-  const layout: Layout = { layoutVersion, rendererVersion, look, panels, notes };
+  let title: string | undefined;
+  if (o.title !== undefined) {
+    if (typeof o.title !== 'string' || !o.title.trim() || o.title.length > 80) return { layout: null, errors: ['title must be text of 1 to 80 characters'] };
+    title = o.title.trim();
+  }
+  const layout: Layout = { layoutVersion, rendererVersion, ...(title ? { title } : {}), look, panels, notes };
   const refused = guardLayout(layout);
   if (refused.length) return { layout: null, errors: refused };
   return { layout, errors };

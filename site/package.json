@@ -12,7 +12,7 @@
     "check:dashes": "node scripts/check-dashes.mjs",
     "agent:sync": "node scripts/agent-routes.mjs",
     "check:agent": "node scripts/check-agent-files.mjs",
-    "test:visual": "node test/visual/compare.mjs",
+    "test:visual": "node test/visual/compare.mjs && node test/visual/plan-page.mjs",
     "check:page-rules": "node scripts/check-page-rules.mjs"
   },
   "dependencies": {

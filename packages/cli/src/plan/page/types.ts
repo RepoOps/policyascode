@@ -4,7 +4,7 @@ import type { PlanTask } from '../tasks.js';
 // same object, embedded in the file, reproduces every figure on the page without the repo.
 
 /** Bumped when the page drawing changes in a way a reader of an old file should know about. */
-export const RENDERER_VERSION = 2;
+export const RENDERER_VERSION = 3;
 export const DATA_SCHEMA = 'policyascode-master-plan/v1';
 
 /** A panel a user adds without code: any plan field or factory measure shown as a table, a tile or a chart. */
@@ -44,6 +44,8 @@ export interface Note {
 export interface Layout {
   layoutVersion: number;
   rendererVersion: number;
+  /** The name in the heading of the page. Left out, the one product the accepted sources name, else none. */
+  title?: string;
   look: Look;
   panels: PanelSetting[];
   notes: Note[];
