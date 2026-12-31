@@ -1,5 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { compareVersions, parseVersion, VersionError } from '../semver.js';
+import { changesFromManifest, MANIFEST_FILE, readManifest, type PageChanges } from '../plan/page/changes.js';
+import { RENDERER_VERSION } from '../plan/page/types.js';
 
 export { compareVersions, parseVersion };
 
@@ -103,6 +105,8 @@ export interface UpdateCheckOptions {
   registry?: string;
   packageName?: string;
   timeoutMs?: number;
+  /** The renderer version of the master plan page here. Default: the one this copy draws. */
+  renderer?: number;
 }
 
 export type UpdateCheckResult =
@@ -117,7 +121,14 @@ export type UpdateCheckResult =
       changelogMissing: boolean;
       /** The README's built and coming text at latest, or undefined when the latest package has none. */
       builtAndComing: string | undefined;
+      /** What the release changes in the master plan page, from its page-changes.json. null when the release carries none or it cannot be read. */
+      pageChanges: PageChanges | null;
     };
+
+function pageChangesOf(text: string | undefined, renderer: number): PageChanges | null {
+  const m = text === undefined ? null : readManifest(text);
+  return m ? changesFromManifest(m, renderer) : null;
+}
 
 function reasonOf(e: unknown): string {
   if (e instanceof VersionError) return e.message;
@@ -155,7 +166,7 @@ export async function checkForUpdate(opts: UpdateCheckOptions): Promise<UpdateCh
     const res = await get(tarball);
     const buf = new Uint8Array(await res.arrayBuffer());
     if (buf.length > MAX_TARBALL_BYTES) throw new UpdateCheckError('the package file from the registry is too large to read');
-    const files = readTarball(buf, ['CHANGELOG.md', 'README.md']);
+    const files = readTarball(buf, ['CHANGELOG.md', 'README.md', MANIFEST_FILE]);
     const changelogMissing = files['CHANGELOG.md'] === undefined;
     return {
       status: 'newer',
@@ -164,6 +175,7 @@ export async function checkForUpdate(opts: UpdateCheckOptions): Promise<UpdateCh
       changelog: changelogMissing ? [] : entriesBetween(parseChangelog(files['CHANGELOG.md']!), opts.installed, latest),
       changelogMissing,
       builtAndComing: files['README.md'] === undefined ? undefined : builtAndComing(files['README.md']),
+      pageChanges: pageChangesOf(files[MANIFEST_FILE], opts.renderer ?? RENDERER_VERSION),
     };
   } catch (e) {
     return { status: 'unreachable', reason: reasonOf(e) };

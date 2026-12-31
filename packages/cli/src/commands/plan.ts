@@ -14,7 +14,11 @@ import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
-  sub: 'page' | 'verify' | 'restore' | 'layout' | 'value' | 'build';
+  sub: 'page' | 'verify' | 'restore' | 'layout' | 'value' | 'build' | 'ids' | 'merge';
+  /** merge: the last common copy. ids and merge: write the result. */
+  base?: string;
+  write?: boolean;
+  json?: boolean;
   /** page: where to write. Default openspec/master-plan.html. */
   out?: string;
   /** page: draw this file again with the installed renderer, from the file alone. */
@@ -59,6 +63,11 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   if (opts.sub === 'verify' || opts.sub === 'restore') return verifyOrRestore(opts);
   if (opts.sub === 'build') return buildCommand(opts);
   if (opts.sub === 'layout') return (await import('./plan-layout.js')).layoutCommand(opts);
+  if (opts.sub === 'ids' || opts.sub === 'merge') {
+    const m = await import('./plan-merge.js');
+    const o = { ...opts, sub: opts.sub, args: opts.args ?? [] };
+    return opts.sub === 'ids' ? m.planIds(o) : m.planMerge(o);
+  }
   if (opts.from !== undefined) return refreshFile(opts);
   const root = planRoot(opts.cwd);
   if (opts.sub === 'value') return valueProposals(opts, root);

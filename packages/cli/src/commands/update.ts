@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { VERSION } from '../version.js';
 import { parseVersion } from '../semver.js';
 import { checkForUpdate, type UpdateCheckOptions, type UpdateCheckResult } from '../update/index.js';
+import { describeChanges } from '../plan/page/changes.js';
 import { BOT_KINDS, writeBotConfig, type BotKind } from '../update/bot.js';
 import { PACKAGE_FILES, PROTECTED_FILES, changedSince, defaultRunner, detectInstall, restoreSnapshot, takeSnapshot, type InstallKind, type Runner } from '../update/install.js';
 import { verifyRelease, type ReleaseCheckOptions } from '../update/safety.js';
@@ -22,6 +23,8 @@ export interface UpdateOptions extends CommandOptions {
   fetch?: UpdateCheckOptions['fetch'];
   registry?: string;
   timeoutMs?: number;
+  /** The renderer version of the page here, for tests. */
+  renderer?: number;
   /** The seams `update` installs through. A test passes fakes, so no test starts npm. */
   run?: Runner;
   confirm?: Confirm;
@@ -42,6 +45,8 @@ function printNewer(io: CommandOptions['io'], r: Extract<UpdateCheckResult, { st
       io.out('');
     }
   } else io.out(r.changelogMissing ? '  This release does not carry a changelog. See https://github.com/RepoOps/policyascode/blob/main/CHANGELOG.md' : '  No entries between these versions.');
+  for (const l of r.pageChanges ? describeChanges(r.pageChanges) : []) io.out(l);
+  if (r.pageChanges && describeChanges(r.pageChanges).length) io.out('');
   io.out(`What is built, and what is coming, at ${r.latest}:`);
   io.out('');
   io.out(r.builtAndComing ?? '  This release has no such section in its README.');
@@ -65,6 +70,7 @@ export async function updateCommand(opts: UpdateOptions): Promise<number> {
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     ...(opts.registry ? { registry: opts.registry } : {}),
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
+    ...(opts.renderer !== undefined ? { renderer: opts.renderer } : {}),
   });
   if (r.status === 'unreachable') {
     io.out(`Could not check for a newer version: ${r.reason}.`);

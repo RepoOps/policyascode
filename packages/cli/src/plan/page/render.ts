@@ -11,6 +11,9 @@ const drawn = (p: PanelSetting): boolean => Boolean(p.custom) || Boolean(PANELS[
 
 const SECTION_ORDER = ['readiness', 'factory', 'plan'];
 
+/** The mark on a panel an update added and the person has not looked at yet. Inline, so the page's style does not change. */
+const NEW_BADGE = ' <span style="font-size:.7em;font-weight:600;border:1px solid currentColor;border-radius:4px;padding:0 .4em;vertical-align:middle">New</span>';
+
 /**
  * The master plan page, as one HTML file with no outside request. A pure function of the data: the same data gives the same
  * bytes, so a second build changes nothing. `embed` is placed before the closing body tag (the data block of a build).
@@ -21,7 +24,7 @@ export function renderPage(d: PlanData, embed = ''): string {
   const body = sections.map((sec) => {
     const panels = L.panels.filter((p) => p.section === sec && p.visible && drawn(p));
     if (!panels.length) return '';
-    return `<section id="${esc(sec)}"><h2>${esc(SECTION_TITLES[sec] ?? sec)}</h2><div class="grid">${panels.map((p) => `<div class="panel ${p.place}" id="panel-${esc(p.id)}"><h3>${esc(p.title)}</h3>${p.custom ? renderCustom(d, p.custom, p.id) : (PANELS[panelDef(p.id)?.id ?? p.id] as (typeof PANELS)[string])(d, p)}</div>`).join('')}</div></section>`;
+    return `<section id="${esc(sec)}"><h2>${esc(SECTION_TITLES[sec] ?? sec)}</h2><div class="grid">${panels.map((p) => `<div class="panel ${p.place}" id="panel-${esc(p.id)}"><h3>${esc(p.title)}${p.new ? NEW_BADGE : ''}</h3>${p.custom ? renderCustom(d, p.custom, p.id) : (PANELS[panelDef(p.id)?.id ?? p.id] as (typeof PANELS)[string])(d, p)}</div>`).join('')}</div></section>`;
   }).join('\n');
   const notes = L.notes.length ? `<section id="notes"><h2>${SECTION_TITLES.notes}</h2><div class="grid">${L.notes.map((n) => `<div class="panel note" id="note-${esc(n.id)}"><h3>${esc(n.title)}</h3>${markdown(n.markdown)}</div>`).join('')}</div></section>` : '';
   const known = new Set(L.panels.map((p) => panelDef(p.id)?.id ?? p.id));

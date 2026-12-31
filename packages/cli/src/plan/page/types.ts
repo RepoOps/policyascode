@@ -25,6 +25,8 @@ export interface PanelSetting {
   options: Record<string, number | string | boolean>;
   /** Present on a custom panel only. */
   custom?: CustomPanel;
+  /** Set by migrate on a panel an update added. A person clears it with plan layout seen. */
+  new?: boolean;
 }
 
 export interface Look {

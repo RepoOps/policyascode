@@ -12,6 +12,7 @@ export type LayoutOp =
   | { kind: 'move'; id: string; to: number }
   | { kind: 'hide'; id: string }
   | { kind: 'show'; id: string }
+  | { kind: 'seen'; id: string }
   | { kind: 'set'; id: string; options?: Record<string, number | string | boolean>; title?: string; section?: string; place?: 'full' | 'half' };
 
 export interface OpResult {
@@ -61,6 +62,7 @@ export function applyOp(l: Layout, op: LayoutOp, data?: Pick<PlanData, 'factory'
     const [one] = panels.splice(at, 1);
     panels.splice(op.to - 1, 0, one as PanelSetting);
   } else if (op.kind === 'hide' || op.kind === 'show') (panels[at] as PanelSetting).visible = op.kind === 'show';
+  else if (op.kind === 'seen') delete (panels[at] as PanelSetting).new;
   else {
     const p = panels[at] as PanelSetting;
     const reg = panelDef(p.id);

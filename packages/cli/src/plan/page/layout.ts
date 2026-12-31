@@ -96,6 +96,7 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
             }
           }
         }
+        if (p.new !== undefined && typeof p.new !== 'boolean') errors.push(`${at}.new must be true or false`);
         if (p.visible !== undefined && typeof p.visible !== 'boolean') errors.push(`${at}.visible must be true or false`);
         if (p.title !== undefined && (typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120)) errors.push(`${at}.title must be text of 1 to 120 characters`);
         if (p.section !== undefined && (typeof p.section !== 'string' || !ID.test(p.section))) errors.push(`${at}.section must be lower case words joined by hyphens`);
@@ -117,6 +118,7 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
           place: p.place === 'half' || p.place === 'full' ? p.place : (def?.place ?? 'full'),
           options: def && p.options === undefined ? { ...def.options } : options,
           ...(custom ? { custom } : {}),
+          ...(p.new === true ? { new: true } : {}),
         });
       });
     }
