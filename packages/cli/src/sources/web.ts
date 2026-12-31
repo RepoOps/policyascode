@@ -103,6 +103,8 @@ export function pageText(html: string): { title: string; text: string; links: st
 export interface Page { url: string; title: string; text: string }
 export interface Crawl {
   pages: Page[];
+  /** Addresses of the site that a page links to and that answered "not found". */
+  broken?: string[];
   /** Why nothing, or less than the whole site, was read. */
   notes: string[];
 }
@@ -136,6 +138,7 @@ export async function crawl(start: string, web: WebProvider, limit = PAGE_LIMIT)
   const may = (u: URL) => allowed(rules, u.pathname);
 
   const pages: Page[] = [];
+  const broken: string[] = [];
   const queue: URL[] = [first];
   const seen = new Set<string>([first.href]);
   let asked = 0;
@@ -145,6 +148,7 @@ export async function crawl(start: string, web: WebProvider, limit = PAGE_LIMIT)
     if (!may(u)) { blocked++; continue; }
     asked++;
     const got = await fetchOn(u, may);
+    if (got && (got.res.status === 404 || got.res.status === 410)) broken.push(u.href);
     if (!got || got.res.status !== 200 || !/^text\/(html|plain)/i.test(got.res.type)) continue;
     seen.add(got.url.href);
     if (pages.some((p) => p.url === got.url.href)) continue;
@@ -164,5 +168,5 @@ export async function crawl(start: string, web: WebProvider, limit = PAGE_LIMIT)
     if (blocked) notes.push(`${host}: robots.txt kept ${blocked} address${blocked === 1 ? '' : 'es'} from being read.`);
     if (queue.length) notes.push(`${host}: stopped at ${limit} pages.`);
   }
-  return { pages, notes };
+  return { pages, broken, notes };
 }

@@ -59,6 +59,7 @@ export const REGISTRY: readonly PanelDef[] = [
   def('working-now', 1, { visible: true, title: 'Being worked on now', section: 'readiness', place: 'full', options: { top: 20, columns: 'Task,What,Session,Repo,Branch,Last heartbeat', sort: '' } }, TABLE, ['claims']),
   def('setup-steps', 3, { visible: true, title: 'Your setup', section: 'setup', place: 'full', options: {} }, {}, []),
   def('sources', 2, { visible: true, title: 'What this plan is built from', section: 'setup', place: 'full', options: {} }, {}, ['sources']),
+  def('websites', 3, { visible: true, title: 'Your websites', section: 'setup', place: 'full', options: {} }, {}, ['sources']),
   def('interview', 2, { visible: true, title: 'Launch, priorities and who does what', section: 'setup', place: 'full', options: {} }, {}, ['interview']),
   def('strategy', 2, { visible: true, title: 'Strategy and horizons', section: 'plan', place: 'full', options: {} }, {}, ['strategy']),
   def('plumbing', 3, { visible: true, title: 'What the plumbing does', section: 'setup', place: 'full', options: {} }, {}, []),

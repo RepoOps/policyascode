@@ -104,14 +104,27 @@ const approvalsDashboard: Render = (d) => {
   if (!b?.length) return empty('No session logs are accepted as a source. Run `policyascode sources`, turn on the session logs, then `policyascode sources build` to see how your assistants behave.');
   return b.map((a) => {
     const asked = a.approved + a.rejected;
-    const tiles = `<div class="tiles">${tile(n0(a.calls), 'tool calls seen')}${tile(n0(a.own), 'ran without asking')}${tile(n0(a.approved), 'you said yes')}${tile(n0(a.rejected), 'you said no')}</div>`;
+    const tiles = `<div class="tiles">${tile(n0(a.calls), 'tool calls seen')}${tile(n0(a.own), 'ran without asking')}${tile(n0(a.approved), 'you said yes')}${tile(n0(a.rejected), 'you said no')}${tile(n0(a.blocked), 'stopped by a setting or a hook')}</div>`;
+    const learned = a.suggestions.length ? `<h4>Rules learn would suggest</h4><ul>${a.suggestions.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="meta">Run <code>policyascode learn</code> to see each rule with its tests.</p>` : '';
     const rows = a.kinds.map((k) => [c('Kind of call', `<code>${esc(k.kind)}</code>`), num('Asked', k.approved + k.rejected), num('Own', k.own), num('Rejected', k.rejected)]);
     const days = a.days.map((x) => [text('Day', x.day), num('Asked a person', x.asked), num('Ran without asking', x.own)]);
-    return `<h3>${esc(a.assistant)}</h3><p class="meta">From ${esc(a.source)}. ${asked ? '' : 'These logs hold no approvals. '}Counts and the first words of commands only, no arguments.</p>${tiles}${rows.length ? table(['Kind of call', 'Asked', 'Own', 'Rejected'], rows, 'behavior-kinds') : ''}${days.length ? `<h4>By day</h4>${table(['Day', 'Asked a person', 'Ran without asking'], days, 'behavior-days')}` : ''}`;
+    return `<h3>${esc(a.assistant)}</h3><p class="meta">From ${esc(a.source)}. ${asked ? '' : 'These logs hold no approvals. '}Counts and the first words of commands only, no arguments.</p>${tiles}${learned}${rows.length ? table(['Kind of call', 'Asked', 'Own', 'Rejected'], rows, 'behavior-kinds') : ''}${days.length ? `<h4>By day</h4>${table(['Day', 'Asked a person', 'Ran without asking'], days, 'behavior-days')}` : ''}`;
   }).join('');
 };
 
 // ---- launch -------------------------------------------------------------------------------
+
+/** What each website source holds: the offer, the pages, the sentences that promise something and the pages that are missing. */
+const websites: Render = (d) => {
+  const sites = (d.sources ?? []).flatMap((s) => (s.site ? [{ ...s.site, product: s.product }] : []));
+  if (!sites.length) return empty('No website has been read. Run `policyascode sources add <address>`, turn it on, then `policyascode sources build`. Its pages are read, and no other site.');
+  return sites.map((w, i) => {
+    const offer = w.offer.length ? `<ul>${w.offer.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>` : empty('The home page has no title or sentence to show as the offer.');
+    const claims = w.claims.length ? table(['Claim', 'Page'], w.claims.map((x) => [text('Claim', x.text), c('Page', `<code>${esc(x.page)}</code>`)]), `claims-${i}`) : empty('No sentence that promises a price, a time or a guarantee was found.');
+    const missing = [...w.missing.map((m) => [text('Missing', `${m} page`), text('Why', 'no page read has it in its address')]), ...w.broken.map((b) => [c('Missing', `<code>${esc(b)}</code>`), text('Why', 'linked from the site and not found')])];
+    return `<h3>${esc(w.site)}</h3><p class="meta">${esc(w.product)}. Every sentence below is taken from the site as read; check each one against the product.</p><h4>Offer</h4>${offer}<h4>Pages (${w.pages.length})</h4>${table(['Page', 'Title'], w.pages.map((p) => [c('Page', `<code>${esc(p.path)}</code>`), text('Title', p.title)]), `pages-${i}`)}<h4>Claims (${w.claims.length})</h4>${claims}<h4>Missing pages</h4>${missing.length ? table(['Missing', 'Why'], missing, `missing-${i}`) : '<p class="meta">Pricing, privacy, terms and contact pages were found, and no link was broken.</p>'}`;
+  }).join('');
+};
 
 const launchTasks = (d: PlanData): PlanTask[] => d.tasks.filter((t) => t.launch);
 
@@ -147,7 +160,7 @@ const readiness: Render = (d) => {
 <h3>The launch path</h3>${p.open.length ? '' : empty('Every launch task is done.')}
 ${p.free.length ? `<h4>Not waiting on another launch task (${p.free.length})</h4><ul class="tasks">${p.free.map((t) => taskLine(t)).join('')}</ul>` : ''}
 ${p.behind.length ? `<h4>Waiting behind a launch task (${p.behind.length})</h4><ul class="tasks">${p.behind.map((x) => taskLine(x.task, x.on)).join('')}</ul>` : ''}
-<h3>Tasks added and finished</h3>${flow && pts.length ? `<p class="meta">Whole plan, from the git history of the task files, ${esc(pts[0]?.day ?? '')} to ${esc(pts.at(-1)?.day ?? '')}.</p>${table(['Window', 'Added', 'Finished', 'Finished for each added'], trailing, 'trailing')}` : empty('There is no git history here, so the pace is not known. Commit the plan and build the page again.')}`;
+<h3>Tasks added and finished</h3>${flow && pts.length ? `<p class="meta">Whole plan, from the git history of the task files, ${esc(pts[0]?.day ?? '')} to ${esc(pts.at(-1)?.day ?? '')}.</p>${table(['Window', 'Added', 'Finished', 'Finished for each added'], trailing, 'trailing')}` : empty(flow ? 'No task was added or finished in the git history of the last 29 days, so there is no pace to show.' : 'There is no git history here, so the pace is not known. Commit the plan and build the page again.')}`;
 };
 
 const launchList: Render = (d) => {
@@ -320,7 +333,7 @@ const progress: Render = (d) => {
 export const SECTION_PANELS: Readonly<Record<string, Render>> = {
   'setup-steps': setupStepsPanel, plumbing, approvals, 'approvals-dashboard': approvalsDashboard, readiness, 'launch-list': launchList,
   'by-product': byProduct, 'each-product': eachProduct, 'task-timeline': taskTimeline, mockups, 'operator-items': operatorItems,
-  sittings, 'owner-waiting': ownerWaiting, 'factory-efficiency': efficiency, 'factory-outcomes': outcomes, models, machine, horizons, progress,
+  websites, sittings, 'owner-waiting': ownerWaiting, 'factory-efficiency': efficiency, 'factory-outcomes': outcomes, models, machine, horizons, progress,
 };
 
 /** The short line a folded card shows beside its title, so a person knows what is inside before opening it. */
