@@ -466,6 +466,18 @@ A task frees another when the other's text says it waits on it (`after 2.1`, `wa
 
 Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--write` would replace a file that is not its own. With no git history (a shallow clone, or no git) the counts still print and the pace is left out.
 
+## brief
+
+```
+policyascode brief [--task <ref>] [--cwd <dir>] [--file <file>]
+```
+
+Prints what a coding session is told about its work: the task and its place in the plan, what it
+waits on, its value and needed-by date, the rules that hold actions, the lessons a person turned
+on, model routing and budget. It reads files of the repository only, takes no proposal that nobody
+accepted, removes what looks like a secret and cuts the text at 4,000 characters. Factory Droid
+gets the same text through its hooks ([Droid guide](guides/droid.md#the-briefing)).
+
 ## plan
 
 ```

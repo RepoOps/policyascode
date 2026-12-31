@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- A Factory Droid session gets its briefing through `SessionStart` and `UserPromptSubmit` hooks, and `policyascode brief` prints it: task, place in the plan, blockers, value, rules, lessons, claims, routing and budget, as size limited data from what a person accepted (wp-201 44.43, policyascode part).
 - `setup` says before the first question what is free, what needs a plan and what needs your own model key; asks first, with no as the default, in a home folder or outside a repository (so `setup --yes` there now stops); and names the scope of each write (wp-201 44.41).
 - A held Factory Droid call files one approval request in PromptCompute in a connected repository, the refusal names it, and the same call passes once after a person approves it (wp-201 44.33, client half).
 - `build --managed` writes Factory Droid's org managed settings (hook, `permissionRules`, and on request `allowManagedHooksOnly`, `maxAutonomyLevel` and `mcpPolicy`), shown before they are written (wp-201 44.34).

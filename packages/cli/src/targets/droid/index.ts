@@ -65,6 +65,9 @@ export function droidHandler(ctx: TargetContext, existing: string | undefined): 
   return { handler: { type: 'command', command, timeout: DROID_HOOK_TIMEOUT, ...(failOpen ? {} : { onFailure: 'block' }) }, notes };
 }
 
+/** The events that carry the briefing (hook/droid-brief.ts). Their entries never block a session when they fail. */
+export const DROID_BRIEF_EVENTS = ['SessionStart', 'UserPromptSubmit'];
+
 /** .factory/hooks.json with our handler in a group that matches every tool. */
 function hooksFile(ctx: TargetContext, wanted: boolean, custom: Array<string | undefined>): { text?: string; line?: string; notes: string[] } {
   const text = ctx.read(DROID_HOOKS);
@@ -116,11 +119,40 @@ function hooksFile(ctx: TargetContext, wanted: boolean, custom: Array<string | u
 
   const line = want ? handlerLine(want.handler) : undefined;
   const out = (t: string) => ({ text: t, ...(line ? { line } : {}), notes });
-  if (!current) return next.length ? out(JSON.stringify({ PreToolUse: next }, null, 2) + '\n') : { notes };
-  if (JSON.stringify(groups) === JSON.stringify(next)) return out(text!);
+  const brief = briefGroups(ctx, current, want && ctx.exists('openspec/changes') ? { type: 'command', command: want.handler.command, timeout: DROID_HOOK_TIMEOUT } : undefined, ours, notes);
+  if (!current) return next.length ? out(JSON.stringify({ PreToolUse: next, ...brief }, null, 2) + '\n') : { notes };
+  const changed = Object.entries(brief).filter(([event, value]) => JSON.stringify(current[event]) !== JSON.stringify(value));
+  if (JSON.stringify(groups) === JSON.stringify(next) && !changed.length) return out(text!);
   const doc = new JsonDoc(text!, DROID_HOOKS);
-  doc.set(['PreToolUse'], next.length ? next : undefined);
+  if (JSON.stringify(groups) !== JSON.stringify(next)) doc.set(['PreToolUse'], next.length ? next : undefined);
+  for (const [event, value] of changed) doc.set([event], value);
   return out(doc.text);
+}
+
+/**
+ * The briefing entries by event: ours replaced by `handler`, or taken out when there is none. An event that settings.json
+ * or the legacy file already holds is left alone, because hooks.json would take its place.
+ */
+function briefGroups(ctx: TargetContext, current: Record<string, unknown> | undefined, handler: HookHandler | undefined, ours: (h: unknown) => boolean, notes: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const settings = readObject(ctx, DROID_SETTINGS);
+  const legacy = ctx.exists(DROID_HOOKS) ? undefined : readObject(ctx, DROID_LEGACY_HOOKS);
+  for (const event of DROID_BRIEF_EVENTS) {
+    const have = current?.[event];
+    if (have !== undefined && !Array.isArray(have)) continue;
+    const elsewhere = have === undefined && (Boolean(isObject(settings?.hooks) && settings.hooks[event]) || legacy?.[event] !== undefined);
+    const kept = ((have ?? []) as Group[]).flatMap((g) => {
+      const list = Array.isArray(g?.hooks) ? (g.hooks as unknown[]) : undefined;
+      if (!list || !list.some(ours)) return [g];
+      const hooks = list.filter((h) => !ours(h));
+      return hooks.length ? [{ ...g, hooks }] : [];
+    });
+    if (handler && elsewhere) notes.push(`${DROID_SETTINGS} or ${DROID_LEGACY_HOOKS} has ${event} hooks, so the briefing is not added for that event.`);
+    else if (handler) kept.push({ hooks: [handler] });
+    if (kept.length) out[event] = kept;
+    else if (have !== undefined) out[event] = undefined;
+  }
+  return out;
 }
 
 /** .factory/settings.json with our permission rules in place of the ones it had from us. */
