@@ -501,10 +501,18 @@ sends them for Claude Code's tool calls:
 | `code.branch.push` | `args.force`, `args.branch`, `args.remote` |
 | `web.fetch` | `args.url`, `args.host` |
 | `web.search` | `args.query` |
+| `session.claim` | `args.task`, `args.holder`, `args.branch`, `args.repo`, `args.minutes` |
 | `mcp.<server>.<tool>` | `args.server`, `args.tool`, `args.input` |
 
 `args.path` is relative to the folder of the org file, with forward slashes. A path outside
 that folder is absolute, also with forward slashes.
+
+`session.claim` is sent by the Claude Code hook on `UserPromptSubmit`, not at a tool call: it asks
+whether a session may take a plan task another live session holds. `args.task` is the task ref such
+as `wp-201 25.3`, `args.holder` the holder's lease name, `args.branch` and `args.repo` where the
+holder works, and `args.minutes` the minutes since the holder's last heartbeat. A `deny` rule
+refuses the prompt naming the holder; any other effect only warns. With no `session.claim` rule a
+claim never blocks. See [claims for your own sessions](cli.md#claims-for-your-own-sessions).
 
 #### Old action keys
 

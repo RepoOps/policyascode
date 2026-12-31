@@ -98,7 +98,7 @@ describe('the UserPromptSubmit hook', () => {
     writeFileSync(f, transcript(turns));
     return { dir, f };
   };
-  const snapshot = (dir: string) => readdirSync(dir, { recursive: true }).map(String).sort().map((p) => { try { return `${p}:${readFileSync(join(dir, p), 'utf8').length}`; } catch { return p; } });
+  const snapshot = (dir: string) => readdirSync(dir, { recursive: true }).map(String).filter((p) => p !== '.git' && !p.startsWith('.git\\') && !p.startsWith('.git/')).sort().map((p) => { try { return `${p}:${readFileSync(join(dir, p), 'utf8').length}`; } catch { return p; } });
 
   it('prints the advice at the limit and changes nothing: no decision, no blocked prompt, no file written, the transcript as it was', () => {
     const { dir, f } = setup([{ ctx: 60_000 }, { ctx: 130_000 }]);

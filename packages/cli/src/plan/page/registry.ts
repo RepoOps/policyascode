@@ -3,7 +3,7 @@ import type { PanelSetting } from './types.js';
 // The panel registry: every panel the renderer can draw, with the facts a layout, a migration and an editor need. The renderer
 // version is the number a panel arrived in; an alias is a former id, so a layout that still uses it keeps working.
 
-export type Need = 'tasks' | 'changes' | 'commit' | 'flow' | 'factory.runs' | 'factory.measures' | 'factory.tuning' | 'factory.learner' | 'factory.sample' | 'costs';
+export type Need = 'tasks' | 'changes' | 'commit' | 'flow' | 'factory.runs' | 'factory.measures' | 'factory.tuning' | 'factory.learner' | 'factory.sample' | 'costs' | 'claims';
 
 export interface OptionSpec {
   type: 'number' | 'text' | 'boolean';
@@ -56,6 +56,7 @@ export const REGISTRY: readonly PanelDef[] = [
   def('factory-tuning', 1, { visible: true, title: 'Tuning log', section: 'factory', place: 'half', options: { top: 10 } }, TABLE, ['factory.tuning', 'factory.learner'], ['tuner-limits']),
   def('factory-costs', 2, { visible: true, title: 'What you pay each vendor', section: 'factory', place: 'half', options: { top: 20, columns: 'Vendor,Bill a month,Source,Label', sort: '' } }, TABLE, ['costs'], ['typed-labels']),
   def('changes', 1, { visible: true, title: 'Every change, with its tasks', section: 'plan', place: 'full', options: { openOnly: false } }, { openOnly: { type: 'boolean', help: 'leave out done tasks' } }, ['tasks', 'changes']),
+  def('working-now', 1, { visible: true, title: 'Being worked on now', section: 'readiness', place: 'full', options: { top: 20, columns: 'Task,What,Session,Repo,Branch,Last heartbeat', sort: '' } }, TABLE, ['claims']),
 ];
 
 const byId = new Map<string, PanelDef>(REGISTRY.map((d) => [d.id, d]));

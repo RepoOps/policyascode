@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { noticesFor } from '../migrate/index.js';
 import { check, failed, gitRoot, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
 import { adviceOutput } from './advice.js';
+import { answerJson, claimsHook } from './claims.js';
 import { noteFor } from './lessons.js';
 import { runCursorHook } from './cursor.js';
 import type { Refusal } from './report.js';
@@ -114,10 +115,17 @@ export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
   if (fromCursor(input)) return { out: runCursorHook(stdin, opts) };
   try {
     // wp-201 33.11: a person's own session. The advice is a message to the person; it never decides anything.
-    if (input.hook_event_name === 'UserPromptSubmit') {
+    // wp-201 group 25: the same event also carries the session claim and the briefing about other sessions. A claim blocks a prompt
+    // only when a session.claim deny rule in POLICY.md says so; with none, the answer is advice and context only.
+    if (input.hook_event_name === 'UserPromptSubmit' || input.hook_event_name === 'SessionStart') {
       const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
       const dir = opts.cwd ?? opts.projectDir ?? (cwd ? gitRoot(cwd) ?? cwd : undefined) ?? process.cwd();
-      return { out: adviceOutput(input, dir, opts.file) };
+      const advice = input.hook_event_name === 'UserPromptSubmit' ? adviceOutput(input, dir, opts.file) : '';
+      const claim = claimsHook(input, dir, opts.file);
+      if (!claim) return { out: advice };
+      const c = JSON.parse(answerJson(claim)) as Record<string, unknown>;
+      if (advice) Object.assign(c, JSON.parse(advice) as Record<string, unknown>);
+      return { out: JSON.stringify(c) };
     }
     if (input.hook_event_name !== undefined && input.hook_event_name !== 'PreToolUse') return { out: '' };
     const v = check(input, opts);
