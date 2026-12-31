@@ -146,8 +146,8 @@ Building an agent or a tool? The [reading rules](https://policyascode.com/docs/f
 | `policyascode validate` | Checks the file. Errors read `file:line:column code message`. |
 | `policyascode mcp` | Starts the local MCP server with `policy_explain`. `--connect` answers from your organization's live policy in PromptReports, and from POLICY.md when it cannot. |
 | `policyascode preview` | Replays 30 days of your org's decisions against the file. Needs PromptReports; today it says so and links to sign-up. |
-| `policyascode hook claude-code\|codex\|cursor\|droid` | The hook that `build` installs for that tool. Checks the tool calls it maps against POLICY.md before they run. |
-| `policyascode brief [--task <ref>]` | What a session is told about its work: the task, its place and blockers, value, rules, model routing and budget. Droid gets it through its hooks. |
+| `policyascode hook claude-code\|codex\|cursor\|droid` | The hook that `build` installs for that tool (`droid` is in the next release). Checks the tool calls it maps against POLICY.md before they run. |
+| `policyascode brief [--task <ref>]` | (Next release) What a session is told about its work: the task, its place and blockers, value, rules, model routing and budget. Droid gets it through its hooks. |
 
 There is no telemetry. Every command runs on your machine. Four steps send anything, and only when you run them or switch them on: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, `mcp --connect` asks PromptReports, and `hook claude-code` sends PromptCompute the rule and policy ids of each call it denies once you set `POLICYASCODE_REPORT_REFUSALS=1`. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org`, `mcp --connect` and refusal reports need a PromptReports account. Details are on the [trust page](https://policyascode.com/trust).
 
@@ -193,6 +193,8 @@ Coming with PromptReports: publish POLICY.md to your whole org from one pull req
 ```bash
 claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 ```
+
+Approvals, rules and usage tools work with this sign-in today. Product tools need a signed agent key. The local signing server that holds it is coming.
 
 [See PromptReports pricing](https://promptreports.ai/pricing/)
 
