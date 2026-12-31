@@ -68,7 +68,7 @@ const summaryBody: Render = (d) => {
 const burndownPanel: Render = (d, s) => {
   const p = priority(d.tasks);
   const pace = d.flow ? paceOf(d.flow) : null;
-  if (!pace) return empty('There is no git history here, so the pace is not known and there is nothing to project.');
+  if (!pace) return empty(d.flow ? 'No task was added or finished in the last 29 days of git history, so there is nothing to project.' : 'There is no git history here, so the pace is not known and there is nothing to project.');
   const days = opt(s, 'days', 30);
   const b = burnDown(p.open, pace.finishedPerDay, pace.addedPerDay, days);
   return `<p>In the 7 days to ${esc(pace.end)}: ${n0(pace.finished)} finished (${n1(pace.finishedPerDay)} a day) and ${n0(pace.added)} added (${n1(pace.addedPerDay)} a day).</p>
@@ -76,7 +76,8 @@ const burndownPanel: Render = (d, s) => {
 };
 
 const timeline: Render = (d, s) => {
-  if (!d.flow || !Object.keys(d.flow.days).length) return empty('There is no git history here, so there is no timeline. A shallow clone, or a folder with no commits, has none.');
+  if (d.flow && !Object.keys(d.flow.days).length) return empty('No task was added or finished in the last 29 days of git history, so there is no timeline.');
+  if (!d.flow) return empty('There is no git history here, so there is no timeline. A shallow clone, or a folder with no commits, has none.');
   const pts = series(d.flow, opt(s, 'window', 28));
   return `${barsSvg(pts)}<p class="key"><i style="background:#2a5d9f"></i>added<i style="background:var(--accent)"></i>finished, per UTC day, from the git history of the task files</p>`;
 };
@@ -169,7 +170,7 @@ const factoryTuning: Render = (d, s) => {
   return `${notice}${tbl(s, ['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning')}`;
 };
 
-const factoryCosts: Render = (d, s) => {
+const typedCosts: Render = (d, s) => {
   const c = costsOf(d.settings.costs);
   if (!c) return empty('No costs file yet. Run `policyascode setup --step costs` to type each vendor\'s monthly bill into `openspec/costs.json`. Typed bills are marked approximate; nothing here is read from a vendor.');
   if (!c.vendors.length) return empty('`openspec/costs.json` is there but holds no vendor with a monthly bill, so there is nothing to show. The step above writes the shape this panel reads.');
@@ -181,6 +182,25 @@ const factoryCosts: Render = (d, s) => {
   ] as Col[]);
   const total = c.vendors.reduce((n, v) => n + v.usd, 0);
   return `<p class="meta"><b>${usd(total)} a month across ${c.vendors.length} vendor${c.vendors.length === 1 ? '' : 's'}</b>, all typed and approximate. Nothing here is verified against a bill or a key.</p>${tbl(s, ['Vendor', 'Bill a month', 'Source', 'Label'], rows.slice(0, opt(s, 'top', 20)), 'factory-costs')}${c.claimsMore ? '<p class="meta">The file says some figures were checked or came from another source. This page cannot check a bill, so it shows every figure as typed.</p>' : ''}${c.vendors.length > opt(s, 'top', 20) ? `<p class="meta">${c.vendors.length - opt(s, 'top', 20)} more vendor(s) not shown.</p>` : ''}`;
+};
+
+/** The bills read from the accepted sources, and the latest of each vendor added up. Typed bills are shown apart, never added to them. */
+function invoiceCosts(d: PlanData, s: PanelSetting): string {
+  const bills = (d.sources ?? []).flatMap((x) => (x.bills ?? []).map((b) => ({ ...b, source: x.name })));
+  if (!bills.length) return '';
+  const latest = new Map<string, (typeof bills)[number]>();
+  for (const b of [...bills].sort((x, y) => x.date.localeCompare(y.date) || x.ref.localeCompare(y.ref, 'en', { numeric: true }))) latest.set(b.vendor.toLowerCase(), b);
+  const total = [...latest.values()].reduce((n, b) => n + b.usd, 0);
+  const rows = [...bills].sort((x, y) => y.date.localeCompare(x.date) || x.vendor.localeCompare(y.vendor, 'en') || x.ref.localeCompare(y.ref, 'en', { numeric: true })).slice(0, opt(s, 'top', 20) * 5).map((b) => [
+    { head: 'vendor', html: esc(b.vendor) }, { head: 'bill', v: b.usd, html: usd(b.usd) }, { head: 'date', html: esc(b.date || 'not dated') }, { head: 'file', html: `<code>${esc(b.ref)}</code>` },
+  ] as Col[]);
+  return `<h4>From your invoices</h4><p class="meta"><b>${usd(total)}</b> is the latest bill of each of ${latest.size} vendor${latest.size === 1 ? '' : 's'}, read from your files. A file does not say a bill is monthly, so check before you read it as a monthly cost.</p>${rawTable(['Vendor', 'Bill', 'Date', 'File'], rows, 'invoice-costs')}`;
+}
+
+const factoryCosts: Render = (d, s) => {
+  const read = invoiceCosts(d, s);
+  if (read && !costsOf(d.settings.costs)?.vendors.length) return `<p class="meta">No bill is typed. These amounts come from the files you accepted.</p>${read}`;
+  return `${typedCosts(d, s)}${read}`;
 };
 
 const workingNow: Render = (d, s) => {

@@ -33,6 +33,7 @@ describe('the sections of the approved design', () => {
       expect(panel(html, 'approvals')).toContain('No rules yet');
       expect(panel(html, 'approvals-dashboard')).toContain('No session logs are accepted');
       expect(panel(html, 'mockups')).toContain('policyascode sources');
+      expect(panel(html, 'websites')).toContain('No website has been read');
       expect(panel(html, 'models')).toContain('no <code>models</code> section');
       expect(panel(html, 'machine')).toContain('policyascode setup --step workers');
       expect(panel(html, 'strategy')).toContain('Nothing kept from a draft yet');

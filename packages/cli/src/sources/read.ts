@@ -5,6 +5,8 @@ import { realGh } from '../plan/build/gh.js';
 import type { Env, Fetchers, GhApi, IntakeLine, Proposal } from '../plan/build/types.js';
 import { textOf } from '../plan/page/source.js';
 import { redact } from '../redact.js';
+import type { Behavior, Bill, SiteFacts } from '../plan/page/types.js';
+import { behaviorOf, LOG_DAYS, siteFacts } from './details.js';
 import type { FactorySource } from '../work/section.js';
 import { parseCsv } from './csv.js';
 import { checkPath, list, type Entry, type Places } from './places.js';
@@ -31,6 +33,10 @@ export interface Reading {
   lines: IntakeLine[];
   /** Websites the files of this source name. Offered in the next review, off. */
   websites: string[];
+  designs?: { name: string; changed: string }[];
+  bills?: Bill[];
+  site?: SiteFacts;
+  behavior?: Behavior;
   /** Why the source gave nothing or less than all of it. */
   notes: string[];
 }
@@ -82,30 +88,40 @@ function addDoc(r: Reading, ref: string, path: string, size: number): void {
 
 const TITLE_COLUMNS = ['request', 'title', 'summary', 'feedback', 'subject', 'text', 'issue', 'comment'];
 
-/** Vendor bills in a CSV: the columns vendor and usd, amount or total. */
-export function billRows(text: string): { vendor: string; usd: number }[] {
-  const [head, ...body] = parseCsv(text);
-  const names = (head ?? []).map((h) => h.trim().toLowerCase());
-  const v = names.indexOf('vendor');
-  const a = ['usd', 'amount', 'total'].map((n) => names.indexOf(n)).find((i) => i >= 0);
-  if (v < 0 || a === undefined) return [];
-  return body.flatMap((r) => {
-    const usd = Number((r[a] ?? '').replace(/[$,\s]/g, ''));
-    const vendor = (r[v] ?? '').trim().slice(0, 60);
-    return vendor && (r[a] ?? '').trim() && Number.isFinite(usd) ? [{ vendor, usd }] : [];
+/** Vendor bills in a CSV or JSON file: the fields vendor and usd, amount or total, with a date or month when there is one. */
+export function billRows(text: string, ref = ''): { vendor: string; usd: number; row: number; date: string }[] {
+  let rows: Record<string, string>[] = [];
+  if (/\.json$/i.test(ref)) rows = jsonRows(text);
+  else {
+    const [head, ...body] = parseCsv(text);
+    const names = (head ?? []).map((h) => h.trim().toLowerCase());
+    rows = body.map((cells) => Object.fromEntries(names.map((n, i) => [n, cells[i] ?? ''])));
+  }
+  return rows.flatMap((r, i) => {
+    const amount = (r.usd ?? r.amount ?? r.total ?? '').replace(/[$,\s]/g, '');
+    const vendor = (r.vendor ?? '').trim().slice(0, 60);
+    const usd = Number(amount);
+    const date = /^\d{4}-\d{2}(-\d{2})?/.exec((r.date ?? r.month ?? r.period ?? '').trim())?.[0] ?? '';
+    return vendor && amount && Number.isFinite(usd) && usd >= 0 ? [{ vendor, usd, row: i + 2, date }] : [];
   });
+}
+
+/** The objects of a JSON list, or of the first list in a JSON object, with lower case names and plain values. */
+function jsonRows(text: string): Record<string, string>[] {
+  try {
+    const v = JSON.parse(text) as unknown;
+    const all = Array.isArray(v) ? v : Object.values((v ?? {}) as object).find(Array.isArray) ?? [];
+    return (all as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').map((x) => Object.fromEntries(Object.entries(x).map(([k, val]) => [k.toLowerCase(), typeof val === 'string' || typeof val === 'number' ? String(val) : ''])));
+  } catch {
+    return [];
+  }
 }
 
 /** A CSV or JSON export: each row with a title column is a request. */
 export function exportItems(ref: string, text: string): { items: Item[]; rows: number } {
   let rows: Record<string, string>[] = [];
-  if (/\.json(:|$)/i.test(ref)) {
-    try {
-      const v = JSON.parse(text) as unknown;
-      const all = Array.isArray(v) ? v : Object.values((v ?? {}) as object).find(Array.isArray) ?? [];
-      rows = (all as unknown[]).filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').map((x) => Object.fromEntries(Object.entries(x).map(([k, val]) => [k.toLowerCase(), typeof val === 'string' || typeof val === 'number' ? String(val) : ''])));
-    } catch { rows = []; }
-  } else {
+  if (/\.json(:|$)/i.test(ref)) rows = jsonRows(text);
+  else {
     const [head, ...body] = parseCsv(text);
     const names = (head ?? []).map((h) => h.trim().toLowerCase());
     rows = body.map((cells) => Object.fromEntries(names.map((n, i) => [n, cells[i] ?? ''])));
@@ -129,7 +145,7 @@ function readPath(d: ReadDeps, s: Source, r: Reading): void {
   const st = statSync(root);
   const ref = (path: string) => (st.isDirectory() ? `${name}/${relative(root, path).split(sep).join('/')}` : name);
   if (!st.isDirectory()) {
-    if (s.kind === 'designs') r.docs.push({ ref: name, text: `changed ${day(st.mtimeMs)}` });
+    if (s.kind === 'designs') { r.docs.push({ ref: name, text: `changed ${day(st.mtimeMs)}` }); r.designs = [{ name, changed: day(st.mtimeMs) }]; }
     else if (TEXT_EXT.test(basename(root))) addDoc(r, name, root, st.size);
     else r.notes.push(`${name}: not a text file, so only its name is used`);
   } else {
@@ -143,10 +159,13 @@ function readPath(d: ReadDeps, s: Source, r: Reading): void {
     if (s.kind === 'designs') {
       // names and dates only: a screen is never opened
       for (const f of files) r.docs.push({ ref: ref(f.path), text: `changed ${day(f.mtimeMs)}` });
+      r.designs = files.map((f) => ({ name: ref(f.path), changed: day(f.mtimeMs) }));
       r.figures.push({ name: 'Screens and documents', value: String(files.length) });
     } else {
       for (const f of files) if (TEXT_EXT.test(f.name) && !LOCKS.test(f.name) && !/\.html?$/i.test(f.name)) addDoc(r, ref(f.path), f.path, f.size);
       if (files.length >= MAX_FILES) r.notes.push(`${name}: stopped at ${MAX_FILES} files`);
+      const papers = files.filter((f) => /\.(pdf|png|jpe?g|docx?|xlsx?)$/i.test(f.name) && /invoice|receipt|bill|statement/i.test(`${name}/${f.name}`)).length;
+      if (papers) r.notes.push(`${name}: ${papers} invoice file${papers === 1 ? ' is' : 's are'} not text, so no amount was read from ${papers === 1 ? 'it' : 'them'}. Save the bills as CSV (vendor, usd, date) or type them with policyascode setup --step costs`);
     }
   }
   if (s.kind === 'export') {
@@ -157,8 +176,11 @@ function readPath(d: ReadDeps, s: Source, r: Reading): void {
     }
   } else if (s.kind !== 'designs') r.figures.push({ name: 'Files read', value: String(r.docs.length) });
   if (s.kind !== 'designs') {
-    for (const doc of r.docs.filter((x) => /\.csv$/i.test(x.ref))) {
-      for (const b of billRows(doc.text)) r.figures.push({ name: `Bill from ${b.vendor} (${doc.ref})`, value: `$${b.usd.toFixed(2)}` });
+    for (const doc of r.docs.filter((x) => /\.(csv|json)$/i.test(x.ref))) {
+      for (const b of billRows(doc.text, doc.ref)) {
+        r.figures.push({ name: `Bill from ${b.vendor} (${doc.ref})`, value: `$${b.usd.toFixed(2)}` });
+        (r.bills ??= []).push({ vendor: b.vendor, usd: b.usd, ref: `${doc.ref}:${b.row}`, date: b.date });
+      }
     }
   }
 }
@@ -169,9 +191,8 @@ async function readWeb(d: ReadDeps, s: Source, r: Reading): Promise<void> {
   r.notes.push(...got.notes);
   if (!got.pages.length) return;
   r.docs = got.pages.map((p) => ({ ref: p.url, text: p.title ? `# ${p.title}\n${p.text}` : p.text }));
-  const paths = got.pages.map((p) => new URL(p.url).pathname.toLowerCase()).join(' ');
-  const missing = ['pricing', 'privacy', 'terms', 'contact'].filter((x) => !paths.includes(x));
-  r.figures.push({ name: 'Pages read', value: `${got.pages.length} of at most ${PAGE_LIMIT}` }, { name: 'Pages not found', value: missing.join(', ') || 'none' });
+  r.site = siteFacts(sourceName(s), got.pages, got.broken ?? []);
+  r.figures.push({ name: 'Pages read', value: `${got.pages.length} of at most ${PAGE_LIMIT}` }, { name: 'Pages not found', value: r.site.missing.join(', ') || 'none' });
 }
 
 function readGitHub(d: ReadDeps, s: Source, r: Reading): void {
@@ -195,19 +216,24 @@ async function readConnector(d: ReadDeps, s: Source, r: Reading, repos: string[]
   r.notes.push(...got.notes);
 }
 
-/** Session logs are counted by name. `policyascode learn` is what reads them, and only when you run it. */
+/** Session logs, read the way `policyascode learn` reads them: the sessions of this project, counted. */
 function readLogs(d: ReadDeps, s: Source, r: Reading): void {
   const checked = checkPath(d.places, s.at);
   if ('problem' in checked) { r.notes.push(`${sourceName(s)}: ${checked.problem}, so it was not read`); return; }
   let n = 0;
-  const count = (dir: string, depth: number) => {
+  const logs = (dir: string, depth: number) => {
     for (const e of list(d.places, dir)) {
-      if (e.dir && depth < MAX_DEPTH) count(e.path, depth + 1);
+      if (e.dir && depth < MAX_DEPTH) logs(e.path, depth + 1);
       else if (e.name.endsWith('.jsonl')) n++;
     }
   };
-  count(checked.path, 1);
+  logs(checked.path, 1);
   r.figures.push({ name: 'Session logs on this machine', value: String(n) });
+  const agent = s.at.includes('.codex') ? 'codex' : 'claude-code';
+  const got = behaviorOf({ agent, source: sourceName(s), root: d.places.root, home: d.places.home, today: d.today ?? new Date().toISOString().slice(0, 10) });
+  if (!got) { r.notes.push(`${sourceName(s)}: no tool call of a session in this project in the last ${LOG_DAYS} days`); return; }
+  r.behavior = got;
+  r.figures.push({ name: 'Sessions read', value: String(got.sessions) }, { name: 'Tool calls', value: String(got.calls) }, { name: 'Ran without asking', value: String(got.own) }, { name: 'You said yes', value: String(got.approved) }, { name: 'You said no', value: String(got.rejected) });
 }
 
 /** Reads every source that is on. A source that is off is not touched: no file, no process, no request. */

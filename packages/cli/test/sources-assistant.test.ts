@@ -146,8 +146,9 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(r.code).toBe(0);
     expect(existsSync(join(x.root, REQUEST_PATH))).toBe(false);
     expect(r.asked.some((k) => k.startsWith('draft.keep'))).toBe(false);
-    expect(readdirSync(join(x.root, 'openspec/changes')).every((c) => c.startsWith('from-sources-'))).toBe(true);
-    expect(readPlan(x.root)).toEqual([]);
+    expect(readdirSync(join(x.root, 'openspec/changes')).every((c) => c.startsWith('from-sources-') || c === 'launch-interview')).toBe(true);
+    // nothing is drafted; the only tasks are the person's own answers about launch and what cannot slip
+    expect(readPlan(x.root).map((t) => [t.change, t.kind])).toEqual([['launch-interview', 'owner'], ['launch-interview', 'owner']]);
   });
 
   it('fills the launch list, priorities and owners from an answers file, and says what was skipped', async () => {

@@ -58,8 +58,18 @@ function sourceRows(root: string): PlanData['sources'] {
   const read = new Map(readReadFile(root).sources.map((s) => [s.id, s]));
   return readSourcesFile(root).sources.filter((s) => s.on).map((s) => {
     const r = read.get(sourceId(s));
-    return { name: sourceName(s), kind: KIND_LABEL[s.kind], product: s.product, figures: r?.figures ?? [], notes: r?.notes ?? ['Not read yet. Run policyascode sources build.'] };
+    return { name: sourceName(s), kind: KIND_LABEL[s.kind], product: s.product, figures: r?.figures ?? [], notes: r?.notes ?? ['Not read yet. Run policyascode sources build.'], ...(r?.bills ? { bills: r.bills } : {}), ...(r?.site ? { site: r.site } : {}) };
   });
+}
+
+/** The designs and the assistant behavior of the sources that are on. A source that is off takes them with it. */
+function sourceDetails(root: string): Pick<PlanData, 'designs' | 'behavior'> {
+  if (!existsSync(join(root, SOURCES_PATH))) return {};
+  const read = new Map(readReadFile(root).sources.map((s) => [s.id, s]));
+  const on = readSourcesFile(root).sources.filter((s) => s.on);
+  const designs = on.flatMap((s) => (read.get(sourceId(s))?.designs ?? []).map((d) => ({ ...d, source: sourceName(s), product: s.product })));
+  const behavior = on.flatMap((s) => { const b = read.get(sourceId(s))?.behavior; return b ? [b] : []; });
+  return { ...(designs.length ? { designs } : {}), ...(behavior.length ? { behavior } : {}) };
 }
 
 /** Everything the page is drawn from, read from `root`. Reads files and runs `git log`; sends nothing. */
@@ -95,6 +105,7 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     ...(Object.keys(dates).length ? { dates } : {}),
     setup: { files: setupFiles(root) },
     ...(sources ? { sources } : {}),
+    ...sourceDetails(root),
     ...(answers ? { interview: QUESTIONS.map((q) => ({ label: q.label, answer: answers[q.id] ?? null })) } : {}),
     ...(strategy ? { strategy: strategy.map(({ title, lines, horizons, from }) => ({ title, lines, horizons, from })) } : {}),
   };

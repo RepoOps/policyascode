@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { Behavior, Bill, SiteFacts } from '../plan/page/types.js';
 import { decisionProposal, docProposals } from '../plan/build/local.js';
 import { PROPOSAL_MARK, readPlan } from '../plan/tasks.js';
 import { readSources, type ReadDeps, type Reading } from './read.js';
@@ -24,9 +25,32 @@ export interface ReadRecord {
   product: string;
   figures: { name: string; value: string }[];
   notes: string[];
+  designs?: { name: string; changed: string }[];
+  bills?: Bill[];
+  site?: SiteFacts;
+  behavior?: Behavior;
 }
 
 export interface ReadFile { sources: ReadRecord[]; offered: Offered[] }
+
+const list = <T>(x: unknown): T[] => (Array.isArray(x) ? x.filter((v) => v && typeof v === 'object') : []) as T[];
+const str = (x: unknown): string => (typeof x === 'string' ? x : '');
+const count = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
+const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+
+/** The designs, bills, website facts and behavior of a record, each value checked: the file is one a person can edit. */
+function details(s: Partial<ReadRecord> | undefined): Pick<ReadRecord, 'designs' | 'bills' | 'site' | 'behavior'> {
+  const designs = list<{ name: unknown; changed: unknown }>(s?.designs).map((d) => ({ name: str(d.name), changed: str(d.changed) }));
+  const bills = list<Bill>(s?.bills).map((b) => ({ vendor: str(b.vendor), usd: count(b.usd), ref: str(b.ref), date: str(b.date) }));
+  const w = s?.site;
+  const b = s?.behavior;
+  return {
+    ...(designs.length ? { designs } : {}),
+    ...(bills.length ? { bills } : {}),
+    ...(w ? { site: { site: str(w.site), offer: strings(w.offer), pages: list<{ path: unknown; title: unknown }>(w.pages).map((p) => ({ path: str(p.path), title: str(p.title) })), claims: list<{ text: unknown; page: unknown }>(w.claims).map((c) => ({ text: str(c.text), page: str(c.page) })), missing: strings(w.missing), broken: strings(w.broken) } } : {}),
+    ...(b ? { behavior: { assistant: str(b.assistant), source: str(b.source), calls: count(b.calls), own: count(b.own), approved: count(b.approved), rejected: count(b.rejected), blocked: count(b.blocked), sessions: count(b.sessions), kinds: list<Behavior['kinds'][number]>(b.kinds).map((k) => ({ kind: str(k.kind), own: count(k.own), approved: count(k.approved), rejected: count(k.rejected) })), days: list<Behavior['days'][number]>(b.days).map((d) => ({ day: str(d.day), own: count(d.own), asked: count(d.asked) })), suggestions: strings(b.suggestions) } } : {}),
+  };
+}
 
 export function readReadFile(root: string): ReadFile {
   const path = join(root, READ_PATH);
@@ -41,6 +65,7 @@ export function readReadFile(root: string): ReadFile {
         id: text(s?.id), name: text(s?.name), kind: text(s?.kind), product: text(s?.product),
         figures: (Array.isArray(s?.figures) ? s.figures : []).map((f) => ({ name: text(f?.name), value: text(f?.value) })),
         notes: (Array.isArray(s?.notes) ? s.notes : []).map(text),
+        ...details(s),
       })),
       offered: (Array.isArray(v.offered) ? v.offered : []).map((o) => ({ key: text(o?.key), source: text(o?.source), body: text(o?.body) })),
     };
@@ -175,6 +200,7 @@ export async function buildFromSources(d: ReadDeps): Promise<SourceBuild> {
 
   const record: ReadRecord[] = readings.map((r) => ({
     id: sourceId(r.source), name: sourceName(r.source), kind: KIND_LABEL[r.source.kind], product: r.source.product, figures: r.figures, notes: r.notes,
+    ...(r.designs?.length ? { designs: r.designs } : {}), ...(r.bills?.length ? { bills: r.bills } : {}), ...(r.site ? { site: r.site } : {}), ...(r.behavior ? { behavior: r.behavior } : {}),
   }));
   writeIfChanged(join(root, READ_PATH), `${JSON.stringify({ schema: READ_SCHEMA, sources: record, offered }, null, 2)}\n`);
   const websites = offerWebsites(root, readings.flatMap((r) => r.websites.map((url) => ({ url, product: r.source.product }))));

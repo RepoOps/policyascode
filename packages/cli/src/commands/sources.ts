@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { places, type Places } from '../sources/places.js';
 import { command, findSource, listLines, reviewSources, type ReviewAnswers } from '../sources/review.js';
 import { buildFromSources, buildLines } from '../sources/build.js';
+import { applyInterview } from '../sources/answers.js';
 import { interview, readInterview } from '../sources/interview.js';
 import { applyKept, draftFlow } from '../sources/plan-flow.js';
 import { readSources, type ReadDeps } from '../sources/read.js';
@@ -101,7 +102,7 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
     }
     const prompter = opts.prompter ?? (opts.answers !== undefined ? answersPrompter(answers) : consolePrompter());
     try {
-      if (opts.sub === 'interview') await interview(root, prompter);
+      if (opts.sub === 'interview') applyInterview(root, await interview(root, prompter), io.out);
       else {
         const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources);
         if (!readings.length) { io.out('No source is on, so there is nothing to draft from. Run: policyascode sources'); return 0; }

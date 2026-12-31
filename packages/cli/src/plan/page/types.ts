@@ -164,6 +164,8 @@ export interface SourceRow {
   product: string;
   figures: { name: string; value: string }[];
   notes: string[];
+  bills?: Bill[];
+  site?: SiteFacts;
 }
 
 export interface OmittedFile {
@@ -193,8 +195,33 @@ export interface Behavior {
   own: number;
   approved: number;
   rejected: number;
+  /** Stopped by the assistant's own settings, a hook or a safety check. */
+  blocked: number;
+  sessions: number;
   kinds: { kind: string; own: number; approved: number; rejected: number }[];
   days: { day: string; own: number; asked: number }[];
+  /** The reasons of the rules `learn` would suggest. */
+  suggestions: string[];
+}
+
+/** What a website source holds: its offer, its pages, the sentences that promise something and what is missing. */
+export interface SiteFacts {
+  site: string;
+  offer: string[];
+  pages: { path: string; title: string }[];
+  claims: { text: string; page: string }[];
+  missing: string[];
+  broken: string[];
+}
+
+/** One bill read from an accepted file. */
+export interface Bill {
+  vendor: string;
+  usd: number;
+  /** The file and row it came from. */
+  ref: string;
+  /** The date or month the file gives, or ''. */
+  date: string;
 }
 
 export interface PlanData {

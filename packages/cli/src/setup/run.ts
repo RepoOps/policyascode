@@ -21,6 +21,7 @@ import { COORDINATION_REPO, measureWorkers, orchestrationSection, parseLevel, re
 import { FACTORY_SCHEMA, FACTORY_SOURCES, readFactory, WORK_SCHEMA, type FactorySource } from '../work/section.js';
 import { buildFromSources, buildLines } from '../sources/build.js';
 import { places } from '../sources/places.js';
+import { applyInterview } from '../sources/answers.js';
 import { interview } from '../sources/interview.js';
 import { applyKept, draftFlow } from '../sources/plan-flow.js';
 import { reviewSources, type ReviewAnswers } from '../sources/review.js';
@@ -317,6 +318,7 @@ async function plan(c: Ctx): Promise<Outcome> {
         // written after the last question, so a run that stops part way asks again
         applyKept(root, kept, c.io);
       }
+      applyInterview(root, answers, c.io.out);
       tasks = readPlan(root);
       if (tasks.length === 0) {
         c.io.out('The plan has no accepted task yet, so the value and the ranking wait. Review the proposals, or add a source, then: policyascode setup --step plan');
