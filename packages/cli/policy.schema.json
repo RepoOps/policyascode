@@ -31,6 +31,7 @@
     "roles": { "$ref": "#/$defs/rolesSection" },
     "work": { "$ref": "#/$defs/workSection" },
     "factory": { "$ref": "#/$defs/factorySection" },
+    "orchestration": { "$ref": "#/$defs/orchestrationSection" },
     "models": { "$ref": "#/$defs/modelsSection" }
   },
   "$defs": {
@@ -93,6 +94,20 @@
         "batch_size": { "type": "integer", "minimum": 1, "maximum": 12 },
         "working_hours": { "type": "object", "additionalProperties": false, "required": ["start", "end"], "properties": { "start": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }, "end": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }, "days": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] } } } },
         "cost_ceiling_usd_per_day": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "orchestrationSection": {
+      "type": "object",
+      "title": "orchestration section",
+      "description": "The first run choice: rules only, rules and plan, or rules, plan and orchestration, and for orchestration this machine or this GitHub organization. The hub does not read it yet.",
+      "required": ["schema", "level"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "orchestration/v1" },
+        "level": { "enum": ["rules", "plan", "orchestration"] },
+        "scope": { "enum": ["machine", "organization"], "description": "Only with level orchestration." },
+        "coordination_repo": { "type": "string", "pattern": "^([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}|(https://|ssh://|git@)[^\\s]{3,200})$", "description": "owner/name on GitHub or a git URL: the repo that holds claims as git refs. Only with scope organization." },
+        "max_workers": { "type": "integer", "minimum": 1, "maximum": 12 }
       }
     },
     "factorySection": {

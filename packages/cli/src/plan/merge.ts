@@ -17,18 +17,31 @@ import { createHash } from 'node:crypto';
  * Pure: it reads and writes no file. `mergePlanTrees` in commands/plan-merge.ts does that.
  */
 
-/** The marker at the end of a task line. */
-const ID_MARK = /\s*<!--\s*id:\s*([A-Za-z0-9][A-Za-z0-9._-]{1,40})\s*-->\s*$/;
+/** The id inside a marker, like t-1a2b3c. */
+const ID_VALUE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,40}$/;
 const TASK_LINE = /^- \[( |x|X)\] (\d+(?:\.\d+)*[a-z]?)\s+/;
+
+/** Finds the marker at the end of a line by string search, not by a pattern that scans the whole line. */
+function markerAt(line: string): { start: number; id: string } | null {
+  const t = line.trimEnd();
+  if (!t.endsWith('-->')) return null;
+  const start = t.lastIndexOf('<!--');
+  if (start < 0) return null;
+  const inner = t.slice(start + 4, -3).trim();
+  if (!inner.startsWith('id:')) return null;
+  const id = inner.slice(3).trim();
+  return ID_VALUE.test(id) ? { start, id } : null;
+}
 
 /** The id a task line carries, or null. */
 export function idOfLine(line: string): string | null {
-  return ID_MARK.exec(line)?.[1] ?? null;
+  return markerAt(line)?.id ?? null;
 }
 
 /** The task text without its id marker. */
 export function withoutId(line: string): string {
-  return line.replace(ID_MARK, '');
+  const m = markerAt(line);
+  return m ? line.slice(0, m.start).trimEnd() : line;
 }
 
 export interface Block {

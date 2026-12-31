@@ -245,7 +245,7 @@ function enforceGuardrails(deps: WorkDeps, cwd: string, base: string, gs: Return
   return out;
 }
 
-async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: ReadonlySet<string> = new Set()): Promise<WorkerResult> {
+export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: ReadonlySet<string> = new Set()): Promise<WorkerResult> {
   const ref = p.task.ref;
   const branch = `worker/${slug(ref)}`;
   const dir = repoDir(o, p.repo === basename(o.root) ? '' : p.repo) ?? o.root;
