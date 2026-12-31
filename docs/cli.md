@@ -718,6 +718,39 @@ The page goes to a new folder under the system temp folder, and the command prin
 
 The [guided setup](#setup) offers the same page before the first question of a first run. The answers key is `example.open`, and it is false with `--yes`. Without a terminal or in CI the setup prints the command and opens nothing.
 
+## sources
+
+```sh
+policyascode sources                      # list what is there and choose, in a terminal
+policyascode sources list
+policyascode sources add bookly.example   # a path, owner/name, web address or connector:ci
+policyascode sources on 2 Downloads/client-feedback.csv
+policyascode sources off 2
+policyascode sources remove 3
+policyascode sources --answers answers.json
+```
+
+What your plan is built from. `sources` lists names only and opens no file, page or record: the
+project, the folders and repos beside it, its docs, package and deploy files, the GitHub remote,
+and, in your user folder, the entries of `Documents`, `Downloads`, `Design`, `Desktop`, `Code` and
+`Projects` whose names look like notes, invoices, designs, strategy or data exports. It also offers
+the Claude Code and Codex session logs and connectors. Everything is off until you say yes.
+
+In the terminal, type numbers to turn sources on or off, `add <path or address>`,
+`remove <number>`, `product <number> <name>`, `why <number>` or `done`. An answers file holds
+`{ "sources": { "add": [], "on": [], "off": [], "remove": [] } }`; a source is named by its number,
+its name or its stored place, and a name two sources share turns neither on.
+
+The answers are kept in `openspec/sources.json`. It holds places and yes or no, never a
+credential: a web address keeps no user name, query or fragment. A second run changes nothing, a
+new item is added as off, and a removed one is not offered again.
+
+Never listed or added: `.env` files, keys, certificates, password stores, files and folders named
+like a secret, what git ignores, links, network paths, and anything outside your user folder, the
+project and the folder beside it. A website named inside a file is not found here, because no file
+is opened.
+
+
 ## setup
 
 ```

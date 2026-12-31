@@ -1,7 +1,7 @@
 [
   {"id": "edit-layout", "part": "Edit layout button", "status": "next release", "markedAfter": "0.9.0", "tasks": ["wp-201 40.2", "wp-201 40.4"], "after": "nels show, and their order\">Edit layout "},
   {"id": "setup-steps", "part": "Your setup, the eleven steps", "status": "next release", "markedAfter": "0.9.0", "tasks": ["wp-201 35.1", "wp-201 35.2"], "after": " close.\"><h2>Your setup, 11 of 11 steps "},
-  {"id": "sources", "part": "Sources you accepted", "status": "planned", "tasks": ["wp-201 43.2", "wp-201 43.3", "wp-201 43.4"], "after": "pen or close.\"><h2>Sources you accepted "},
+  {"id": "sources", "part": "Sources you accepted", "status": "planned", "tasks": ["wp-201 43.2", "wp-201 43.3", "wp-201 43.4"], "note": "Listing and choosing sources (43.2, 43.3) is merged and not released. Reading them (43.4) and the panel on the page are not built.", "after": "pen or close.\"><h2>Sources you accepted "},
   {"id": "policy-file", "part": "Plumbing: POLICY.md", "status": "released", "shippedIn": "0.1.0", "cell": true, "tasks": ["wp-201 group 12"], "after": "in each repo</td><td data-label=\"State\">"},
   {"id": "agent-files", "part": "Plumbing: agent files", "status": "released", "shippedIn": "0.1.0", "cell": true, "tasks": ["wp-201 group 12"], "after": "s\">generated</td><td data-label=\"State\">"},
   {"id": "hook", "part": "Plumbing: the hook", "status": "released", "shippedIn": "0.2.0", "cell": true, "tasks": ["wp-201 group 12"], "after": " runs</td><td data-label=\"Where it runs\">inside your assistant</td><td data-label=\"State\">"},

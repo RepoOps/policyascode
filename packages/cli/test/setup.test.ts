@@ -195,7 +195,7 @@ describe('setup through the cli', () => {
     expect(await main(['setup', '--yes', '--no-pr', '--cwd', dir, '--repo-only'], io, { github: gh('alice', PEOPLE), setup: { open: () => undefined, ...seams } })).toBe(0);
     expect(o.join('\n')).toContain('Setup finished');
     expect(await main(['build', '--step', 'x'], io)).toBe(1);
-    expect(o.join('\n')).toContain('--answers and --step work with setup');
+    expect(o.join('\n')).toContain('--step with setup');
   });
 });
 

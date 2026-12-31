@@ -83,6 +83,12 @@ Commands:
               under the system temp folder; --out <file> sets the place, and a file that is not the
               example is never replaced. --no-open only writes it, and it is never opened without a
               terminal or in CI. No network, no account.
+  sources     What the plan is built from. Lists folders, files, repos, websites, designs, strategy
+              notes, data exports, session logs and connectors by name only, all off. Turn on what
+              may be used, add what was not found and remove what you do not want. Writes
+              openspec/sources.json, which holds no credential. Never lists .env files, keys,
+              password stores or ignored files. sources list, add <what>, on <n>, off <n>,
+              remove <n>. --answers <file> (JSON, sources.on, add, off, remove) asks nothing.
   doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
               also lists each setup step as done, skipped or not started, and each panel of the master
               plan page as full or empty with the command that fills it.
@@ -285,7 +291,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'example', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -302,6 +308,8 @@ export interface MainDeps {
   setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'env' | 'today' | 'machine' | 'fetchers' | 'work'>;
   /** example: the browser opener, whether there is a terminal, and the environment. */
   example?: Pick<ExampleOptions, 'open' | 'tty' | 'env'>;
+  /** sources: the user folder, the git reads and a prompter, so a test stays in its own folder. */
+  sources?: Pick<import('./commands/sources.js').SourcesOptions, 'prompter' | 'places' | 'tty' | 'env'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
   onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
 }
@@ -433,7 +441,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')))) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -466,7 +474,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --check works with update');
     return 1;
   }
-  if (values.yes && command !== 'update' && command !== 'migrate' && command !== 'setup') {
+  if (values.yes && command !== 'update' && command !== 'migrate' && command !== 'setup' && command !== 'sources') {
     io.err('error: --yes works with update and migrate, and with setup');
     return 1;
   }
@@ -519,8 +527,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: build --managed writes the Claude Code and Codex managed files only; --target, --hook-command, --hook-fail-open and --cursor-hook do not apply');
     return 1;
   }
-  if ((values.answers !== undefined || values.step !== undefined) && command !== 'setup') {
-    io.err('error: --answers and --step work with setup');
+  if ((values.answers !== undefined && command !== 'setup' && command !== 'sources') || (values.step !== undefined && command !== 'setup')) {
+    io.err('error: --answers works with setup and sources, and --step with setup');
     return 1;
   }
   if (values['no-open'] && command !== 'example') {
@@ -734,6 +742,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         ...(values['no-pr'] ? { noPr: true } : {}), ...(values.answers !== undefined ? { answers: values.answers } : {}), ...(values.step !== undefined ? { step: values.step } : {}),
         ...(deps.github ? { github: deps.github } : {}), ...(deps.pulls ? { pulls: deps.pulls } : {}), ...(deps.setup ?? {}),
       });
+    }
+    case 'sources': {
+      const { sourcesCommand, SOURCE_SUBS } = await import('./commands/sources.js');
+      const sub = (positionals[1] ?? 'review') as (typeof SOURCE_SUBS)[number];
+      if (!SOURCE_SUBS.includes(sub)) {
+        io.err(`error: sources takes ${SOURCE_SUBS.join(', ')}, or no word to review them`);
+        return 1;
+      }
+      return sourcesCommand({ ...opts, sub, args: positionals.slice(2), yes: Boolean(values.yes), ...(values.answers !== undefined ? { answers: values.answers } : {}), ...(deps.sources ?? {}) });
     }
     case 'roles': {
       const sub = positionals[1] ?? 'list';
