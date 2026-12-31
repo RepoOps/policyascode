@@ -140,7 +140,7 @@ export interface SourceBuild {
 export async function buildFromSources(d: ReadDeps): Promise<SourceBuild> {
   const root = d.places.root;
   const file = readSourcesFile(root);
-  const readings = await readSources(d, file.sources);
+  const readings = await readSources(d, file.sources, file.removed);
   const on = new Set(file.sources.filter((s) => s.on).map(sourceId));
   const before = readReadFile(root);
   const gone = before.offered.filter((o) => !on.has(o.source));

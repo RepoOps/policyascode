@@ -751,6 +751,11 @@ In the terminal, type numbers to turn sources on or off, `add <path or address>`
 `{ "sources": { "add": [], "on": [], "off": [], "remove": [] } }`; a source is named by its number,
 its name or its stored place, and a name two sources share turns neither on.
 
+A file or folder that has its own line is read only when that line is on: a folder, repo or project
+that holds it passes over it, so a no to `package.json` holds while the project is on. A folder or
+repo also passes over task files that are still proposals, this project's `openspec/changes` task
+files and the files the setup writes under `openspec/`.
+
 The answers are kept in `openspec/sources.json`. It holds places and yes or no, never a
 credential: a web address keeps no user name, query or fragment. A second run changes nothing, a
 new item is added as off, and a removed one is not offered again.
@@ -887,9 +892,9 @@ changed outside the questions; when one did, it refuses and asks the person (`ou
 asked about at the end, and in a repo set up this way `work up` and `work run --go` refuse without
 a yes (`--answer workers.start=yes` allows them later).
 
-The package cannot see the chat: it trusts your assistant to pass back what you said. Claude Code:
-the flow is tested with a scripted stand-in, not yet with the model itself. Codex, Cursor and
-Copilot: not tested.
+The package cannot see the chat: it trusts your assistant to pass back what you said. In this mode
+every new file is printed whole, not cut at 12 lines. Claude Code: tested with the model itself
+(Sonnet, headless) up to the finished page on 2026-12-31. Codex, Cursor and Copilot: not tested.
 
 ## doctor
 

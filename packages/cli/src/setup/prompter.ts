@@ -16,6 +16,8 @@ export interface Prompter {
   ask(key: string, question: string, def: string): Promise<string>;
   close?(): void;
   /** Drops a stored answer, so the question is asked again. Only the assistant prompter keeps answers. */
+  /** What the person has already said to a question, when answers are kept. */
+  said?(key: string): string | undefined;
   forget?(key: string): void;
 }
 

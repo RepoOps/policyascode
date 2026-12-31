@@ -62,6 +62,8 @@ export function discover(p: Places, o: DiscoverOptions = {}): Found {
     if (e.dir && /^docs?$/i.test(e.name)) addPath('folder', e.path, here);
     else if (e.dir && DESIGNS.test(e.name)) addPath('designs', e.path, here);
     else if (e.dir && STRATEGY.test(e.name)) addPath('strategy', e.path, here);
+    else if (e.dir && NOTES.test(e.name)) addPath('folder', e.path, here);
+    else if (!e.dir && DATA_FILE.test(e.name) && EXPORT_NAME.test(e.name)) addPath('export', e.path, here);
     else if (!e.dir && SERVICE_FILES.test(e.name)) addPath('file', e.path, here);
     else if (!e.dir && STRATEGY.test(e.name) && TEXT_FILE.test(e.name)) addPath('strategy', e.path, here);
   }

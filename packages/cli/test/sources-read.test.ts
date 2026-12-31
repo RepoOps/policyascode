@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
 import type { GhApi } from '../src/plan/build/types.js';
+import { PROPOSAL_MARK } from '../src/plan/tasks.js';
 import { exportItems, readSources } from '../src/sources/read.js';
 import { parseCsv } from '../src/sources/csv.js';
 import { readSourcesFile } from '../src/sources/store.js';
@@ -54,14 +55,30 @@ describe('readers', () => {
     put(w.home, '.claude/projects/p/a.jsonl', 'SENTINEL-LOG\n');
     const r = await readSources({ places: w.places, gh: fakeGh() }, [on('repo', '.'), on('folder', '~/Documents/pantry-notes'), on('file', './package.json'), on('export', '~/Downloads/client-feedback.csv'), on('designs', '~/Design/bookly-screens'), on('logs', '~/.claude/projects'), on('repo', 'github:rivera/bookly'), on('folder', '~/Documents/invoices')]);
     const by = new Map(r.map((x) => [x.source.at, x]));
-    expect(by.get('.')!.docs.map((d) => d.ref).sort()).toEqual(['this project/README.md', 'this project/docs/notes.md', 'this project/package.json']);
-    expect(by.get('.')!.websites).toEqual(['https://bookly.example']);
+    expect(by.get('.')!.docs.map((d) => d.ref).sort()).toEqual(['this project/README.md', 'this project/docs/notes.md']);
+    // package.json has its own line, so it is read as itself and not a second time by the repo
+    expect(by.get('./package.json')!.websites).toEqual(['https://bookly.example']);
     expect(by.get('~/Downloads/client-feedback.csv')!.items).toEqual([{ ref: 'Downloads/client-feedback.csv:2', title: 'Export to calendar', product: 'Bookly' }]);
     expect(by.get('~/Design/bookly-screens')!.docs[0]!.text).toMatch(/^changed \d{4}-/);
     expect(by.get('~/.claude/projects')!.figures).toEqual([{ name: 'Session logs on this machine', value: '1' }]);
     expect(by.get('github:rivera/bookly')!.items[0]!.ref).toBe('gh issue rivera/bookly#41');
     expect(by.get('~/Documents/invoices')!.figures).toContainEqual({ name: 'Bill from Host (Documents/invoices/jan.csv)', value: '$12.00' });
     expect(JSON.stringify(r)).not.toMatch(/SENTINEL|sk-ant-abcdefgh/);
+  });
+
+  it('passes over a source that is off or removed, a proposal and the files the package writes', async () => {
+    const w = ws();
+    put(w.root, 'openspec/changes/mine/tasks.md', '- [ ] 1.1 Agent: already in the plan\n');
+    put(w.root, 'openspec/sources.json', '{}');
+    put(w.root, 'openspec/notes.md', 'a page a person wrote');
+    put(w.root, 'docs/draft.md', `${PROPOSAL_MARK}\n- [ ] 1.1 Agent: offered once\n`);
+    const refs = async (sources: Source[], removed: string[] = []) => (await readSources({ places: w.places }, sources, removed))[0]!.docs.map((d) => d.ref).sort();
+    const all = ['this project/README.md', 'this project/docs/notes.md', 'this project/openspec/notes.md', 'this project/package.json'];
+    expect(await refs([on('repo', '.')])).toEqual(all);
+    const rest = all.filter((r) => !r.endsWith('package.json'));
+    expect(await refs([on('repo', '.'), { ...on('file', './package.json'), on: false }])).toEqual(rest);
+    expect(await refs([on('repo', '.')], ['file:./package.json'])).toEqual(rest);
+    expect(await refs([on('repo', '.'), { ...on('folder', './docs'), on: false }])).not.toContain('this project/docs/notes.md');
   });
 
   it('follows no link out of an accepted folder', async () => {
