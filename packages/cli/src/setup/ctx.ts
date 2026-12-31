@@ -36,6 +36,8 @@ export interface SetupOptions extends CommandOptions {
   places?: Partial<Omit<Places, 'root'>>;
   reader?: Pick<ReadDeps, 'gh' | 'web' | 'fetchers' | 'today'>;
   reviewAnswers?: ReviewAnswers;
+  /** True when the person's assistant runs the setup: the sources are asked by name, and the draft is written during the run. */
+  assistant?: boolean;
   /** next: where the hook settings are read and how a hook is timed. Left out, this machine. */
   hooks?: import('../work/hooks.js').HookPlaces & { run?: import('../work/hooks.js').HookRunner };
 }

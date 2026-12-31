@@ -15,6 +15,8 @@ export interface ReviewOptions {
   nonInteractive?: boolean;
   /** Answers given by name in a file: on, off, add and remove lists. */
   answers?: ReviewAnswers;
+  /** Asked after the list is shown: the answers to apply. */
+  choose?: () => Promise<ReviewAnswers>;
   env?: Record<string, string | undefined>;
 }
 
@@ -135,6 +137,11 @@ export async function reviewSources(o: ReviewOptions): Promise<Reviewed> {
   if (!first && fresh.length) io.out(`${fresh.length} new item${fresh.length === 1 ? ' is' : 's are'} off until you turn ${fresh.length === 1 ? 'it' : 'them'} on: ${fresh.map(sourceName).join(', ')}.`);
   io.out('');
   if (o.answers) applyAnswers(p, file, o.answers, (s) => io.out(s));
+  if (o.choose) {
+    // the list is kept before the question, so the numbers the person answers with stay the same
+    writeSourcesFile(p.root, file);
+    applyAnswers(p, file, await o.choose(), (s) => io.out(s));
+  }
   if (!o.nonInteractive) {
     io.out(HELP_LINE);
     for (;;) {

@@ -730,6 +730,8 @@ policyascode sources remove 3
 policyascode sources --answers answers.json
 policyascode sources read                 # open what is on and say what each gave
 policyascode sources build                # and write the proposals
+policyascode sources interview            # six questions, each may be skipped
+policyascode sources draft                # ask your assistant for a draft, then keep or leave each part
 ```
 
 What your plan is built from. `sources` lists names only and opens no file, page or record: the
@@ -791,10 +793,38 @@ Run it again at any time. A line that was offered is not offered twice, a line y
 as you wrote it, a source you turn off or remove takes its figures and its unchanged proposals with
 it, and a file you accepted is left as it is; new lines then go to `from-sources-<product>-2`.
 
+### The interview
+
+Six questions: `building`, `for_whom`, `launched`, `cannot_slip`, `who` and `ranking`. Skip any.
+They are kept in `openspec/interview.json` and drawn in the page's `interview` panel, where a
+skipped one says not filled in. In an answers file they are `{ "interview": { "launched": "..." } }`.
+
+### Drafting with your own assistant
+
+The package calls no model. `sources draft` (and the plan step of the setup) first says that what
+is read is sent to your assistant's model provider, and after a yes writes
+`.policyascode/draft/request.md`: the rules of the answer, your interview answers, and each
+accepted source fenced off as data, with secrets taken out. The folder ignores itself in git. Your
+assistant writes `.policyascode/draft/draft.json`:
+
+```json
+{ "schema": "policyascode-draft/v1", "parts": [
+  { "id": "checkout", "type": "change", "title": "A checkout that works", "product": "Shop",
+    "tasks": [{ "who": "Agent", "text": "Build the checkout" }], "from": ["file:./README.md"] } ] }
+```
+
+`type` is `change` or `launch` (with `tasks`, each optionally `blocked_by`), or `strategy` or
+`owners` (with `lines`, and `horizons` for strategy). `from` holds ids of accepted sources, or
+`interview`. The draft is refused whole when a part names anything else or has a key not listed
+here, so it cannot turn on a source, a hook or a worker. Then each part is shown and you answer
+`yes`, `edit` or `no`; only a yes joins the plan. Kept changes and launch lists are written as task
+files with their sources, and strategy and owners to `openspec/strategy.json`.
+
 ## setup
 
 ```
 policyascode setup [--step <name>] [--yes] [--answers <file>] [--no-pr] [--repo-only] [--cwd <dir>]
+policyascode setup --assistant [--answer <key>=<value>] | --prompt
 npx policyascode            (in a repo with no POLICY.md, at a terminal)
 ```
 
@@ -829,7 +859,31 @@ With no command, `policyascode` starts the setup when there is no POLICY.md (or 
 }
 ```
 
-The keys are `example.open` (open the [example](#example) before the first question; false with `--yes`), `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (false with `--yes`), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
+The keys are `example.open` (open the [example](#example) before the first question; false with `--yes`), `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `interview.<question>`, `draft.consent` (false), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (false with `--yes`), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
+
+### Setup with your assistant
+
+```sh
+policyascode setup --prompt                                  # print the text to paste
+policyascode setup --assistant                               # the next step and one question
+policyascode setup --assistant --answer sources.on="README.md; add bookly.example"
+```
+
+Paste the prompt into your coding assistant in the project folder. Each run of
+`setup --assistant` does what it can, prints one question for the person and stops. An answer
+counts only for the question just asked. A source turns on only when it is named (there is no
+"all"), each change to a file is shown before its yes, and writing the agent files (which adds the
+hook) is its own question. Nothing takes a default on its own, except going on to the next step.
+
+The package keeps the answers in `.policyascode/assistant.json`. At the start of each run it checks
+that no source was turned on, no task file was accepted or changed and no hook or settings file
+changed outside the questions; when one did, it refuses and asks the person (`outside`). Workers are
+asked about at the end, and in a repo set up this way `work up` and `work run --go` refuse without
+a yes (`--answer workers.start=yes` allows them later).
+
+The package cannot see the chat: it trusts your assistant to pass back what you said. Claude Code:
+the flow is tested with a scripted stand-in, not yet with the model itself. Codex, Cursor and
+Copilot: not tested.
 
 ## doctor
 

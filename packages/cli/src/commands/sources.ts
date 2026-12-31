@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { places, type Places } from '../sources/places.js';
 import { command, findSource, listLines, reviewSources, type ReviewAnswers } from '../sources/review.js';
 import { buildFromSources, buildLines } from '../sources/build.js';
+import { interview, readInterview } from '../sources/interview.js';
+import { applyKept, draftFlow } from '../sources/plan-flow.js';
 import { readSources, type ReadDeps } from '../sources/read.js';
 import { offerWebsites, readSourcesFile, SOURCES_PATH, writeSourcesFile } from '../sources/store.js';
 import { sourceName, type Source } from '../sources/types.js';
@@ -10,7 +12,7 @@ import { answersPrompter, consolePrompter, SetupStopped, type Prompter } from '.
 import { planRoot } from './plan.js';
 import type { CommandOptions } from './shared.js';
 
-export const SOURCE_SUBS = ['review', 'list', 'add', 'on', 'off', 'remove', 'read', 'build'] as const;
+export const SOURCE_SUBS = ['review', 'list', 'add', 'on', 'off', 'remove', 'read', 'build', 'interview', 'draft'] as const;
 export type SourceSub = (typeof SOURCE_SUBS)[number];
 
 export interface SourcesOptions extends CommandOptions {
@@ -84,6 +86,33 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
   if (opts.sub === 'list') {
     if (!file.sources.length) io.out(`No sources yet (${SOURCES_PATH}). Run: policyascode sources`);
     for (const l of listLines(file.sources)) io.out(l);
+    return 0;
+  }
+  if (opts.sub === 'interview' || opts.sub === 'draft') {
+    const tty = opts.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+    let answers: Record<string, unknown> = {};
+    if (opts.answers !== undefined) {
+      const got = readAnswers(opts.cwd, opts.answers);
+      if (typeof got === 'string') { io.err(`error: ${got}`); return 1; }
+      answers = got;
+    } else if (!opts.prompter && !tty) {
+      io.err(`error: sources ${opts.sub} asks questions, and there is no terminal. Give --answers <file>.`);
+      return 1;
+    }
+    const prompter = opts.prompter ?? (opts.answers !== undefined ? answersPrompter(answers) : consolePrompter());
+    try {
+      if (opts.sub === 'interview') await interview(root, prompter);
+      else {
+        const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources);
+        if (!readings.length) { io.out('No source is on, so there is nothing to draft from. Run: policyascode sources'); return 0; }
+        applyKept(root, await draftFlow({ root, prompter, io, readings, answers: readInterview(root) ?? {}, assistant: false, again: 'policyascode sources draft' }), io);
+      }
+    } catch (e) {
+      if (!(e instanceof SetupStopped)) throw e;
+      io.out('Stopped.');
+    } finally {
+      prompter.close?.();
+    }
     return 0;
   }
   if (opts.sub === 'build') {

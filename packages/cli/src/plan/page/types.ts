@@ -187,6 +187,10 @@ export interface PlanData {
   settings: PlanSettings;
   /** The accepted sources and what each gave. Present only when the plan has an openspec/sources.json. */
   sources?: SourceRow[];
+  /** The setup interview, by question. Present only when the plan has an openspec/interview.json. */
+  interview?: { label: string; answer: string | null }[];
+  /** The strategy and owner parts a person kept from a draft. */
+  strategy?: { title: string; lines: string[]; horizons: string[]; from: string }[];
   /** Who is working on what at build time. Present only when the build took a snapshot (`plan page --claims`). */
   claims?: ClaimsSnapshot;
   /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
