@@ -12,7 +12,7 @@ documentation, read on 2026-12-31, and tested with sample hook input. Where the 
 says nothing, this page says so.
 
 Do not point the Claude Code hook of version 0.9.0 or earlier at Droid. Droid names its tools
-`Execute`, `Create`, `FetchUrl` and `<server>___<tool>`, and that hook lets those calls through.
+`Execute`, `Create`, `FetchUrl` and, for MCP, `<server>__<tool>`, and that hook lets those calls through.
 From the next release, `hook claude-code` hands a Droid call to the Droid adapter.
 
 ## What the hook is for
@@ -97,8 +97,12 @@ hook reads more than one field, and denies when it finds none.
 | `LS`, `Grep`, `Glob` | `file.read` for the folders and file filters named |
 | `FetchUrl` | `web.fetch` |
 | `WebSearch` | `web.search` |
-| `<server>___<tool>` | `mcp.<server>.<tool>` |
+| `<server>__<tool>` or `<server>___<tool>` | `mcp.<server>.<tool>` |
 | `Task`, `TaskOutput`, `TaskStop`, `TodoWrite`, `AskUser`, `ExitSpecMode`, `Skill`, `ToolSearch`, `Script`, `WaitForScript`, `ReadTask`, `ListTasks` | None. They pass |
+
+Factory documents `<server>___<tool>`; Droid 1.44.1 sends `<server>__<tool>`, seen live on
+2026-12-31. The hook reads both. A name that can be read more than one way is checked every way,
+and the strictest rule decides.
 
 `Script` runs a program that calls tools. Factory documents that each of those calls reaches
 `PreToolUse`. It does not say what else the program can do, so that is untested. `Task` starts

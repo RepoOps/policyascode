@@ -22,13 +22,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
-import { explain } from '../explain.js';
 import { evaluate, globToRegExp, matchAction, parseExpr, type Expr } from '../eval/index.js';
 import { packageRoot } from '../version.js';
 import { CONFIG_FILES } from '../config/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
-import type { Decision, MergedPolicy } from '../types.js';
+import type { Decision, MergedPolicy, MergedRule } from '../types.js';
 import { STRICTNESS } from '../types.js';
 import { defaultCaseInsensitive, expandBraces, gitPush, simpleCommands, type Copy, type GitCheck } from './shell.js';
 
@@ -295,12 +294,9 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     out.push({ action: `droid.tool.${key}`, args: { tool: name }, dir: cwd, closed: true });
     return out;
   }
-  // mcp__<server>__<tool> (Claude Code, Codex), or <server>___<tool> (Factory Droid).
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool) ?? /^(.+?)___(.+)$/.exec(tool);
-  if (mcp) {
-    const seg = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
-    const server = mcp[1]!;
-    const name = mcp[2]!;
+  // Each way the name reads is checked as its own action, so the strictest rule over all of them decides.
+  const seg = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
+  for (const [server, name] of mcpReadings(tool)) {
     out.push({ action: `mcp.${seg(server)}.${seg(name)}`, args: { server, tool: name, input: ti } });
     // Plugin servers are named plugin_<plugin>_<server>. Names can hold "_", so try each split:
     // a rule on mcp.github.* also covers mcp__plugin_github_github__create_issue.
@@ -310,6 +306,27 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
         const s = parts.slice(i).join('_');
         out.push({ action: `mcp.${seg(s)}.${seg(name)}`, args: { server: s, tool: name, input: ti } });
       }
+    }
+  }
+  return out;
+}
+
+const MAX_READINGS = 24;
+
+/**
+ * The server and tool an MCP tool name can stand for. Claude Code and Codex send mcp__<server>__<tool>. Factory documents
+ * <server>___<tool> and Droid 1.44.1 sends <server>__<tool>, and either part may hold "_", so such a name can read more than one
+ * way: every way is returned, for the caller to hold to the strictest rule.
+ */
+export function mcpReadings(tool: string): Array<[string, string]> {
+  const prefixed = /^mcp__(.+?)__(.+)$/.exec(tool);
+  if (prefixed) return [[prefixed[1]!, prefixed[2]!]];
+  const out: Array<[string, string]> = [];
+  for (let i = tool.indexOf('__', 1); i > 0 && out.length < MAX_READINGS; i = tool.indexOf('__', i + 1)) {
+    for (const width of [3, 2]) {
+      if (width === 3 && tool[i + 2] !== '_') continue;
+      const name = tool.slice(i + width);
+      if (name) out.push([tool.slice(0, i), name]);
     }
   }
   return out;
@@ -1081,7 +1098,7 @@ function samplesFor(policy: MergedPolicy, action: string, patternRel: string): s
 
 function output(v: Match): HookVerdict {
   const { decision: d, args, loaded, action } = v;
-  const why = d.matched ? summary(explain(loaded.policy, { action: action.action, args, ...(v.env ? { env: v.env } : {}) }).reason) : '';
+  const why = d.matched ? whyOf(d.matched) : '';
   const what = `${action.action} ${describe(args)}`;
   const how = action.uncertainBranch
     ? ' The command does not say which branch it pushes, so it was checked against each branch the policy names.'
@@ -1112,9 +1129,21 @@ function describe(args: Record<string, unknown>): string {
   return parts.length ? `(${parts.join(', ')})` : '';
 }
 
-/** The section prose, without its heading, cut to a few hundred characters. */
-function summary(reason: string): string {
-  const text = reason
+/**
+ * The words a refusal carries: the matched rule's own note, else the text of its section, said to be the section's. A section holds
+ * several rules, and its text is not all about the one that matched.
+ */
+function whyOf(rule: MergedRule): string {
+  if (rule.note) return summary(rule.note);
+  const text = summary(rule.section.prose);
+  if (!text) return '';
+  const name = rule.section.heading ? ` "${rule.section.heading}"` : '';
+  return `The note of its POLICY.md section${name}, which is about the whole section and not this rule alone: ${text}`;
+}
+
+/** Text without its headings, on one line, cut to a few hundred characters. */
+function summary(value: string): string {
+  const text = value
     .split('\n')
     .filter((l) => !/^#{1,6}\s/.test(l))
     .join(' ')
