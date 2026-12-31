@@ -187,8 +187,8 @@ Options:
                      it out of your shell history.
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
-                     for Anthropic; OpenAI needs --model)
-  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures and outcomes: runs from the last n days; work focus: tasks added in the last n days (default 30)
+                     for Anthropic; OpenAI needs --model); work probe: the model to test the model flag with
+  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures, outcomes and quality: runs from the last n days; work focus: tasks added in the last n days (default 30)
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
@@ -307,7 +307,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && positionals.length === 2) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && positionals[1] === 'probe'))) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -315,8 +315,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --check works with update');
     return 1;
   }
-  if ((values.provider !== undefined || values.model !== undefined) && command !== 'say') {
-    io.err('error: --provider and --model work with say');
+  if ((values.provider !== undefined && command !== 'say') || (values.model !== undefined && command !== 'say' && command !== 'work')) {
+    io.err('error: --provider works with say, and --model works with say and work probe');
     return 1;
   }
   if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox' && command !== 'next') {
@@ -546,12 +546,16 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor') {
-        io.err('error: work takes plan, run, prompt, record, measures, outcomes, focus or floor');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor') {
+        io.err('error: work takes plan, run, prompt, record, measures, quality, probe, outcomes, focus or floor');
+        return 1;
+      }
+      if (values.model !== undefined && sub !== 'probe') {
+        io.err('error: --model works with work probe');
         return 1;
       }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
