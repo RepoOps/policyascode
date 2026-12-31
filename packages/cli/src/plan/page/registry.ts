@@ -57,8 +57,8 @@ export const REGISTRY: readonly PanelDef[] = [
   def('factory-costs', 2, { visible: true, title: 'What you pay each vendor', section: 'factory', place: 'half', options: { top: 20, columns: 'Vendor,Bill a month,Source,Label', sort: '' } }, TABLE, ['costs'], ['typed-labels']),
   def('changes', 1, { visible: true, title: 'Every change, with its tasks', section: 'plan', place: 'full', options: { openOnly: false } }, { openOnly: { type: 'boolean', help: 'leave out done tasks' } }, ['tasks', 'changes']),
   def('working-now', 1, { visible: true, title: 'Being worked on now', section: 'readiness', place: 'full', options: { top: 20, columns: 'Task,What,Session,Repo,Branch,Last heartbeat', sort: '' } }, TABLE, ['claims']),
-  def('sources', 2, { visible: true, title: 'What this plan is built from', section: 'readiness', place: 'full', options: {} }, {}, ['sources']),
-  def('interview', 2, { visible: true, title: 'Launch, priorities and who does what', section: 'readiness', place: 'full', options: {} }, {}, ['interview']),
+  def('sources', 2, { visible: true, title: 'What this plan is built from', section: 'setup', place: 'full', options: {} }, {}, ['sources']),
+  def('interview', 2, { visible: true, title: 'Launch, priorities and who does what', section: 'setup', place: 'full', options: {} }, {}, ['interview']),
   def('strategy', 2, { visible: true, title: 'Strategy and horizons', section: 'plan', place: 'full', options: {} }, {}, ['strategy']),
 ];
 

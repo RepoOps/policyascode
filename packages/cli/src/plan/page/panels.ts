@@ -48,14 +48,19 @@ const summaryBody: Render = (d) => {
   const p = priority(d.tasks);
   if (!p.total) return empty('The plan has no tasks yet.');
   const pct = Math.round((p.done / p.total) * 100);
+  const whole = d.changes.filter((c) => d.tasks.some((t) => t.change === c.id) && d.tasks.every((t) => t.change !== c.id || t.done)).length;
+  const open = d.tasks.filter((t) => !t.done);
   return `<div class="tiles">${[
+    tile(n0(d.changes.length), 'changes', 'Folders under openspec/changes/ with a task list.'),
+    tile(n0(whole), 'changes with every task done'),
     tile(`${n0(p.done)} of ${n0(p.total)}`, `tasks done (${pct}%)`, 'Done tasks over all tasks, from the ticks in openspec/changes/*/tasks.md.'),
     tile(n0(p.open), 'tasks open'),
+    tile(n0(open.filter((t) => t.kind === 'operator').length), 'open operator steps agents run'),
+    tile(n0(open.filter((t) => t.kind === 'owner').length), 'open steps only the owner can take'),
     tile(n0(p.ready), 'open agent tasks ready', 'Nothing written in the plan holds them back.'),
     tile(n0(p.waiting), 'held back by a written wait'),
-    tile(n0(p.people), 'for a person (owner or operator)'),
     tile(n0(p.dependenciesWritten), 'dependencies written', 'Only waits written in the task text are counted, so the ranking undercounts.'),
-  ].join('')}</div>${d.commit ? `<p class="meta">Built from commit <code>${esc(d.commit.sha)}</code> (${esc(d.commit.subject)}), ${when(d.commit.at)}.</p>` : '<p class="meta">Not built from a git commit: this folder has no history.</p>'}`;
+  ].join('')}</div>`;
 };
 
 const burndownPanel: Render = (d, s) => {
@@ -92,7 +97,7 @@ const forAPerson: Render = (d, s) => {
 <h3>Biggest sittings</h3>${rawTable(['Where', 'Kind', 'Open tasks', 'Frees'], sit, 'sittings')}`;
 };
 
-const NO_FACTORY = 'No factory record yet. Workers write <code>openspec/factory/runs.jsonl</code>, one line per run; until a worker has run, this panel has nothing to show.';
+const NO_FACTORY = 'No factory record yet. Workers write `openspec/factory/runs.jsonl`, one line per run; until a worker has run, this panel has nothing to show.';
 
 const factorySummary: Render = (d, s) => {
   const f = summarize(d.factory.runs, opt(s, 'window', 7));
@@ -129,7 +134,7 @@ const factoryRuns: Render = (d, s) => {
 };
 
 const factoryMeasures: Render = (d, s) => {
-  if (!d.factory.measures) return empty('No measures yet. Put named figures in <code>openspec/factory/measures.json</code> and they show here.');
+  if (!d.factory.measures) return empty('No measures yet. Put named figures in `openspec/factory/measures.json` and they show here.');
   return tbl(s, ['Measure', 'Value'], Object.entries(d.factory.measures).map(([k, v]) => [{ head: 'm', html: esc(k) }, { head: 'v', html: esc(v) }] as Col[]), 'factory-measures');
 };
 
@@ -147,7 +152,7 @@ export function limitsNotice(): string {
 const factoryTuning: Render = (d, s) => {
   const learner = d.factory.learner ?? [];
   const notice = tunerIsOn(d.factory) ? limitsNotice() : '';
-  if (!d.factory.tuning.length && !learner.length) return `${notice}${empty('No tuning log yet. Changes a tuner suggests go in <code>openspec/factory/tuning.jsonl</code>.')}`;
+  if (!d.factory.tuning.length && !learner.length) return `${notice}${empty('No tuning log yet. Changes a tuner suggests go in `openspec/factory/tuning.jsonl`.')}`;
   type Row = { at: string; cells: Col[]; key: string };
   const steps: Row[] = d.factory.tuning.map((t) => ({ at: t.at, key: t.change, cells: [
     { head: 'when', v: Date.parse(t.at), html: when(t.at) }, { head: 'change', html: inline(t.change) }, { head: 'kept', html: t.step ?? (t.kept ? 'kept' : 'reverted') }, { head: 'note', html: inline(t.note) },
@@ -177,7 +182,7 @@ const factoryCosts: Render = (d, s) => {
 };
 
 const workingNow: Render = (d, s) => {
-  if (!d.claims) return empty('This build took no snapshot of the claims. Build with <code>policyascode plan page --claims</code> to list what is being worked on now.');
+  if (!d.claims) return empty('This build took no snapshot of the claims. Build with `policyascode plan page --claims` to list what is being worked on now.');
   const c = d.claims;
   const head = `<p class="meta">Snapshot of the claims at ${when(c.at)} (${esc(c.source)}). It is a picture from build time and goes stale; the claims are never committed as files.</p>`;
   if (!c.rows.length) return `${head}${empty('No session held a claim at that time.')}`;
@@ -189,13 +194,16 @@ const workingNow: Render = (d, s) => {
 };
 
 const changes: Render = (d, s) => {
-  if (!d.changes.length) return empty('No change folder holds a task list. Expected <code>openspec/changes/&lt;change&gt;/tasks.md</code>.');
+  if (!d.changes.length) return empty('No change folder holds a task list. Expected `openspec/changes/<change>/tasks.md`.');
   const openOnly = s.options.openOnly === true;
-  return d.changes.map((c) => {
+  const tools = '<div class="tools"><label for="q" class="sr">Filter changes</label><input id="q" type="search" placeholder="Filter by id, title or task text"><label><input id="openOnly" type="checkbox"> Open tasks only</label><button type="button" id="expand">Open all</button><button type="button" id="collapse">Close all</button></div>';
+  return tools + d.changes.map((c) => {
     const ts = d.tasks.filter((t) => t.change === c.id);
     const done = ts.filter((t) => t.done).length;
+    const state = done === ts.length ? 'done' : done ? 'part' : 'todo';
+    const word = state === 'done' ? 'Done' : state === 'part' ? 'In progress' : 'Not started';
     const shown = openOnly ? ts.filter((t) => !t.done) : ts;
-    return `<details id="${esc(c.id)}"><summary>${esc(c.title)} <span class="meta">${done} of ${ts.length} done</span></summary><ul class="tasks">${shown.map((t) => `<li class="${t.done ? 'done' : 'open'}"><span class="box">${t.done ? '&#10003;' : ''}</span><span><b>${esc(t.num)}</b> ${inline(t.text)}</span></li>`).join('')}</ul></details>`;
+    return `<details class="chg" id="${esc(c.id)}" data-state="${state}"><summary><span class="cid">${esc(c.id)}</span><span class="ctitle">${esc(c.title)}</span><span class="chip${state === 'todo' ? '' : ` ${state}`}">${word}</span><span class="count">${done} of ${ts.length} done</span></summary><div class="cbody"><ul class="tasks">${shown.map((t) => `<li class="${t.done ? 'done' : 'open'}${t.kind === 'owner' ? ' owner' : ''}"><span class="box">${t.done ? '&#10003;' : ''}</span><span><b>${esc(t.num)}</b> ${inline(t.text)}</span></li>`).join('')}</ul></div></details>`;
   }).join('');
 };
 

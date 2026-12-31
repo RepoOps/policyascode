@@ -58,7 +58,7 @@ export function barsSvg(points: readonly { day: string; added: number; finished:
   const out: string[] = [`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tasks added and finished per day" class="chart">`];
   for (let g = 0; g <= 4; g++) {
     const v = (top / 4) * g;
-    out.push(`<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${PAD.l - 6}" y="${(Number(y(v)) + 4).toFixed(1)}" text-anchor="end" class="axis">${Math.round(v)}</text>`);
+    out.push(`<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(v)}" y2="${y(v)}" class="gridline"/><text x="${PAD.l - 6}" y="${(Number(y(v)) + 4).toFixed(1)}" text-anchor="end" class="axis">${Math.round(v)}</text>`);
   }
   points.forEach((p, i) => {
     const x0 = PAD.l + i * slot + (slot - 2 * bw - 1) / 2;

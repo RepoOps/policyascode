@@ -37,7 +37,7 @@ describe('plan page --from', () => {
       expect(r.out).toContain('drawn again by renderer version');
       const html = readFileSync(join(away, 'master-plan.html'), 'utf8');
       expect(html).not.toContain('Old renderer');
-      expect(html).toContain('<h3>Headline</h3>');
+      expect(html).toContain('<h2 class="fam-h">Headline</h2>');
       expect(html).toContain('--accent:#aa3366');
       expect(html).toContain('<h3>Goals</h3>');
       expect(html).not.toContain('id="panel-timeline"');

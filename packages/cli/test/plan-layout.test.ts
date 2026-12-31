@@ -28,7 +28,7 @@ describe('the layout file', () => {
       expect(l.rendererVersion).toBe(RENDERER_VERSION);
       expect(l.panels.map((p: { id: string }) => p.id)).toEqual(DEFAULT_PANELS.map((p) => p.id));
       expect(l.panels[0]).toMatchObject({ id: 'summary', visible: true, title: expect.any(String), section: 'readiness', place: 'full', options: {} });
-      expect(l.look).toEqual({ accent: '#2e6b4f', font: 'system', density: 'comfortable' });
+      expect(l.look).toEqual({ accent: '#2f5d50', font: 'system', density: 'comfortable' });
       expect(l.notes).toEqual([]);
       const mine = readFileSync(join(dir, LAYOUT_PATH), 'utf8').replace('"compact"', '"compact"');
       writeFileSync(join(dir, LAYOUT_PATH), mine.replace('comfortable', 'compact'));
@@ -65,7 +65,7 @@ describe('the layout file', () => {
       expect(changed).not.toBe(base);
       expect(changed).not.toContain('id="panel-burndown"');
       expect(changed).not.toContain('id="panel-start-next"');
-      expect(changed).toContain('<h3>Headline</h3>');
+      expect(changed).toContain('<h2 class="fam-h">Headline</h2>');
       expect(changed).toContain('--accent:#aa3366');
       expect(changed).toContain('--pad:10px');
       expect(changed).toContain('monospace');
