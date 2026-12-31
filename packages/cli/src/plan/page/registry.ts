@@ -21,6 +21,8 @@ export interface PanelDef {
   arrived: number;
   /** Former ids. A layout that holds one is read as this panel. */
   aliases: readonly string[];
+  /** The renderer version that gave the panel its current id, when it was renamed. Needed for the list of changes of a release. */
+  renamedIn?: number;
   /** The options the panel reads. A layout may set no others. */
   options: Readonly<Record<string, OptionSpec>>;
   /** The parts of the plan data the panel is drawn from. */

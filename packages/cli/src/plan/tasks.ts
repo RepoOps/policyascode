@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { idOfLine, withoutId } from './merge.js';
 
 // The plan as `policyascode next` reads it: openspec/changes/<change>/tasks.md, one `- [ ] N.N text` line per task.
 // A line may start with a kind (Agent, Operator, Owner) and a repo ("Agent: promptcompute.ai: ..."). With no kind it is agent
@@ -26,6 +27,8 @@ export interface PlanTask {
   outcome?: string | null;
   /** software for an outcome, knowledge for "(knowledge outcome: ...)". null when the task names none. */
   outcomeKind?: 'software' | 'knowledge' | null;
+  /** The task's id marker, <!-- id: t-1a2b3c --> at the end of its line. Present only when the line has one. See merge.ts. */
+  id?: string;
 }
 
 export type OutcomeKind = 'software' | 'knowledge';
@@ -50,10 +53,11 @@ export function shortChange(folder: string): string {
 }
 
 /** One task line, or null when it has no number. Pure. */
-export function parseTaskLine(rest: string): { num: string; kind: Kind; repo: string; text: string } | null {
+export function parseTaskLine(rest: string): { num: string; kind: Kind; repo: string; text: string; id?: string } | null {
   const n = /^(\d+(?:\.\d+)*[a-z]?)\s+(.*)$/.exec(rest);
   if (!n?.[1]) return null;
-  let body = n[2] ?? '';
+  const id = idOfLine(n[2] ?? '');
+  let body = withoutId(n[2] ?? '');
   const k = KIND.exec(body);
   let kind: Kind = 'agent';
   if (k?.[1]) {
@@ -63,7 +67,7 @@ export function parseTaskLine(rest: string): { num: string; kind: Kind; repo: st
   // "repo: text", where the repo is one word with no space
   const r = /^([A-Za-z0-9][A-Za-z0-9._-]*):\s+(\S.*)$/.exec(body);
   const repo = r?.[1] && !/^\d/.test(r[1]) ? r[1] : '';
-  return { num: n[1], kind, repo, text: repo && r?.[2] ? r[2] : body };
+  return { num: n[1], kind, repo, text: repo && r?.[2] ? r[2] : body, ...(id ? { id } : {}) };
 }
 
 /** Every task of the plan under `root`, in change and line order. Returns [] when there is no plan folder. */
@@ -94,6 +98,7 @@ export function readPlan(root: string): PlanTask[] {
         launch: /(^|-)launch(-|$)/.test(change),
         outcome: oc?.outcome ?? null,
         outcomeKind: oc?.kind ?? null,
+        ...(t.id ? { id: t.id } : {}),
       });
     });
   }

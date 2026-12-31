@@ -25,7 +25,7 @@ export interface LayoutFlags {
   onServe?: (e: Editor) => Promise<void>;
 }
 
-const ACTIONS = ['list', 'add', 'remove', 'move', 'hide', 'show', 'set'];
+const ACTIONS = ['list', 'add', 'remove', 'move', 'hide', 'show', 'seen', 'set'];
 
 /** Waits until the person stops the command. */
 const untilStopped = (): Promise<void> => new Promise((resolve) => { process.once('SIGINT', () => resolve()); process.once('SIGTERM', () => resolve()); });
@@ -109,7 +109,7 @@ function toOp(action: string, id: string, f: LayoutFlags): LayoutOp | string {
       return { kind: 'set', id, options, ...(f.title !== undefined ? { title: f.title } : {}), ...(f.section !== undefined ? { section: f.section } : {}), ...(place ? { place } : {}) };
     }
     default:
-      return { kind: action as 'remove' | 'hide' | 'show', id };
+      return { kind: action as 'remove' | 'hide' | 'show' | 'seen', id };
   }
 }
 
@@ -124,7 +124,7 @@ function list(opts: PlanOptions, l: ReturnType<typeof readLayout>['layout'], sou
   io.out(`${LAYOUT_PATH}${source === 'default' ? ' (not written yet; this is the default)' : ''}, layout version ${l.layoutVersion}, made for renderer version ${l.rendererVersion}`);
   l.panels.forEach((p, i) => {
     const d = panelDef(p.id);
-    io.out(`${String(i + 1).padStart(3)}  ${p.visible ? 'shown ' : 'hidden'}  ${p.id.padEnd(18)} ${p.section}/${p.place}  ${p.title}${p.custom ? `  [custom: ${p.custom.show} of ${p.custom.sources.join(', ')}]` : d ? `  [since version ${d.arrived}]` : '  [not drawn by this version]'}${Object.keys(p.options).length ? `  ${JSON.stringify(p.options)}` : ''}`);
+    io.out(`${String(i + 1).padStart(3)}  ${p.visible ? 'shown ' : 'hidden'}  ${p.id.padEnd(18)} ${p.section}/${p.place}  ${p.title}${p.new ? '  [New]' : ''}${p.custom ? `  [custom: ${p.custom.show} of ${p.custom.sources.join(', ')}]` : d ? `  [since version ${d.arrived}]` : '  [not drawn by this version]'}${Object.keys(p.options).length ? `  ${JSON.stringify(p.options)}` : ''}`);
   });
   if (offered.length) {
     io.out('Available, not in your layout (add <panel> puts one at the end):');

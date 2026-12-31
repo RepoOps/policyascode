@@ -1,4 +1,14 @@
 export * from './types.js';
+export { renderPage } from './plan/page/render.js';
+export { buildData, pageOf, changesOf, planCommit } from './plan/page/model.js';
+export { readLayout, parseLayout, defaultLayout, layoutText, LAYOUT_PATH } from './plan/page/layout.js';
+export { REGISTRY as PAGE_PANELS, panelDef } from './plan/page/registry.js';
+export { RENDERER_VERSION } from './plan/page/types.js';
+export type { PlanData, Layout, PanelSetting } from './plan/page/types.js';
+export { pageChanges, pageManifest, migrateLayout, describeChanges } from './plan/page/changes.js';
+export { mergePlanText, splitBlocks, addIds, idOfLine, renderCard } from './plan/merge.js';
+export type { ConflictCard, MergeResult } from './plan/merge.js';
+export { adviseSession } from './hook/advice.js';
 export { parsePolicy, parsePolicyFile } from './parse/index.js';
 export { validateParsed, formatDiagnostic, loadSchema, schemaPath, specOf, HUB_ROLES, criticalClasses, criticalKeys, CRITICAL_PREFIXES, TARGET_NAMES, touchesCritical } from './schema/index.js';
 export { evaluate, matchAction, canonicalAction, OLD_ACTION_KEYS, ruleMatches, checkActionPattern, patternsOverlap, HOSTED_NAMES, parseExpr, checkExpr, evaluateExpr, ExprError, globToRegExp } from './eval/index.js';

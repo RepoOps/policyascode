@@ -472,7 +472,9 @@ policyascode plan page [--out <file>] [--cwd <dir>]
 policyascode plan page --from <file> [--out <file>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
-policyascode plan layout [list|add|remove|move|hide|show|set] [<panel>] [flags]
+policyascode plan layout [list|add|remove|move|hide|show|seen|set] [<panel>] [flags]
+policyascode plan ids [--write]
+policyascode plan merge <ours> <theirs> --base <base> [--write] [--json]
 policyascode plan layout --serve [--port <n>]
 policyascode plan value
 ```
@@ -566,6 +568,24 @@ A custom panel shows any plan field or factory measure as a table, a tile or a c
 
 `plan layout --serve` starts a small page for the same changes: drag a panel (or use Up and Down), tick it shown or hidden, edit its options, add a built in panel, choose Show the change to see the diff, then Save. A file opened from disk cannot write itself, so the editor runs from the command. It listens on `127.0.0.1` only, on a port it picks and prints (`--port <n>` chooses one), sends nothing out, and answers only a request that carries the token in the printed address and names that address as its host. It writes one file, the layout file, after the same checks the command applies. Press Ctrl+C to stop it.
 
+`plan layout seen <panel>` clears the New mark that `migrate` puts on a panel it added.
+
+### Task ids and the merge by task
+
+```
+policyascode plan ids [--write]
+policyascode plan merge <ours> <theirs> --base <base> [--write] [--json]
+```
+
+A task line may end with an id marker, `<!-- id: t-1a2b3c -->`. The marker is invisible in rendered markdown and is kept out of the task text. The id stays with the task when its number changes, when it moves, or when its words change, so two copies of a plan can be merged task by task. `plan ids` lists how many tasks have no id and, with `--write`, adds a marker to each (a short hash of the change, the number and the text) and changes nothing else in the files. A task with no marker is known by its number in its file, so a renumbered task with no id reads as one removed and one added.
+
+`plan merge` takes the last common copy (`--base`) and two changed copies, each a folder that holds `openspec/changes` or each a single `tasks.md`. For every task it compares the three versions of the line, with any continuation lines under it:
+
+- the same on both sides, or changed on one side only: the change is taken, and a task removed on one side only is removed;
+- changed on both sides, differently (two edits, an edit and a removal, or the same id added two ways): a conflict card.
+
+Two edits to different tasks never conflict. A conflict card names the file, the task and the id, and shows the base, ours and theirs. When any task conflicts, nothing is merged and nothing is written, not even the tasks that merged cleanly, and the command exits 1, so a sync that calls it stops there and no side is overwritten. Pick one version for the task in the copy you keep, then merge again. With no conflict the command prints how many changes it took from each side, and writes the merged files into `<ours>` only with `--write`. The order of tasks follows the side that reordered them (ours, when both did), a task one side added goes after the task before it, and text between tasks (headings, notes) is merged by the task it follows. `--json` prints `policyascode-plan-merge/v1`. The merge reads and writes files only.
+
 ### Guardrails
 
 A layout may hide or move any panel, but not what keeps the page honest. A layout that does is refused, with the reason, by `plan page`, `plan layout`, the editor and `plan page --from`:
@@ -601,7 +621,8 @@ policyascode update --bot [--bot-kind dependabot|renovate] [--cwd <dir>]
 
 - the installed version and the latest version;
 - the changelog entries after the installed version, up to the latest, as written in the `CHANGELOG.md` of the latest release;
-- the "What is built, and what is coming" section of that release's README.
+- the "What is built, and what is coming" section of that release's README;
+- what the release changes in the master plan page, from the `page-changes.json` the release carries: for example `The master plan page: 3 new panels (a, b, c), 1 renamed (old is now new), 1 fix.` It counts from the renderer version of your copy. Nothing in your layout file changes with the update: run `policyascode migrate` afterward to add the new panels at the end of it, marked New, and keep the rest as it is. A release with no such file prints no such line.
 
 With the same version it prints `policyascode <version> is up to date.` When the registry cannot be reached, answers with an error or takes longer than 10 seconds, it prints one plain message, changes nothing and exits 0, so a script is never stopped by being offline.
 
@@ -639,6 +660,8 @@ policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
 ```
 
 Brings each versioned section of `POLICY.md` up to the version this package reads. A section with a `schema` field (`roles/v1`, `gtm/v1`) has a version. A minor release never breaks a policy; a major release that changes a section ships a migration for it. `migrate` lists the sections that are behind, prints the diff of what it would write, and writes only after a yes or `--yes`. It changes the sections that are behind and nothing else in the file, and `git checkout -- POLICY.md` undoes it. It makes no network call. A section that is newer than the package reads is left alone with a note to run `update`, and a section that is behind with no migration between the versions is an error that says to edit it by hand. This release ships no migration, because no section has had a major change.
+
+`migrate` also carries the master plan layout, `openspec/master-plan.layout.json`, forward to the renderer this package has, when the file exists. A layout file is made for one renderer version (its `rendererVersion`). For each panel that arrived in a later version, `migrate` adds it at the end of the layout, marked `"new": true` (the page shows a New mark beside its title), hidden unless you pass `--new-panels visible` or answer yes when it asks whether to show them; `--yes` alone adds them hidden. A panel held under a former id is renamed to its current id, in the same place, with its title and options. It never moves, hides, shows or removes a panel, and never changes a title, an option, a note or the look. A panel you removed from the layout earlier is not added again, because it arrived before your file was made; the footer of the page still offers it. It prints the diff of the file and writes after a yes, like the sections of `POLICY.md`, and `git checkout` undoes it. `plan layout seen <panel>` clears the New mark.
 
 ## setup
 
@@ -976,6 +999,24 @@ entry (one hook run per turn), it reads the
 session transcript and reports the calls those entries refused, which no `PreToolUse` hook
 sees. See
 [Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger). The [Claude Code guide](guides/claude-code.md) has the full mapping.
+
+### Advice for your own sessions
+
+`hook claude-code` also answers Claude Code's `UserPromptSubmit` event, which is how a person's own interactive session gets advice on its context. It is not added by `build`; to turn it on, add an entry to your own `.claude/settings.local.json` (or your user settings) that runs the same command on that event:
+
+```json
+{ "hooks": { "UserPromptSubmit": [ { "hooks": [ { "type": "command", "command": "npx --no-install policyascode hook claude-code" } ] } ] } }
+```
+
+On each prompt it reads the end of the session transcript (the `transcript_path` Claude Code sends), measures the context of the last turn against the window and the cost of each turn with the price table, using the same meter as `work context`, and prints one `systemMessage` for you when there is something to say:
+
+- near the limit (80% of the share below): plan to compact at a good stopping point;
+- past the limit: compact now, and say what to keep;
+- far past it (the share plus 25 points of the window), or a turn that costs more than the set multiple of what it started at: start fresh from a handoff, with the sections Done, Remaining, Files and Decisions saved as `.policyascode/handoff.md`.
+
+The limits are the `models.context` section of `POLICY.md` (`window_tokens`, `max_share`, `cost_per_turn_multiple`), with the defaults a worker has: a 200000 token window, 60% and 3 times. Set `window_tokens` to the window your session has. The cost needs a `models.prices` entry for the model, and is left out without one. A subagent's own context is not counted.
+
+The hook only reads and advises. It never ends a session, blocks or changes a prompt, answers `ask` or `deny`, or writes a file (it does not write the handoff; you ask for it). A transcript it cannot read, a link, a file that does not end in `.jsonl` or a session inside its limits gives no output. It makes no network call.
 
 With `--managed`, the form `build --managed` installs for every session on a machine, a
 repository with no `POLICY.md` gets no decision instead of `ask`; the managed deny and ask

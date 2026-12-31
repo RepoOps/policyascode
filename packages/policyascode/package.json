@@ -19,6 +19,7 @@
     "policy.schema.v0.1.json",
     "THIRD_PARTY_NOTICES.md",
     "CHANGELOG.md",
+    "page-changes.json",
     "README.md"
   ],
   "engines": {

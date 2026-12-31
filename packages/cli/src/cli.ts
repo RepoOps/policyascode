@@ -55,15 +55,18 @@ Commands:
               get the command to run instead.
   update --check
               Look up the latest published version on npm, and print the installed and the
-              latest version, the changelog entries between them, and what is built and what
+              latest version, the changelog entries between them, what the release changes in the
+              master plan page (new panels, renamed panels, fixes), and what is built and what
               is coming at the latest. Installs nothing. Makes one network call, to the npm
               registry, only when you run it.
   update --bot
               Write a Dependabot or Renovate configuration that opens a pull request for each
               release of policyascode, with the changelog in it. A second run changes nothing.
   migrate     Bring each versioned section of POLICY.md (roles, gtm, models) that is behind up to the
-              version this package reads. Shows the diff, writes after a yes (or --yes), and
-              git undoes it.
+              version this package reads, and carries openspec/master-plan.layout.json forward: panels an
+              update added go at the end, marked New (hidden unless --new-panels visible), a renamed
+              panel keeps its place, and the arrangement you made is never moved. Shows the diff,
+              writes after a yes (or --yes), and git undoes it.
   setup       The guided setup, ten steps (look, rules, roles, plan, value, workers, factory record,
               costs, page, next). Run with no command in a repo with no POLICY.md, in a terminal. Each
               step shows what it will write first, can be skipped and run again, and writes only its
@@ -107,10 +110,10 @@ Commands:
               Rebuild the source files (openspec/ and POLICY.md) from the data block of a file
               that verifies, into <folder>. Refuses a file that fails, and never overwrites a
               file that holds other content.
-  plan layout [list|add|remove|move|hide|show|set] [panel]
+  plan layout [list|add|remove|move|hide|show|seen|set] [panel]
               Change openspec/master-plan.layout.json: list the panels, add a built in one or your
               own (--source plan:<field> or measure:<name>, --as table|tile|chart), remove, move
-              (--to <n>), hide, show, or set options (--set name=value, --title, --place,
+              (--to <n>), hide, show, clear the New mark (seen), or set options (--set name=value, --title, --place,
               --section). It prints the diff of the file before it writes; --dry-run writes
               nothing. --serve starts a page on 127.0.0.1 to drag panels and save, --port picks
               the port. The summary panel, with the freshness line, cannot be hidden.
@@ -120,6 +123,12 @@ Commands:
               the same inputs changes nothing. --out <file> sets where it is written. --from <file> draws
               a file again with the installed renderer from the data and layout inside it, with no
               repo needed.
+  plan ids    Put an id marker (<!-- id: t-1a2b3c -->) at the end of every task line that has none, so a task keeps its identity when it is renumbered or moved. Shows the count; --write changes the files.
+  plan merge <ours> <theirs> --base <base>
+              The three way merge of two copies of a plan by task (folders holding openspec/changes, or
+              single tasks.md files). Two edits to different tasks never conflict; two edits to one task print a
+              conflict card with the base and both versions, and nothing is written. --write writes the merged
+              files into <ours>. --json prints the result. Reads files only.
   plan value  Write proposals into openspec/value.json for each outcome an open task names and the
               file does not weigh. It never changes a weight, a launch flag or a date.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
@@ -224,6 +233,8 @@ Options:
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model); work probe: the model to test the model flag with
   --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures, outcomes and quality: runs from the last n days; work suggest: runs for the suggestions (default the factory window); work focus: tasks added in the last n days (default 30)
+  --base <path>      plan merge: the last common copy of the plan
+  --new-panels <s>   migrate: add the panels an update brought to the page layout as visible or hidden (default hidden)
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
@@ -285,6 +296,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         provider: { type: 'string' },
         model: { type: 'string' },
         write: { type: 'boolean' },
+        base: { type: 'string' },
+        'new-panels': { type: 'string' },
         module: { type: 'string' },
         'repo-only': { type: 'boolean' },
         'include-personal': { type: 'boolean' },
@@ -391,6 +404,18 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --from works with plan page');
     return 1;
   }
+  if (values['new-panels'] !== undefined && command !== 'migrate') {
+    io.err('error: --new-panels works with migrate');
+    return 1;
+  }
+  if (values['new-panels'] !== undefined && values['new-panels'] !== 'visible' && values['new-panels'] !== 'hidden') {
+    io.err('error: --new-panels must be visible or hidden');
+    return 1;
+  }
+  if (values.base !== undefined && !(command === 'plan' && positionals[1] === 'merge')) {
+    io.err('error: --base works with plan merge');
+    return 1;
+  }
   if (values.check && command !== 'update') {
     io.err('error: --check works with update');
     return 1;
@@ -411,8 +436,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --provider works with say, and --model works with say and work probe');
     return 1;
   }
-  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox' && command !== 'next') {
-    io.err('error: --write works with learn, say, scan, sandbox and next');
+  if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox' && command !== 'next' && !(command === 'plan' && (positionals[1] === 'ids' || positionals[1] === 'merge'))) {
+    io.err('error: --write works with learn, say, scan, sandbox, next, plan ids and plan merge');
     return 1;
   }
   if (values.allow && command !== 'learn') {
@@ -460,8 +485,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles' || (command === 'plan' && positionals[1] === 'layout')) && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next, work, roles and plan layout`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles' || (command === 'plan' && (positionals[1] === 'layout' || positionals[1] === 'merge'))) && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next, work, roles, plan layout and plan merge`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -604,7 +629,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'migrate': {
       const { migrateCommand } = await import('./commands/migrate.js');
-      return migrateCommand({ ...opts, yes: Boolean(values.yes), ...(deps.update?.confirm ? { confirm: deps.update.confirm } : {}) });
+      return migrateCommand({ ...opts, yes: Boolean(values.yes), ...(values['new-panels'] ? { newPanels: values['new-panels'] as 'visible' | 'hidden' } : {}), ...(deps.update?.confirm ? { confirm: deps.update.confirm } : {}) });
     }
     case 'doctor': {
       const { doctorCommand } = await import('./commands/doctor.js');
@@ -671,8 +696,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value') {
-        io.err('error: plan takes page, verify, restore, layout or value');
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value' && sub !== 'ids' && sub !== 'merge') {
+        io.err('error: plan takes page, verify, restore, layout, value, ids or merge');
         return 1;
       }
       if (sub !== 'layout' && (values.serve || values.port !== undefined || values['dry-run'] || values.source !== undefined || values.as !== undefined || values.to !== undefined || values.set !== undefined || values.title !== undefined || values.section !== undefined || values.place !== undefined)) {
@@ -685,7 +710,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       const { planCommand } = await import('./commands/plan.js');
       return planCommand({
-        ...opts, sub, args: positionals.slice(2), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}),
+        ...opts, sub, args: positionals.slice(2), ...(sub === 'ids' || sub === 'merge' ? { write: Boolean(values.write), json: Boolean(values.json), ...(values.base !== undefined ? { base: values.base } : {}) } : {}), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}),
         ...(sub === 'layout' ? { layout: { serve: Boolean(values.serve), dryRun: Boolean(values['dry-run']), json: Boolean(values.json), ...(values.port !== undefined ? { port: Number(values.port) } : {}), ...(values.source !== undefined ? { source: values.source } : {}), ...(values.as !== undefined ? { as: values.as } : {}), ...(values.to !== undefined ? { to: values.to } : {}), ...(values.set !== undefined ? { set: values.set } : {}), ...(values.title !== undefined ? { title: values.title } : {}), ...(values.section !== undefined ? { section: values.section } : {}), ...(values.place !== undefined ? { place: values.place } : {}), ...(deps.onServe ? { onServe: deps.onServe } : {}) } } : {}),
       });
     }

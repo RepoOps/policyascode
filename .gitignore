@@ -23,3 +23,5 @@ packages/cli/bundle.meta.json
 packages/cli/.vitest/
 packages/cli/CHANGELOG.md
 packages/policyascode/CHANGELOG.md
+packages/cli/page-changes.json
+packages/policyascode/page-changes.json

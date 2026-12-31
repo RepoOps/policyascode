@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { noticesFor } from '../migrate/index.js';
 import { check, failed, gitRoot, parseInput, type HookInput, type HookOptions, type HookVerdict } from './core.js';
+import { adviceOutput } from './advice.js';
 import { noteFor } from './lessons.js';
 import { runCursorHook } from './cursor.js';
 import type { Refusal } from './report.js';
@@ -112,6 +113,12 @@ export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
   if (typeof input === 'string') return { out: JSON.stringify(toOutput({ effect: 'ask', reason: input })) };
   if (fromCursor(input)) return { out: runCursorHook(stdin, opts) };
   try {
+    // wp-201 33.11: a person's own session. The advice is a message to the person; it never decides anything.
+    if (input.hook_event_name === 'UserPromptSubmit') {
+      const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
+      const dir = opts.cwd ?? opts.projectDir ?? (cwd ? gitRoot(cwd) ?? cwd : undefined) ?? process.cwd();
+      return { out: adviceOutput(input, dir, opts.file) };
+    }
     if (input.hook_event_name !== undefined && input.hook_event_name !== 'PreToolUse') return { out: '' };
     const v = check(input, opts);
     const decided = forMode(v ? toOutput(v) : undefined, input.permission_mode);

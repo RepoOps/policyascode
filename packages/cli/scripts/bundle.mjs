@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
@@ -102,6 +102,11 @@ writeFileSync(join(root, 'sbom.cdx.json'), JSON.stringify(sbom, null, 2) + '\n')
 // Both packages ship the changelog, so `policyascode update --check` can read the entries between two versions from
 // the latest published package. The repo keeps one copy, at its root.
 for (const dir of [root, thin]) if (existsSync(join(dir, 'package.json'))) cpSync(join(root, '..', '..', 'CHANGELOG.md'), join(dir, 'CHANGELOG.md'));
+
+// What the page gains in this release, for "policyascode update --check" to print from the latest published package before anything is
+// installed. Written from the bundle just built, so it cannot drift from the panel registry.
+const { pageManifest } = await import(pathToFileURL(join(dist, 'index.js')).href);
+for (const dir of [root, thin]) if (existsSync(join(dir, 'package.json'))) writeFileSync(join(dir, 'page-changes.json'), JSON.stringify(pageManifest(), null, 2) + '\n');
 
 // The thin package ships the same bundle.
 if (existsSync(join(thin, 'package.json'))) {
