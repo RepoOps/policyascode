@@ -182,10 +182,10 @@ Commands:
               GET /v1/me, and writes .policyascode/connection.json with the org id and
               never the key. Then a require_approval rule files its request in
               PromptCompute, through "promptcompute hook claude-code", and waits.
-  hook claude-code|codex|cursor
+  hook claude-code|codex|cursor|droid
               The hook for that tool: reads one tool call as JSON on stdin and prints
-              deny or ask (Codex: deny only) when a POLICY.md rule says so. build
-              installs it.
+              deny or ask (Codex and Factory Droid: deny only) when a POLICY.md rule
+              says so. For Droid a deny also exits 2. build installs it.
   preview     Replay 30 days of your organization's decisions against POLICY.md.
               Needs PromptReports; prints how to get it and exits 1.
 
@@ -201,7 +201,7 @@ Options:
   --file <path>      Policy file to read (default: POLICY.md, else policy.config.ts)
   --no-config        Never load policy.config.*: read POLICY.md, or fail when there is none
   --target <names>   build, diff, watch or conformance only these targets, comma separated:
-                     claude-code, codex, cursor, copilot, json
+                     claude-code, codex, cursor, copilot, json, droid
   --exit-code        diff exits 1 when a file would change
   --strict           test exits 1 when a deny or approval rule is only advice on a tool applies_to names
   --no-target-packages
@@ -212,8 +212,8 @@ Options:
   --env <word>       test, mcp and hook: the word a spec 0.2 policy reads as env, such as
                      production. A test case's own env wins
   --hook-command <c> build, diff, watch: the command the claude-code hook entry
-                     runs. Prefix codex= or cursor= to set that target's command
-                     instead; repeat the option for more than one.
+                     runs. Prefix codex=, cursor= or droid= to set that target's
+                     command instead; repeat the option for more than one.
   --hook-fail-open   build, diff, watch: write hook entries that let tool calls
                      through unchecked when the hook cannot run (no "onFailure":
                      "block" for claude-code, no "|| exit 2" for codex; cursor
@@ -293,7 +293,7 @@ connect also calls PromptCompute, and in a repo it has connected the hook files 
 require_approval rule holds there. Both need a PromptCompute key.`;
 
 const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
-const HOOKS = ['claude-code', 'codex', 'cursor'];
+const HOOKS = ['claude-code', 'codex', 'cursor', 'droid'];
 
 /** Seams a test hands in so no command calls GitHub. */
 export interface MainDeps {
@@ -625,12 +625,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --target works with build, diff, watch and conformance');
     return 1;
   }
-  // --hook-command <c> sets the claude-code command; codex=<c> and cursor=<c> set theirs.
+  // --hook-command <c> sets the claude-code command; codex=<c>, cursor=<c> and droid=<c> set theirs.
   let hookCommand: string | undefined;
-  const hookCommands: { codex?: string; cursor?: string } = {};
+  const hookCommands: { codex?: string; cursor?: string; droid?: string } = {};
   for (const v of values['hook-command'] ?? []) {
-    const m = /^(codex|cursor)=([\s\S]*)$/.exec(v);
-    if (m) hookCommands[m[1] as 'codex' | 'cursor'] = m[2]!;
+    const m = /^(codex|cursor|droid)=([\s\S]*)$/.exec(v);
+    if (m) hookCommands[m[1] as 'codex' | 'cursor' | 'droid'] = m[2]!;
     else hookCommand = v.replace(/^claude-code=/, '');
   }
   const opts = {
@@ -831,6 +831,14 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         ...(values.env ? { env: values.env } : {}),
       };
       let out: string;
+      if (name === 'droid') {
+        // A deny goes out twice: as JSON, and as exit code 2 with the reason on stderr, which
+        // blocks even when something else wrote to stdout first.
+        const run = (await import('./hook/droid.js')).runDroidHook(stdin, hookOpts);
+        if (run.out) io.out(run.out);
+        if (run.err) io.err(run.err);
+        return run.code ?? 0;
+      }
       if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
       else if (name === 'cursor') out = (await import('./hook/cursor.js')).runCursorHook(stdin, hookOpts);
       else {
@@ -846,6 +854,11 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         }
         const run = cc.runHookFull(stdin, hookOpts);
         out = run.out;
+        if (run.code) {
+          if (out) io.out(out);
+          if (run.err) io.err(run.err);
+          return run.code;
+        }
         if (run.refusal) {
           // The answer goes out first; the report never changes it.
           if (out) io.out(out);

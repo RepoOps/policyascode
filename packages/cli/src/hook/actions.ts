@@ -44,6 +44,12 @@ export const CURSOR_ACTIONS: Record<string, readonly string[]> = {
 };
 
 /**
+ * The actions the Factory Droid hook checks: all a tool call can stand for. It answers
+ * PreToolUse only, so it decides no session.claim rule.
+ */
+export const DROID_ACTIONS: Record<string, readonly string[]> = Object.fromEntries(Object.entries(HOOK_ACTIONS).filter(([k]) => k !== 'session.claim'));
+
+/**
  * True when the hook can decide this rule: its action is one the hook sends, every `args` field
  * its `when` reads is one the hook fills in for that action, and it reads nothing else: no `env`,
  * no `context` and no name only the hub fills in (the hook sends none). `auto_approve` rules are left to the tool's own settings, so they are not

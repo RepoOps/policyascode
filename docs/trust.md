@@ -41,6 +41,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `sources read` | Only the sources that are on | `openspec/sources.json`, when a file names a website (added off) | The page requests above, to the websites you turned on; `gh` for GitHub |
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. With refusal reporting on, at the end of a turn: the last 20 MB of the session transcript and `~/.policyascode/config.json`. | Nothing | Nothing; its answer goes back to the tool. With `POLICYASCODE_REPORT_REFUSALS=1`, `hook claude-code` also sends each refusal's action key, rule id and policy digest to PromptCompute |
+| `hook droid` (next release) | One tool call from Factory Droid on standard input, and the same files as the other hooks. | Nothing | Nothing; its answer goes back to the tool. It sends no refusal reports |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
 | `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. From a command it prints and writes only what runs, such as `npm publish` or `rm -rf`. A suggested rule can also name a branch, a host, a folder or a file from the logs. | `POLICY.md`, only with `--write` | Nothing |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
@@ -93,6 +94,9 @@ Today:
   experimental hooks in `.cursor/hooks.json` for shell commands, MCP tool calls and file
   reads; they have not been run in Cursor itself yet, and edits by Cursor's file edit tool are
   not checked.
+- Factory Droid (next release, not yet run in a live Droid session) runs the `PreToolUse`
+  hook that `build --target droid` adds to `.factory/hooks.json`. It only denies. A person can
+  turn project hooks off with `hooksDisabled`. See the [Droid guide](guides/droid.md).
 - Copilot gets every rule as text. They are advice there.
 - `build --managed` writes the Claude Code managed settings and the Codex `requirements.toml`
   that an administrator installs or pushes through device management. With them, only managed

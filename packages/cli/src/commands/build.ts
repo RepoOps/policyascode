@@ -52,6 +52,9 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
     if (hooked('codex')) {
       opts.io.out('codex: a PreToolUse hook in .codex/hooks.json checks shell commands, apply_patch edits and MCP calls. It can only deny, so require_approval rules deny and name the approvers.');
     }
+    if (hooked('droid')) {
+      opts.io.out('droid: a PreToolUse hook in .factory/hooks.json checks each tool call, and .factory/settings.json holds permission rules for shell command prefixes. The hook can only deny, so require_approval rules deny and name the approvers. Not yet run in a live Droid session.');
+    }
     if (hooked('cursor')) {
       opts.io.out('cursor (experimental, --cursor-hook): hooks in .cursor/hooks.json check shell commands, MCP calls and file reads. They have not been run in Cursor itself yet. Edits by Cursor\'s file edit tool are not checked, and a hook that cannot run lets the call through.');
     } else if (names.has('cursor')) {

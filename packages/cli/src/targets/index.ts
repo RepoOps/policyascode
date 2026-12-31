@@ -3,17 +3,18 @@ import { codex } from './codex/index.js';
 import { cursor } from './cursor/index.js';
 import { copilot } from './copilot/index.js';
 import { json } from './json/index.js';
+import { droid } from './droid/index.js';
 import { salesascode } from './salesascode/index.js';
 import type { Target } from './common.js';
 
 export * from './common.js';
-export { claudeCode, codex, cursor, copilot, json, salesascode };
+export { claudeCode, codex, cursor, copilot, json, droid, salesascode };
 export { permissionsFor } from './claude-code/index.js';
 export { policyJson } from './json/index.js';
 export { salesascodeRules, SALESASCODE_RULES, GTM_SCHEMA_URL } from './salesascode/index.js';
 
 /** The targets that compile the agent rules. Each one passes the conformance checks. */
-export const TARGETS: Target[] = [claudeCode, codex, cursor, copilot, json];
+export const TARGETS: Target[] = [claudeCode, codex, cursor, copilot, json, droid];
 
 /**
  * Targets that compile one front matter section and none of the agent rules, so the conformance

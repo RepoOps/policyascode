@@ -24,6 +24,7 @@ import { adviceOutput } from './advice.js';
 import { answerJson, claimsHook } from './claims.js';
 import { noteFor } from './lessons.js';
 import { runCursorHook } from './cursor.js';
+import { fromDroid, runDroidHook } from './droid.js';
 import type { Refusal } from './report.js';
 
 export * from './core.js';
@@ -74,6 +75,9 @@ function fromCursor(input: HookInput): boolean {
 /** What the hook prints, and the refusal to report when it denied a call by a POLICY.md rule. */
 export interface HookRun {
   out: string;
+  /** The exit code and stderr text, when the call came from Factory Droid and is denied. */
+  code?: number;
+  err?: string;
   refusal?: Refusal;
   /** A POLICY.md require_approval rule held the call ("ask"). The org bridge (approval.ts) files it in PromptCompute. */
   held?: Held;
@@ -112,6 +116,9 @@ export function runHook(stdin: string, opts: HookOptions = {}): string {
 export function runHookFull(stdin: string, opts: HookOptions = {}): HookRun {
   const input = parseInput(stdin);
   if (typeof input === 'string') return { out: JSON.stringify(toOutput({ effect: 'ask', reason: input })) };
+  // Factory Droid names its tools differently, so a Claude Code hook entry that runs under Droid
+  // (a plugin, or a copied entry) is answered by the Droid adapter, or the call would pass.
+  if ((input.hook_event_name === undefined || input.hook_event_name === 'PreToolUse') && fromDroid(input)) return runDroidHook(stdin, opts);
   if (fromCursor(input)) return { out: runCursorHook(stdin, opts) };
   try {
     // wp-201 33.11: a person's own session. The advice is a message to the person; it never decides anything.

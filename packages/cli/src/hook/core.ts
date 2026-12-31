@@ -66,6 +66,8 @@ export interface ToolAction {
    * refuses the search, as Claude Code's Read entries do.
    */
   folder?: boolean;
+  /** A tool the adapter does not know: held unless a droid.tool.* rule allows it. */
+  closed?: boolean;
   /** A git command whose effect on the protected files the hook checks by running git. */
   gitCheck?: { dir: string; check: GitCheck };
   /** The path is replaced as a whole (a cp, mv or rsync destination): everything inside counts. */
@@ -286,7 +288,15 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     if (query) out.push({ action: 'web.search', args: { query } });
     return out;
   }
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
+  if (tool === 'droid.tool') {
+    // A Droid tool the adapter does not know (hook/droid.ts).
+    const name = str(ti.tool) ?? '';
+    const key = name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^([^a-z])/, 't$1') || 'unnamed';
+    out.push({ action: `droid.tool.${key}`, args: { tool: name }, dir: cwd, closed: true });
+    return out;
+  }
+  // mcp__<server>__<tool> (Claude Code, Codex), or <server>___<tool> (Factory Droid).
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool) ?? /^(.+?)___(.+)$/.exec(tool);
   if (mcp) {
     const seg = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
     const server = mcp[1]!;
@@ -549,6 +559,11 @@ export interface HookVerdict {
 export interface HookHost {
   /** The file whose hook entry runs the hook, as a person would look for it. */
   hookFile: string;
+  /**
+   * The hook command names a program without a path, and the shell that runs it (cmd.exe) looks in
+   * the working folder first: protect a file in the repo that would be run in its place.
+   */
+  launchers?: boolean;
 }
 
 export const CLAUDE_HOST: HookHost = { hookFile: '.claude/settings.json' };
@@ -680,7 +695,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
   };
 
   // Files only a person should change: every POLICY.md in the chains, the project's and the
-  // user's settings that run agent hooks (Claude Code, Codex, Cursor), and the hook's own code.
+  // user's settings that run agent hooks (Claude Code, Codex, Cursor, Droid), and the hook's own code.
   const protectedFiles = new Set<string>();
   const protectedDirs = new Set<string>();
   const protect = (l: Loaded) => l.files.forEach((f) => protectedFiles.add(f));
@@ -692,6 +707,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     protectedFiles.add(api.join(base, '.codex', 'hooks.json'));
     protectedFiles.add(api.join(base, '.codex', 'config.toml'));
     protectedFiles.add(api.join(base, '.cursor', 'hooks.json'));
+    for (const f of FACTORY_SETTINGS) protectedFiles.add(api.join(base, '.factory', f));
     // A policy written as code is the source build renders POLICY.md from.
     for (const c of CONFIG_FILES) protectedFiles.add(api.join(base, c));
     protectedDirs.add(api.join(base, 'node_modules', 'policyascode', 'dist'));
@@ -707,6 +723,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     protectedFiles.add(pathApi(d).join(d, 'config.toml'));
   }
   protectedFiles.add(homeApi.join(home, '.cursor', 'hooks.json'));
+  for (const f of FACTORY_SETTINGS) protectedFiles.add(homeApi.join(home, '.factory', f));
   // The code of the running hook. Deleting it only stops the hook, which then blocks calls
   // ("onFailure": "block"); changing it could make the hook pass everything.
   protectedDirs.add(pathApi(packageRoot()).join(realFile(packageRoot()), 'dist'));
@@ -722,7 +739,9 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     // Any file with the policy's name inside the repo: a new one can join the chain.
     const base = pathApi(target).basename(target);
     if ((ci ? base.toLowerCase() === file.toLowerCase() : base === file) && relativeInside(target, session.root) !== undefined) return true;
-    // A Codex settings file in any folder of the repo (see isHookSettings).
+    if (host.launchers && isLauncher(target) && relativeInside(target, session.root) !== undefined) return true;
+    if (remove && base.toLowerCase() === '.factory' && relativeInside(target, session.root) !== undefined) return true;
+    // A Codex or Factory settings file in any folder of the repo (see isHookSettings).
     if (isHookSettings(target, ci) && relativeInside(target, session.root) !== undefined) return true;
     if (remove && relativeInside(target, session.root) !== undefined && isDirectory(target) && policyFilesUnder(target).length) return true;
     for (const f of protectedFiles) {
@@ -750,7 +769,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     if (CONFIG_FILES.includes(name.toLowerCase())) {
       return `policyascode: ${a.action} (path="${rel}") ${verb} ${name}, the policy written as code that build renders POLICY.md from. It decides what agents may do, so a person approves each change.`;
     }
-    return `policyascode: ${a.action} (path="${rel}") ${verb} a POLICY.md file, the settings that run agent hooks (Claude Code, Codex, Cursor), or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
+    return `policyascode: ${a.action} (path="${rel}") ${verb} a POLICY.md file, the settings that run agent hooks (Claude Code, Codex, Cursor, Factory Droid), or the policyascode hook itself. These decide what agents may do, so a person approves each change.`;
   };
   const consider = (v: Match) => {
     if (!best || STRICTNESS[v.decision.effect] > STRICTNESS[best.decision.effect]) best = v;
@@ -806,6 +825,15 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     }
     for (const args of argSets) {
       const d = evaluate(loaded.policy, { action: a.action, args, env: opts.env });
+      // An unknown tool is opened only by an auto_approve rule that names droid.tool, so that a
+      // catch-all rule or the policy default never lets one through.
+      if (a.closed && (!d.matches || d.effect === 'auto_approve')) {
+        const by = d.matched ? loaded.policy.rules.find((r) => r.id === d.matched!.id) : undefined;
+        if (!(d.effect === 'auto_approve' && by?.match.action.startsWith('droid.tool.'))) {
+          builtIn ??= { action: a, reason: `policyascode: it does not know the Droid tool "${String(a.args.tool)}", so it cannot check the call against POLICY.md. To allow the tool, add an auto_approve rule for ${a.action}.` };
+        }
+        continue;
+      }
       // With no matching rule the hook stays silent, default or not. In spec 0.2 the org default can
       // be stricter than the rule that matched in a folder file, and then it decides.
       if (!d.matches || d.effect === 'auto_approve') continue;
@@ -958,7 +986,16 @@ function gitChangesProtected(dir: string, check: GitCheck, protectedFiles: strin
 }
 
 /** Every hook settings file in a repo, as git pathspecs. */
-const HOOK_SETTINGS_GLOBS = ['.claude/settings.json', '.claude/settings.local.json', '.cursor/hooks.json', ':(glob)**/.codex/hooks.json', ':(glob)**/.codex/config.toml'];
+const HOOK_SETTINGS_GLOBS = ['.claude/settings.json', '.claude/settings.local.json', '.cursor/hooks.json', ':(glob)**/.codex/hooks.json', ':(glob)**/.codex/config.toml', ':(glob)**/.factory/settings.json', ':(glob)**/.factory/settings.local.json', ':(glob)**/.factory/hooks.json', ':(glob)**/.factory/hooks/**'];
+
+/** The files of a .factory folder that run hooks or turn them off. */
+const FACTORY_SETTINGS = ['settings.json', 'settings.local.json', 'hooks.json'];
+
+/** A file that cmd.exe would run for `npx`, `node` or `policyascode`, or the hook's own npm shim. */
+function isLauncher(p: string): boolean {
+  const s = p.replace(/\\/g, '/').toLowerCase();
+  return /(^|\/)(npx|npm|node|policyascode)\.(cmd|bat|exe|com|ps1)$/.test(s) || /(^|\/)node_modules\/\.bin\/policyascode(\.[a-z0-9]+)?$/.test(s);
+}
 
 function insideOf(child: string, parent: string, ci: boolean): boolean {
   const n = (p: string) => {
@@ -1119,5 +1156,8 @@ export function isHookSettings(p: string, ci = defaultCaseInsensitive()): boolea
   const name = parts[parts.length - 1] ?? '';
   const dir = parts[parts.length - 2] ?? '';
   const n = (x: string) => (ci ? x.toLowerCase() : x);
-  return n(dir) === '.codex' && (n(name) === 'hooks.json' || n(name) === 'config.toml');
+  if (n(dir) === '.codex' && (n(name) === 'hooks.json' || n(name) === 'config.toml')) return true;
+  // Factory Droid reads .factory folders from the working folder up, and runs scripts from hooks/.
+  if (n(dir) === '.factory' && FACTORY_SETTINGS.includes(n(name))) return true;
+  return parts.slice(0, -1).some((x, i) => n(x) === '.factory' && n(parts[i + 1]!) === 'hooks');
 }

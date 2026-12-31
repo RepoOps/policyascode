@@ -13,8 +13,10 @@ export interface TargetContext {
   exists: (relPath: string) => boolean;
   /** claude-code: the command its PreToolUse hook entry runs, instead of the one it picks. */
   hookCommand?: string;
-  /** codex and cursor: the command their hook entries run, instead of the one each picks. */
-  hookCommands?: { codex?: string; cursor?: string };
+  /** codex, cursor and droid: the command their hook entries run, instead of the one each picks. */
+  hookCommands?: { codex?: string; cursor?: string; droid?: string };
+  /** The names of the targets built together, for targets that share a file (AGENTS.md). */
+  targets?: string[];
   /** Write hook entries that let calls through when the hook cannot run. */
   hookFailOpen?: boolean;
   /** cursor: install the experimental hooks in .cursor/hooks.json (--cursor-hook). */

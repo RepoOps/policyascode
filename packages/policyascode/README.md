@@ -129,7 +129,9 @@ Written for version 0.9.0, and rewritten at every release: a release is not made
 
 **Built.** Everything in the command table above and in the sections after it is in version 0.9.0: `init`, `scan`, `build`, `test`, `diff`, `watch`, `learn` (with `--allow`), `coverage`, `sandbox`, `say`, `validate`, `conformance`, `mcp`, `connect`, `hook` and `preview`, the rule packs, the label for how each tool holds each rule, and the attack suite and payload replay behind the hook.
 
-**Built, in the next release.** `policyascode example` writes one page that shows a complete setup and opens it, with no network and no account, and the first run of the guided setup offers it before its first question. It is a mockup with made up data, so you can look around before you begin: parts are marked planned, not released yet or account only, and it is not what this version builds from your repo. The file is about 340 KB (70 KB compressed) and ships in the package.
+**Built, in the next release.** Factory Droid is a build target: `build --target droid` writes a hook, permission rules and an `AGENTS.md` block, and `hook droid` denies what the policy stops, what it cannot read and tools it does not know. It has not been run in a live Droid session yet.
+
+`policyascode example` writes one page that shows a complete setup and opens it, with no network and no account, and the first run of the guided setup offers it before its first question. It is a mockup with made up data, so you can look around before you begin: parts are marked planned, not released yet or account only, and it is not what this version builds from your repo. The file is about 340 KB (70 KB compressed) and ships in the package.
 
 `policyascode next` reads the plan in `openspec/changes/*/tasks.md` and says what is done and what to do first to clear the open list fastest: the tasks only a person can do that free the most others, the biggest sittings, and the ready agent tasks. `--write` saves `openspec/NEXT.md` and `next.json`, so an AI coding assistant pointed at the repo knows what is finished and what to start. It counts only dependencies written in the task text, and says so.
 
