@@ -1,4 +1,7 @@
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fakeGit } from './sources-fixture.js';
 import type { Collaborator, Permission } from '../src/roles/index.js';
 import type { PullRequestChange, PullRequestOpener, RolesGithub } from '../src/roles/github.js';
 import { answersPrompter, SetupStopped, type Prompter } from '../src/setup/prompter.js';
@@ -35,6 +38,9 @@ export const fakeWork = (calls: string[] = []): WorkDeps => ({
   now: () => Date.parse('2026-12-30T12:00:00Z'),
   pid: 1,
 });
+
+/** Discovery for a test: no user folder to look through, nothing beside the project, and a git that answers from a table. */
+export const PLACES = (remotes: Record<string, string> = {}) => ({ home: join(tmpdir(), 'policyascode-no-home', 'user'), git: fakeGit(remotes) });
 
 /** A prompter that records each key it is asked and answers from a table, then the default. */
 export function scripted(answers: Record<string, unknown> = {}, stopAt?: string): Prompter & { asked: string[] } {

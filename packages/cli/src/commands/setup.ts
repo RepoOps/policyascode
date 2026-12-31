@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { answersPrompter, consolePrompter, type Prompter } from '../setup/prompter.js';
 import type { SetupOptions } from '../setup/ctx.js';
 import { runSetup } from '../setup/run.js';
+import { reviewAnswers } from './sources.js';
 import type { CommandOptions } from './shared.js';
 
 export interface SetupCommandOptions extends CommandOptions {
@@ -23,6 +24,8 @@ export interface SetupCommandOptions extends CommandOptions {
   fetchers?: SetupOptions['fetchers'];
   work?: SetupOptions['work'];
   hooks?: SetupOptions['hooks'];
+  places?: SetupOptions['places'];
+  reader?: SetupOptions['reader'];
   /** Whether stdin and stdout are a terminal. The real value is read when it is not given. */
   tty?: boolean;
 }
@@ -31,6 +34,7 @@ export interface SetupCommandOptions extends CommandOptions {
 export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
   const nonInteractive = Boolean(opts.yes || opts.answers !== undefined);
   let prompter = opts.prompter;
+  let review: SetupOptions['reviewAnswers'];
   if (!prompter) {
     if (nonInteractive) {
       let answers: Record<string, unknown> = {};
@@ -50,6 +54,7 @@ export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
         }
       }
       prompter = answersPrompter(answers);
+      if (answers.sources !== undefined) review = reviewAnswers(answers.sources);
     } else {
       const tty = opts.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
       if (!tty) {
@@ -60,5 +65,5 @@ export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
     }
   }
   const { yes: _y, answers: _a, prompter: _p, tty: _t, ...rest } = opts;
-  return runSetup({ ...rest, prompter, nonInteractive });
+  return runSetup({ ...rest, prompter, nonInteractive, ...(review ? { reviewAnswers: review } : {}) });
 }
