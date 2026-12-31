@@ -171,6 +171,32 @@ export interface OmittedFile {
   reason: string;
 }
 
+export interface TaskDates {
+  added?: string;
+  finished?: string;
+  sha?: string;
+}
+
+export interface Design {
+  name: string;
+  /** The day the file last changed, YYYY-MM-DD. */
+  changed: string;
+  source: string;
+  product: string;
+}
+
+/** Counts from one assistant's session logs, as `learn` reads them. Command prefixes only, never an argument. */
+export interface Behavior {
+  assistant: string;
+  source: string;
+  calls: number;
+  own: number;
+  approved: number;
+  rejected: number;
+  kinds: { kind: string; own: number; approved: number; rejected: number }[];
+  days: { day: string; own: number; asked: number }[];
+}
+
 export interface PlanData {
   schema: typeof DATA_SCHEMA;
   rendererVersion: number;
@@ -195,6 +221,14 @@ export interface PlanData {
   strategy?: { title: string; lines: string[]; horizons: string[]; from: string }[];
   /** Who is working on what at build time. Present only when the build took a snapshot (`plan page --claims`). */
   claims?: ClaimsSnapshot;
+  /** When each task was added and finished, from the git history read for the flow. Absent with no history. */
+  dates?: Record<string, TaskDates>;
+  /** Which of the files that carry the rules to an assistant are in the repo. */
+  setup?: { files: string[] };
+  /** The designs of the accepted design folders, by name and date. Present only when one gave a file. */
+  designs?: Design[];
+  /** What the person's assistants asked for, from accepted session logs. */
+  behavior?: Behavior[];
   /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
   snapshot?: string;
   /** sha256 of the canonical form of everything above. Present once the record is sealed. */

@@ -1,4 +1,6 @@
 import { esc, markdown, when } from './html.js';
+import { products } from './product.js';
+import { cardNote } from './sections.js';
 import { SECTION_TITLES } from './layout.js';
 import type { Note, PanelSetting, PlanData } from './types.js';
 
@@ -17,9 +19,10 @@ const OPEN = new Set(['burndown', 'timeline', 'start-next', 'for-a-person', 'wor
 const badge = (p: PanelSetting): string => (p.new ? ' <span class="new-badge">New</span>' : '');
 
 /** One panel as a folding card. */
-export function card(x: Drawn): string {
+export function card(x: Drawn, d: PlanData): string {
   const p = x.setting;
-  return `<section class="panel ${p.place}" id="panel-${esc(p.id)}" data-title="${esc(p.title)}"><details class="doc fold"${p.custom || OPEN.has(x.id) || p.new ? ' open' : ''}><summary title="Click to open or close."><h2>${esc(p.title)}${badge(p)}</h2></summary><div class="docbody">${x.body}</div></details></section>`;
+  const note = cardNote(x.id, d);
+  return `<section class="panel ${p.place}" id="panel-${esc(p.id)}" data-title="${esc(p.title)}"><details class="doc fold"${p.custom || OPEN.has(x.id) || p.new ? ' open' : ''}><summary title="Click to open or close."><h2>${esc(p.title)}${badge(p)}</h2>${note ? `<span class="count">${esc(note)}</span>` : ''}</summary><div class="docbody">${x.body}</div></details></section>`;
 }
 
 /** The factory panels stand together in one card, each under its own heading. */
@@ -38,6 +41,17 @@ function pageTitle(d: PlanData): string {
   return products.length === 1 ? `${products[0]} master plan` : 'Master plan';
 }
 
+/** One button for each product, when there are two or more. The script hides the rows and changes of the others. */
+function projects(d: PlanData): string {
+  const list = products(d).filter((p) => p.key);
+  if (list.length < 2) return '';
+  const counts = list.map((p) => {
+    const done = p.tasks.filter((t) => t.done).length;
+    return `<p class="meta" data-product-only="${esc(p.name)}" hidden>${esc(p.name)}: ${done} of ${p.tasks.length} tasks done, ${p.tasks.length - done} open.</p>`;
+  }).join('');
+  return `<div class="proj" role="group" aria-label="Show one product or all"><button type="button" data-proj="" aria-pressed="true">All products</button>${list.map((p) => `<button type="button" data-proj="${esc(p.name)}" aria-pressed="false">${esc(p.name)}</button>`).join('')}</div>${counts}`;
+}
+
 /** The title and the head of the page: what it is, the commit it was built from, and the summary panel. */
 export function header(d: PlanData, summary: Drawn | undefined): { title: string; html: string } {
   const title = esc(pageTitle(d));
@@ -50,6 +64,7 @@ ${built}
 <p class="lede">Every task of the plan in one place, read from <code>openspec/changes/</code> by <code>policyascode plan page</code>, so it moves when a task is ticked.</p>
 ${building ? `<p class="lede">${esc(building)}</p>` : ''}
 ${top}
+${projects(d)}
 </div></header>` };
 }
 
@@ -61,10 +76,16 @@ function groupsOf(d: PlanData, sections: readonly { id: string; panels: readonly
   for (const s of sections) {
     if (s.id === 'factory') {
       const factory = { href: '#factory', label: 'Factory' };
-      const start = groups.find((g) => g.id === 'readiness');
+      const start = groups.find((g) => g.name === SECTION_TITLES.readiness);
       if (start) start.items.push(factory);
       else groups.push({ id: 'readiness', name: SECTION_TITLES.readiness as string, open: true, items: [factory] });
-    } else groups.push({ id: s.id, name: SECTION_TITLES[s.id] ?? s.id, open: s.id !== 'plan', items: s.panels.map(item) });
+    } else {
+      // sections that carry one title share one group of the menu
+      const name = SECTION_TITLES[s.id] ?? s.id;
+      const same = groups.find((g) => g.name === name);
+      if (same) same.items.push(...s.panels.map(item));
+      else groups.push({ id: s.id, name, open: s.id !== 'plan' && s.id !== 'product', items: s.panels.map(item) });
+    }
   }
   if (sections.some((s) => s.panels.some((x) => x.id === 'changes')) && d.changes.length) {
     const open = (id: string) => d.tasks.filter((t) => t.change === id && !t.done).length;

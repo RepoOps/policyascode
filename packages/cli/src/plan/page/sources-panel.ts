@@ -21,6 +21,7 @@ export function interviewPanel(d: PlanData): string {
     { head: 'answer', html: q.answer === null ? '<span class="empty">not filled in</span>' : esc(q.answer) },
     { head: 'source', html: q.answer === null ? '' : 'your interview' },
   ]);
+  if (!rows.length) return empty('The interview is not answered. Run `policyascode sources interview` and answer what you can; a skipped question stays empty.');
   return table(['Question', 'Answer', 'Source'], rows, 'interview-table');
 }
 

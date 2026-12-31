@@ -2,8 +2,10 @@ import { burnDown, priority, type Ranked } from '../rank.js';
 import { BANNED_ACTIONS, HARD_LIMITS, TUNABLE } from '../../work/limits.js';
 import { costsOf, summarize } from './factory.js';
 import { sampleSources, tunerIsOn } from './guard.js';
+import { SECTION_PANELS } from './sections.js';
 import { interviewPanel, sourcesPanel, strategyPanel } from './sources-panel.js';
 import { barsSvg, paceOf, series } from './flow.js';
+import { changeProduct } from './product.js';
 import { empty, esc, inline, n0, n1, table as rawTable, tile, usd, when, type Col } from './html.js';
 import type { PanelSetting, PlanData } from './types.js';
 
@@ -203,11 +205,12 @@ const changes: Render = (d, s) => {
     const state = done === ts.length ? 'done' : done ? 'part' : 'todo';
     const word = state === 'done' ? 'Done' : state === 'part' ? 'In progress' : 'Not started';
     const shown = openOnly ? ts.filter((t) => !t.done) : ts;
-    return `<details class="chg" id="${esc(c.id)}" data-state="${state}"><summary><span class="cid">${esc(c.id)}</span><span class="ctitle">${esc(c.title)}</span><span class="chip${state === 'todo' ? '' : ` ${state}`}">${word}</span><span class="count">${done} of ${ts.length} done</span></summary><div class="cbody"><ul class="tasks">${shown.map((t) => `<li class="${t.done ? 'done' : 'open'}${t.kind === 'owner' ? ' owner' : ''}"><span class="box">${t.done ? '&#10003;' : ''}</span><span><b>${esc(t.num)}</b> ${inline(t.text)}</span></li>`).join('')}</ul></div></details>`;
+    return `<details class="chg" id="${esc(c.id)}" data-state="${state}" data-product="${esc(changeProduct(d, c.id))}"><summary><span class="cid">${esc(c.id)}</span><span class="ctitle">${esc(c.title)}</span><span class="chip${state === 'todo' ? '' : ` ${state}`}">${word}</span><span class="count">${done} of ${ts.length} done</span></summary><div class="cbody"><ul class="tasks">${shown.map((t) => `<li class="${t.done ? 'done' : 'open'}${t.kind === 'owner' ? ' owner' : ''}"><span class="box">${t.done ? '&#10003;' : ''}</span><span><b>${esc(t.num)}</b> ${inline(t.text)}</span></li>`).join('')}</ul></div></details>`;
   }).join('');
 };
 
 export const PANELS: Readonly<Record<string, Render>> = {
+  ...SECTION_PANELS,
   summary, burndown: burndownPanel, timeline, 'start-next': startNext, 'for-a-person': forAPerson,
   sources: sourcesPanel, interview: interviewPanel, strategy: strategyPanel, 'factory-summary': factorySummary, 'factory-hours': factoryHours, 'factory-runs': factoryRuns,
   'factory-measures': factoryMeasures, 'factory-tuning': factoryTuning, 'factory-costs': factoryCosts, changes, 'working-now': workingNow,

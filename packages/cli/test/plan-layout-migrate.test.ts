@@ -252,7 +252,7 @@ const manifest2 = JSON.stringify({
 
 describe('update --check and the page', () => {
   it('reads the release manifest and lists new panels, a rename and a fix', async () => {
-    const r = await checkForUpdate({ installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith({ ...RELEASE, 'page-changes.json': manifest2 }), renderer: 2 });
+    const r = await checkForUpdate({ installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith({ ...RELEASE, 'page-changes.json': manifest2 }), renderer: 3 });
     expect(r.status).toBe('newer');
     if (r.status !== 'newer') return;
     expect(r.pageChanges?.added.map((a) => a.id)).toEqual(['cost-by-model', 'time-to-done']);
@@ -265,7 +265,7 @@ describe('update --check and the page', () => {
     try {
       const go = async (files: Record<string, string>) => {
         const out: string[] = [];
-        const code = await updateCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, check: true, installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith(files), renderer: 2 });
+        const code = await updateCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, check: true, installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith(files), renderer: 3 });
         return { code, text: out.join('\n') };
       };
       const a = await go({ ...RELEASE, 'page-changes.json': manifest2 });
