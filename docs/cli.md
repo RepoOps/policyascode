@@ -477,9 +477,10 @@ policyascode plan ids [--write]
 policyascode plan merge <ours> <theirs> --base <base> [--write] [--json]
 policyascode plan layout --serve [--port <n>]
 policyascode plan value
+policyascode plan build [--repos <owner/name,...>] [--org <org>] [--github]
 ```
 
-`plan value` writes proposals into the value file; see [The value file](#the-value-file).
+`plan value` writes proposals into the value file; see [The value file](#the-value-file). `plan build` writes the plan from what you have; see [plan build](#plan-build).
 
 `plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
 
@@ -551,6 +552,39 @@ A custom panel shows any plan field or factory measure as a table, a tile or a c
 - `show` is `table` (a figure and a value per row), `tile` (one tile per figure) or `chart` (one bar per figure that is a number, scaled to the largest; a figure that is not a number is named and left out).
 - Each source is `plan:<field>` or `measure:<name>`. The plan fields are `total`, `done`, `open`, `ready`, `waiting`, `people`, `dependencies` and `changes` (open tasks in each change). A measure is a name in `openspec/factory/measures.json`; one that is not there shows "not in the record".
 - The panel says where each figure came from. A measure is typed by a person or a worker and not checked, and the panel says so. A custom panel takes no options, and its id may not be a built in panel id or a former one.
+
+### plan build
+
+`plan build` writes a plan as proposals, for a person to review. It never writes an accepted task and never changes a line the plan already has.
+
+What it reads:
+
+| Input | Where | Network |
+|---|---|---|
+| README and docs | `README.md` and `docs/**/*.md`: unchecked boxes, `TODO` lines and the bullets under a roadmap heading (Roadmap, Planned, Coming, Next, Not built) | none |
+| Decision records | `docs/decisions`, `docs/adr`, `docs/rfcs`, `adr`, `decisions`, `rfcs`: a proposed or draft record becomes an owner task to decide it, an accepted one a task to check it is carried out | none |
+| The existing plan | a change under `openspec/changes` with a `proposal.md` and no `tasks.md` | none |
+| Issues and pull requests | `gh`, for the repos named with `--repos owner/name,...`, `--org <org>` (every repo of the organization) or `--github` (the origin of this clone) | only for those repos, read only |
+| Telemetry | the sources the `factory` section lists (below) | per source |
+
+With none of `--repos`, `--org` and `--github`, GitHub is not read at all.
+
+Every line is written as `- [ ] N.N Agent: repo: text (source: <where it came from>)`, so a reviewer can follow it back. A line with no source is never written. The lines go to `openspec/changes/proposed-plan/tasks.md` and the file starts with the marker `<!-- policyascode:proposed -->`. While that line is there, `next`, `work` and `plan page` do not count the file. Delete the line to accept the file, or move single lines into a change of your own. A later build leaves lines the plan already has alone (it matches the text after `source:`), rewrites the file while it still has the marker, and once you have accepted it writes `proposed-plan-2` with only what is new.
+
+#### The telemetry intake
+
+Each source of the `factory` section is read only when it is listed in `sources`. A source that is not listed is never called: it makes no request and reads no file. A source adds tasks to the proposals and labeled figures to `openspec/factory/intake.json` (schema `policyascode-intake/v1`), and the plan page shows each figure in the measures panel with its source in the name, for example `CI runs failed, acme/api (from ci)`. The file is rewritten on every build, so a source you turn off loses its figures.
+
+| Source | Reads | Adds |
+|---|---|---|
+| `ci` | the latest workflow runs of the named repos, through `gh` | a task for each workflow whose latest run failed; the share of recent runs that failed |
+| `deploys` | deployments of the named repos in the last 30 days, through `gh` | the count and the date of the latest |
+| `errors` | unresolved Sentry issues of one project; needs `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` in the environment | a task for each issue with 10 or more events; the count of unresolved issues |
+| `costs` | `openspec/factory/cost-export.json`, a list of `{ "vendor", "usd", "period" }` rows (a vendor connector returns the same rows) | the cost of the latest period; a task when a vendor's cost rose by more than half from the period before |
+| `sessions` | `.claude/brain/sessions/*.md` | a task for each session note that filled in "What's next"; the count of notes and logged commits |
+| `repoops` | the hosted RepoOps measures, through a fetcher | each measure as a figure; not connected unless a fetcher is supplied |
+
+All of them are read only. A credential comes from the environment and is sent in a header; it is never written to a file or a line. A source that cannot answer prints a note and adds nothing.
 
 ### plan layout
 

@@ -44,6 +44,9 @@ export function parseOutcome(text: string): { outcome: string; kind: OutcomeKind
   return m?.[2] ? { outcome: m[2], kind: m[1] ? 'knowledge' : 'software' } : null;
 }
 
+/** The first line of a tasks.md that `plan build` wrote and no person has accepted. */
+export const PROPOSAL_MARK = '<!-- policyascode:proposed -->';
+
 const KIND = /^(Agent|Operator|Owner only|Owner review|Owner):\s*/;
 
 /** "wp-184-switch-on" is "wp-184"; a folder with no number in front keeps its whole name. */
@@ -78,7 +81,10 @@ export function readPlan(root: string): PlanTask[] {
   for (const change of readdirSync(dir).sort()) {
     const file = join(dir, change, 'tasks.md');
     if (!existsSync(file) || !statSync(file).isFile()) continue;
-    const lines = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split('\n');
+    const body = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    // `plan build` writes proposals behind this marker. They are not accepted work until a person deletes the line, so no command ranks or starts them.
+    if (body.startsWith(PROPOSAL_MARK)) continue;
+    const lines = body.split('\n');
     lines.forEach((raw, i) => {
       const m = /^- \[( |x|X)\] (.*)$/.exec(raw);
       if (!m?.[2]) return;
