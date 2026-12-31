@@ -7,7 +7,9 @@ section: Trust
 
 ## What each command reads and sends
 
-The CLI and the hook have no telemetry. Seven steps make a network call, and only when you run them or switch them on:
+The CLI and the hook have no telemetry. Eight steps make a network call, and only when you run them or switch them on:
+
+- `sources read` (and the setup, when it reads your sources) requests `robots.txt` and at most 50 pages of each website you turned on, with the user agent `policyascode` and no key, and follows no redirect off that host. It refuses an address on this machine or a private network. For a GitHub source or connector you turned on it asks `gh`.
 
 - `update` makes the same two `GET` requests as `update --check`, then, before it installs anything, one `GET` of the version's npm attestation (`/-/npm/v1/attestations/policyascode@<version>`) and one `GET` of its release tag on `api.github.com`. Neither sends a key or a token. It then runs `npm install --save-dev policyascode@<version>` on this machine after a yes, and `policyascode test` and `doctor`; it changes `package.json` and the lock file only, and puts them back when a step fails. `update --bot` and `migrate` make no network call.
 - `update --check` makes two `GET` requests to the npm registry (the latest version, then the package file when it is newer) and sends nothing but the package name and a user agent that names the installed version.
@@ -36,6 +38,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `migrate` | `POLICY.md` | `POLICY.md`, only after a yes or `--yes` | Nothing |
 | `doctor` | `POLICY.md`, `.claude/settings.json` | Nothing | Nothing |
 | `sources` | Names of files and folders in the project, beside it and in the usual folders of your user folder, `git remote` and `git check-ignore`, and `openspec/sources.json`. It opens no other file. | `openspec/sources.json` | Nothing |
+| `sources read` | Only the sources that are on | `openspec/sources.json`, when a file names a website (added off) | The page requests above, to the websites you turned on; `gh` for GitHub |
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. With refusal reporting on, at the end of a turn: the last 20 MB of the session transcript and `~/.policyascode/config.json`. | Nothing | Nothing; its answer goes back to the tool. With `POLICYASCODE_REPORT_REFUSALS=1`, `hook claude-code` also sends each refusal's action key, rule id and policy digest to PromptCompute |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |

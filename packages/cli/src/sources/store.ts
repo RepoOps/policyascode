@@ -78,6 +78,15 @@ export function mergeFound(stored: SourcesFile, found: readonly Source[]): { fil
   return { file: { sources: [...stored.sources, ...fresh], removed: stored.removed }, fresh };
 }
 
+/** Websites the accepted sources name, added off for the next review. Returns the new ones. */
+export function offerWebsites(root: string, found: readonly { url: string; product: string }[]): Source[] {
+  if (!found.length) return [];
+  const { file, fresh } = mergeFound(readSourcesFile(root), found.map((f): Source => ({ kind: 'website', at: f.url, product: f.product, on: false })));
+  const unique = file.sources.filter((s, i) => file.sources.findIndex((t) => sourceId(t) === sourceId(s)) === i);
+  writeSourcesFile(root, { ...file, sources: unique });
+  return fresh.filter((s, i) => fresh.findIndex((t) => sourceId(t) === sourceId(s)) === i);
+}
+
 export type AddResult = { source: Source } | { problem: string };
 
 /** What a person typed, as a source turned on: a web address, `owner/name` on GitHub, a connector, or a path. */

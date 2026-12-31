@@ -22,6 +22,8 @@ const ALLOWED = [
   /^src\/commands\/update\.ts$/,
   // plan layout --serve only listens, on 127.0.0.1; it makes no request out. The page it serves calls its own address with fetch.
   /^src\/plan\/page\/editor(-page)?\.ts$/,
+  // sources: the website reader requests only the pages of a website the person turned on, and refuses private addresses. Loaded on its own.
+  /^src\/sources\/web-real\.ts$/,
   // plan build: the error tracker connector reads Sentry with fetch, only when the factory section lists `errors`. It is loaded on its own.
   /^src\/plan\/build\/connectors\/errors\.ts$/,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/(client\/|shared\/|experimental\/tasks\/client\.js$)/,
