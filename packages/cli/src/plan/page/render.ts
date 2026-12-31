@@ -8,6 +8,8 @@ import type { PanelSetting, PlanData } from './types.js';
 
 /** A panel the page can draw: a custom one, or a built in one by its id or a former id. */
 const drawn = (p: PanelSetting): boolean => Boolean(p.custom) || Boolean(PANELS[panelDef(p.id)?.id ?? p.id]);
+/** A panel about sources is left off a page whose plan has none, so a plan built by hand looks as it did. */
+const hasData = (d: PlanData, p: PanelSetting): boolean => Boolean(p.custom) || !panelDef(p.id)?.needs.includes('sources') || d.sources !== undefined;
 
 const SECTION_ORDER = ['readiness', 'factory', 'plan'];
 
@@ -22,7 +24,7 @@ export function renderPage(d: PlanData, embed = ''): string {
   const L = d.layout;
   const sections = [...new Set([...SECTION_ORDER, ...L.panels.map((p) => p.section)])];
   const body = sections.map((sec) => {
-    const panels = L.panels.filter((p) => p.section === sec && p.visible && drawn(p));
+    const panels = L.panels.filter((p) => p.section === sec && p.visible && drawn(p) && hasData(d, p));
     if (!panels.length) return '';
     return `<section id="${esc(sec)}"><h2>${esc(SECTION_TITLES[sec] ?? sec)}</h2><div class="grid">${panels.map((p) => `<div class="panel ${p.place}" id="panel-${esc(p.id)}"><h3>${esc(p.title)}${p.new ? NEW_BADGE : ''}</h3>${p.custom ? renderCustom(d, p.custom, p.id) : (PANELS[panelDef(p.id)?.id ?? p.id] as (typeof PANELS)[string])(d, p)}</div>`).join('')}</div></section>`;
   }).join('\n');

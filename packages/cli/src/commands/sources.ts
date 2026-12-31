@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { places, type Places } from '../sources/places.js';
 import { command, findSource, listLines, reviewSources, type ReviewAnswers } from '../sources/review.js';
+import { buildFromSources, buildLines } from '../sources/build.js';
 import { readSources, type ReadDeps } from '../sources/read.js';
 import { offerWebsites, readSourcesFile, SOURCES_PATH, writeSourcesFile } from '../sources/store.js';
 import { sourceName, type Source } from '../sources/types.js';
@@ -9,7 +10,7 @@ import { answersPrompter, consolePrompter, SetupStopped, type Prompter } from '.
 import { planRoot } from './plan.js';
 import type { CommandOptions } from './shared.js';
 
-export const SOURCE_SUBS = ['review', 'list', 'add', 'on', 'off', 'remove', 'read'] as const;
+export const SOURCE_SUBS = ['review', 'list', 'add', 'on', 'off', 'remove', 'read', 'build'] as const;
 export type SourceSub = (typeof SOURCE_SUBS)[number];
 
 export interface SourcesOptions extends CommandOptions {
@@ -83,6 +84,12 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
   if (opts.sub === 'list') {
     if (!file.sources.length) io.out(`No sources yet (${SOURCES_PATH}). Run: policyascode sources`);
     for (const l of listLines(file.sources)) io.out(l);
+    return 0;
+  }
+  if (opts.sub === 'build') {
+    const built = await buildFromSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) });
+    if (!built.readings.length) io.out('No source is on, so nothing was read. Run: policyascode sources');
+    for (const l of buildLines(built)) io.out(l);
     return 0;
   }
   if (opts.sub === 'read') {

@@ -9,6 +9,7 @@ import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layo
 import { refreshHtml } from '../plan/page/refresh.js';
 import { buildData, pageOf } from '../plan/page/model.js';
 import { readPlan } from '../plan/tasks.js';
+import { readSourcesFile, SOURCES_PATH } from '../sources/store.js';
 import { loadValue, writeProposals } from '../work/value.js';
 import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
@@ -73,7 +74,7 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   if (opts.from !== undefined) return refreshFile(opts);
   const root = planRoot(opts.cwd);
   if (opts.sub === 'value') return valueProposals(opts, root);
-  if (readPlan(root).length === 0) {
+  if (readPlan(root).length === 0 && !readSourcesFile(root).sources.some((s) => s.on)) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
     return 1;
   }
@@ -207,6 +208,15 @@ async function buildCommand(opts: PlanOptions): Promise<number> {
     io.err(`warning: ${file} could not be read, so no telemetry source is on`);
   }
   const sources = sourcesOn(readFactorySection(fm));
+  // once the person has chosen sources, the plan comes from the accepted ones only
+  if (!b.repos.length && !b.org && !b.github && existsSync(join(root, SOURCES_PATH))) {
+    const { buildFromSources, buildLines } = await import('../sources/build.js');
+    const { places } = await import('../sources/places.js');
+    const built = await buildFromSources({ places: places(root), env: b.env ?? process.env, ...(b.fetchers ? { fetchers: b.fetchers, ...(b.fetchers.gh ? { gh: b.fetchers.gh } : {}) } : {}), ...(b.today ? { today: b.today } : {}) });
+    io.out(`building from the sources that are on in ${SOURCES_PATH}`);
+    for (const l of buildLines(built)) io.out(l);
+    return 0;
+  }
   const { buildProposals, writeBuild } = await import('../plan/build/build.js');
   const { realGh } = await import('../plan/build/gh.js');
   const fetchers = b.fetchers ?? {};

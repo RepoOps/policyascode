@@ -1,3 +1,4 @@
+import { PLACES } from './setup-fixture.js';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -338,7 +339,7 @@ describe('the first run choice (29.5)', () => {
   const gh = { currentLogin: () => 'alice', collaborators: () => [{ login: 'alice', permission: 'admin' as const }] };
   const run = async (dir: string, answers: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
     const out: string[] = [];
-    const code = await setupCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, yes: true, repoOnly: true, github: gh, pulls: { open: () => ({ url: 'https://github.com/o/r/pull/1' }) }, open: () => undefined, today: '2026-12-30', prompter: answersPrompter(answers), machine: () => ({ cores: 16, memoryTotalMb: 32768, memoryFreeMb: 28000 }), ...extra });
+    const code = await setupCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, yes: true, repoOnly: true, github: gh, pulls: { open: () => ({ url: 'https://github.com/o/r/pull/1' }) }, open: () => undefined, today: '2026-12-30', places: PLACES(), prompter: answersPrompter(answers), machine: () => ({ cores: 16, memoryTotalMb: 32768, memoryFreeMb: 28000 }), ...extra });
     return { code, out: out.join('\n') };
   };
   const section = (dir: string) => parsePolicy(readFileSync(join(dir, 'POLICY.md'), 'utf8')).frontMatter;

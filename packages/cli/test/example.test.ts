@@ -7,7 +7,7 @@ import { main } from '../src/cli.js';
 import { applyFeatures, EXAMPLE_TITLE, exampleFeatures, renderExample, type Feature } from '../src/commands/example.js';
 import { setupCommand } from '../src/commands/setup.js';
 import { canOpen } from '../src/shared/open.js';
-import { gh, MACHINE, pulls, recording, sink } from './setup-fixture.js';
+import { gh, MACHINE, pulls, recording, sink, PLACES } from './setup-fixture.js';
 import { cleanup, tempDir } from './helpers.js';
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -146,7 +146,7 @@ describe('the example in the guided setup', () => {
     const opened: string[] = [];
     await setupCommand({
       cwd: dir, io: s.io, repoOnly: true, prompter: p, tty: true, env: {}, open: (path) => opened.push(path), github: gh(null, null), pulls: pulls(),
-      machine: MACHINE, hooks: { run: async () => ({ ms: 1, timedOut: false }) } as never, ...extra,
+      machine: MACHINE, places: PLACES(), hooks: { run: async () => ({ ms: 1, timedOut: false }) } as never, ...extra,
     });
     for (const path of opened) dirs.push(dirname(path));
     return { asked: p.asked, text: p.text, out: s.text(), opened };

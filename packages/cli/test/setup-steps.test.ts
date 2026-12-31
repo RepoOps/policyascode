@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import net from 'node:net';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doctorCommand } from '../src/commands/doctor.js';
 import { setupCommand } from '../src/commands/setup.js';
@@ -16,7 +16,7 @@ import { checkFactory, checkWork, readFactory, readWork } from '../src/work/sect
 import { checkModels, readModels } from '../src/route/models.js';
 import type { Fetchers } from '../src/plan/build/types.js';
 import { cleanup, tempDir } from './helpers.js';
-import { fakeWork, gh, MACHINE, pulls, recording, sink } from './setup-fixture.js';
+import { fakeWork, gh, MACHINE, PLACES, pulls, recording, sink } from './setup-fixture.js';
 import { planFolder } from './plan-fixture.js';
 
 // The steps of the guided setup that wp-201 35.4 to 35.7 wire: roles, plan and value, workers and models, the factory record and the
@@ -44,7 +44,7 @@ const PEOPLE: Record<string, Permission> = { alice: 'admin', jo: 'write', kim: '
 
 async function setup(dir: string, extra: Partial<Parameters<typeof setupCommand>[0]> = {}) {
   const s = sink();
-  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', machine: MACHINE, work: fakeWork(), ...extra });
+  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', machine: MACHINE, work: fakeWork(), places: PLACES(), ...extra });
   return { code, out: s.text(), err: s.errText() };
 }
 
@@ -108,19 +108,22 @@ describe('roles, plan and value in the setup (35.4)', () => {
     writeFileSync(join(dir, 'README.md'), '# App\n\n- [ ] Add a dark mode\n- [ ] Write the install guide\n');
     const calls: string[] = [];
     const fetchers: Fetchers = { gh: { orgRepos: () => null, issues: (r) => (calls.push(`issues ${r}`), []), pulls: (r) => (calls.push(`pulls ${r}`), []), runs: () => (calls.push('runs'), []), deployments: () => (calls.push('deployments'), []) } };
-    const r = await setup(dir, { step: 'plan', fetchers });
+    const reviewAnswers = { on: ['README.md'] };
+    const r = await setup(dir, { step: 'plan', fetchers, reviewAnswers });
     expect(r.out).toContain('No plan found yet.');
-    expect(r.out).toContain('2 proposals, each with the source it came from');
+    expect(r.out).toContain('Step 5 of 11: sources');
+    expect(r.out).toContain('2 new proposals, each with its source.');
     expect(r.out).toContain('(source: README.md:3)');
-    const text = read(dir, 'openspec/changes/proposed-plan/tasks.md');
-    expect(text.startsWith('<!-- policyascode:proposed -->')).toBe(true);
+    const change = readdirSync(join(dir, 'openspec/changes'))[0]!;
+    const rel = `openspec/changes/${change}/tasks.md`;
+    expect(read(dir, rel).startsWith('<!-- policyascode:proposed -->')).toBe(true);
     expect(calls).toEqual([]);
     // a proposal is not accepted work: the step waits for a person to accept it
     expect(readState(dir).plan).toBe('skipped');
     expect(r.out).toContain('The plan has no accepted task yet');
     const accepted = await setup(dir, { step: 'plan', yes: false, prompter: recording({ 'plan.accept': true }) });
     expect(accepted.out).toContain('Found the plan: 1 change, 2 tasks, 0 done.');
-    expect(read(dir, 'openspec/changes/proposed-plan/tasks.md').startsWith('<!--')).toBe(false);
+    expect(read(dir, rel).startsWith('<!--')).toBe(false);
     expect(readState(dir).plan).toBe('done');
   });
 
@@ -130,6 +133,7 @@ describe('roles, plan and value in the setup (35.4)', () => {
     writeFileSync(join(dir, 'README.md'), '# App\n');
     expect(spawnSync('git', ['init', '-q'], { cwd: dir }).status).toBe(0);
     spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/app.git'], { cwd: dir });
+    mkdirSync(join(dir, '.github', 'workflows'), { recursive: true });
     await setup(dir, { step: 'rules' });
     const calls: string[] = [];
     const fetchers: Fetchers = {
@@ -141,13 +145,16 @@ describe('roles, plan and value in the setup (35.4)', () => {
         deployments: () => [],
       },
     };
-    const p = recording({ 'plan.telemetry.ci': true, 'plan.github': true });
-    const r = await setup(dir, { step: 'plan', yes: false, prompter: p, fetchers });
+    const p = recording({ 'sources.review': 'done' });
+    const places = PLACES({ [basename(dir)]: 'acme/app' });
+    const reviewAnswers = { on: ['github:acme/app', 'connector:ci'] };
+    const r = await setup(dir, { step: 'plan', yes: false, prompter: p, fetchers, places, reviewAnswers });
     expect(r.out).toContain('+  sources:');
     expect(readFactory(policyOf(dir)).sources).toEqual(['ci']);
     expect(p.asked).toContain('plan.sources.write');
     expect(calls).toEqual(expect.arrayContaining(['issues acme/app', 'pulls acme/app', 'runs acme/app']));
-    expect(read(dir, 'openspec/changes/proposed-plan/tasks.md')).toContain('Resolve issue #7: Login fails');
+    const proposed = readdirSync(join(dir, 'openspec/changes')).map((c) => read(dir, `openspec/changes/${c}/tasks.md`)).join();
+    expect(proposed).toContain('Answer the request: Login fails (source: gh issue acme/app#7)');
   });
 
   it('weighs the outcomes the plan names, keeps a launch flag and a needed-by date, and changes nothing on a second run', async () => {
