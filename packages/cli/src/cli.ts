@@ -122,6 +122,17 @@ Commands:
               the same inputs changes nothing. --out <file> sets where it is written. --from <file> draws
               a file again with the installed renderer from the data and layout inside it, with no
               repo needed.
+  plan build  Write the plan from what you have, as proposals for a person to review: open issues and
+              pull requests (gh, only for the repos you name with --repos owner/name,... or --org <org>,
+              or the origin of this clone with --github), the README and docs, decision records,
+              changes under openspec with no tasks, and each telemetry source you turned on in the
+              factory section of POLICY.md (ci, deploys, errors, costs, sessions, repoops). Every
+              line names its source. Proposals go to openspec/changes/proposed-plan/tasks.md behind
+              a marker, so no command counts them until you delete the first line. A line the plan
+              already has is not proposed again, and no existing line is touched. Figures from the
+              telemetry go to openspec/factory/intake.json and show on the plan page with their source.
+              A source that is not listed in the section is never read, and no network call is made
+              without --repos, --org or --github, or a source that needs one.
   plan value  Write proposals into openspec/value.json for each outcome an open task names and the
               file does not weigh. It never changes a weight, a launch flag or a date.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
@@ -255,6 +266,8 @@ export interface MainDeps {
   update?: Pick<UpdateOptions, 'fetch' | 'registry' | 'run' | 'confirm' | 'installed' | 'installKind' | 'release'>;
   github?: RolesGithub;
   pulls?: PullRequestOpener;
+  /** plan build: fetchers, environment and date a test passes in place of the real ones. */
+  planBuild?: { fetchers: import('./plan/build/types.js').Fetchers; env?: Record<string, string | undefined>; today?: string };
   /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
   setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'today'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
@@ -322,6 +335,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         top: { type: 'string' },
         workers: { type: 'string' },
         repos: { type: 'string' },
+        org: { type: 'string' },
+        github: { type: 'boolean' },
         'repos-dir': { type: 'string' },
         cap: { type: 'string' },
         'budget-minutes': { type: 'string' },
@@ -495,7 +510,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
     return 1;
   }
-  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.coordination !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe || values.lean) && command !== 'work') {
+  const planBuild = command === 'plan' && positionals[1] === 'build';
+  if ((values.org !== undefined || values.github) && !planBuild) {
+    io.err('error: --org and --github work with plan build');
+    return 1;
+  }
+  if ((values.workers !== undefined || (values.repos !== undefined && !planBuild) || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.coordination !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe || values.lean) && command !== 'work') {
     io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --coordination, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models, --probe and --lean work with work');
     return 1;
   }
@@ -674,8 +694,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value') {
-        io.err('error: plan takes page, verify, restore, layout or value');
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value' && sub !== 'build') {
+        io.err('error: plan takes page, verify, restore, layout, value or build');
         return 1;
       }
       if (sub !== 'layout' && (values.serve || values.port !== undefined || values['dry-run'] || values.source !== undefined || values.as !== undefined || values.to !== undefined || values.set !== undefined || values.title !== undefined || values.section !== undefined || values.place !== undefined)) {
@@ -689,6 +709,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       const { planCommand } = await import('./commands/plan.js');
       return planCommand({
         ...opts, sub, args: positionals.slice(2), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}),
+        ...(sub === 'build' ? { build: { repos: values.repos !== undefined ? values.repos.split(',').map((x: string) => x.trim()).filter(Boolean) : [], ...(values.org !== undefined ? { org: values.org } : {}), github: Boolean(values.github), ...(deps.planBuild ? { fetchers: deps.planBuild.fetchers, ...(deps.planBuild.env ? { env: deps.planBuild.env } : {}), ...(deps.planBuild.today ? { today: deps.planBuild.today } : {}) } : {}) } } : {}),
         ...(sub === 'layout' ? { layout: { serve: Boolean(values.serve), dryRun: Boolean(values['dry-run']), json: Boolean(values.json), ...(values.port !== undefined ? { port: Number(values.port) } : {}), ...(values.source !== undefined ? { source: values.source } : {}), ...(values.as !== undefined ? { as: values.as } : {}), ...(values.to !== undefined ? { to: values.to } : {}), ...(values.set !== undefined ? { set: values.set } : {}), ...(values.title !== undefined ? { title: values.title } : {}), ...(values.section !== undefined ? { section: values.section } : {}), ...(values.place !== undefined ? { place: values.place } : {}), ...(deps.onServe ? { onServe: deps.onServe } : {}) } } : {}),
       });
     }

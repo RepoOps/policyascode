@@ -297,7 +297,7 @@ factory:
 |---|---|---|
 | `schema` | Required: `factory/v1`. | |
 | `workers`, `budget_minutes`, `batch_size` | The range the tuner may move that setting of `work` inside: `min` and `max`, inside the package's limits. When the file also sets the value in `work`, it must sit inside its range. | workers 1 to 3, budget 20 to 60, batch 1 to 3 |
-| `sources` | Telemetry sources turned on: `ci`, `deploys`, `errors`, `costs`, `sessions`, `repoops`. Each is off until it is listed, and read only. | none |
+| `sources` | Telemetry sources turned on: `ci`, `deploys`, `errors`, `costs`, `sessions`, `repoops`. Each is off until it is listed, and read only: `policyascode plan build` reads a listed source and no other, and no network call is made for one that is not listed. | none |
 | `tuner` | `off`, `suggest` or `apply`. `off` does nothing. `suggest` records what it would change and changes nothing. `apply` changes a setting only inside its range. | `suggest` |
 | `window_days` | Days of the factory record the tuner reads before it keeps or reverts a change, 1 to 90. | 7 |
 
