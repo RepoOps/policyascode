@@ -6,11 +6,12 @@ import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layo
 import { refreshHtml } from '../plan/page/refresh.js';
 import { buildData, pageOf } from '../plan/page/model.js';
 import { readPlan } from '../plan/tasks.js';
+import { loadValue, writeProposals } from '../work/value.js';
 import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
-  sub: 'page' | 'verify' | 'restore' | 'layout';
+  sub: 'page' | 'verify' | 'restore' | 'layout' | 'value';
   /** page: where to write. Default openspec/master-plan.html. */
   out?: string;
   /** page: draw this file again with the installed renderer, from the file alone. */
@@ -54,6 +55,7 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   if (opts.sub === 'layout') return (await import('./plan-layout.js')).layoutCommand(opts);
   if (opts.from !== undefined) return refreshFile(opts);
   const root = planRoot(opts.cwd);
+  if (opts.sub === 'value') return valueProposals(opts, root);
   if (readPlan(root).length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
     return 1;
@@ -131,4 +133,24 @@ function refreshFile(opts: PlanOptions): number {
   if (!saved) return 1;
   io.out(saved === 'wrote' ? `wrote ${opts.out ?? opts.from}` : `${opts.out ?? opts.from} is already current`);
   return 0;
+}
+
+/** plan value: writes `proposals` in the value file for the outcomes open tasks name and the file does not weigh. Never changes a weight, a launch flag or a date. */
+function valueProposals(opts: PlanOptions, root: string): number {
+  const io = opts.io;
+  const tasks = readPlan(root);
+  if (tasks.length === 0) {
+    io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md.');
+    return 1;
+  }
+  const read = loadValue(root, opts.file ?? 'POLICY.md');
+  for (const e of read.errors) io.err(`warning: ${e}`);
+  try {
+    const n = writeProposals(root, tasks, read.path);
+    io.out(`${n} proposal${n === 1 ? '' : 's'} in ${read.path}. Weights, launch flags and dates are yours to set; nothing in the file but the proposals was changed.`);
+    return 0;
+  } catch (e) {
+    io.err(`error: ${(e as Error).message}`);
+    return 1;
+  }
 }

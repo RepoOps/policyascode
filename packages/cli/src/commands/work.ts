@@ -1,11 +1,22 @@
 import { spawn as nodeSpawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
+import { readHistory } from '../plan/history.js';
 import { readPlan } from '../plan/tasks.js';
+import { findAdapter, selectAdapter } from '../route/adapter.js';
+import { checkModels, DEFAULT_THIN_BELOW, readModels, type ModelsSection } from '../route/models.js';
+import { appendProbe, PROBE_PATH, probeAdapter, probeNote, promised, type ProbeRunner } from '../route/probe.js';
+import { chooseRoute } from '../route/route.js';
+import { computeQuality } from '../work/quality.js';
 import { greenOnMain, openPrCount, openPrNames, pullRequestFor } from '../work/github.js';
 import { fileLeases, gitRefLeases } from '../work/lease-store.js';
+import { AGE_BUCKETS, AUTHOR_CLASSES, flowReport, type AuthorClass } from '../work/flow.js';
+import { describeSetup, FLOOR_PATH, measureFloor, readFloor, setupId, storeFloor, type ProbeRun } from '../work/floor.js';
 import { computeMeasures, MEASURES } from '../work/measures.js';
+import { outcomeCosts } from '../work/outcomes.js';
+import { loadValue } from '../work/value.js';
 import { workerPrompt } from '../work/prompt.js';
 import { readRecords, RECORD_PATH } from '../work/record.js';
 import { unsafeReason } from '../work/select.js';
@@ -17,9 +28,18 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures';
-  /** record and measures: only runs that ended in the last n days. */
+  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor';
+  /** probe: the adapter to test, and the model to test its model flag with. */
+  adapterId?: string;
+  model?: string;
+  /** record, measures, outcomes and quality: only runs that ended in the last n days. focus: tasks added in the last n days (default 30). */
   days?: number;
+  /** focus: whose added tasks count: anyone (the default), me, workers or others. */
+  author?: string;
+  /** floor: the models to probe, each by the name the assistant takes. Left out, the assistant's default model. */
+  models?: string[];
+  /** floor: run the probe. Without it, floor only shows what is stored. */
+  probe?: boolean;
   workers?: number;
   repos?: string[];
   reposDir?: string;
@@ -84,7 +104,15 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const out = (...lines: string[]) => lines.forEach((l) => io.out(l));
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const tasks = readPlan(root);
-  if (opts.sub === 'record' || opts.sub === 'measures') return readCommand(opts, root, tasks);
+  const file = opts.file ?? 'POLICY.md';
+  const models = readModelsFile(root, file);
+  if (typeof models === 'string') {
+    io.err(models);
+    return 1;
+  }
+  if (opts.sub === 'probe') return probeCommand(opts, root, models, deps);
+  if (opts.sub === 'floor') return floorCommand(opts, root, deps);
+  if (opts.sub === 'record' || opts.sub === 'measures' || opts.sub === 'quality' || opts.sub === 'outcomes' || opts.sub === 'focus') return readCommand(opts, root, tasks, models);
   if (tasks.length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing (done when it passes)".');
     return 1;
@@ -106,12 +134,29 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const reposDir = resolve(opts.reposDir ?? dirname(root));
   const leaseDir = leaseDirOf(root, deps);
   const leases = opts.lease === 'git' ? gitRefLeases((args) => deps.git(root, args), opts.leaseRemote ?? 'origin') : fileLeases(leaseDir);
+  const valueRead = loadValue(root, opts.file ?? 'POLICY.md');
+  if (!opts.json) for (const e of valueRead.errors) io.err(`warning: ${e}`);
   const o: WorkOptions = {
+    ...(valueRead.present ? { value: valueRead.value } : {}),
     root, reposDir, workersDir: join(reposDir, '_policyascode-workers'), leaseDir, leases,
     max, allowRepos: opts.repos ?? [], only: opts.tasks ?? [], cap: opts.cap ?? 6, budgetMinutes,
     claude: opts.claude ?? 'claude', permissionMode: opts.permissionMode ?? 'auto', today: new Date(deps.now()).toISOString().slice(0, 10),
     gh: opts.noGithubChecks ? null : gh,
+    models,
   };
+  const chosen = selectAdapter(models, { command: opts.claude, permissionMode: opts.permissionMode });
+  if (chosen.error) {
+    io.err(`error: ${chosen.error}`);
+    return 1;
+  }
+  o.adapter = chosen.adapter;
+  if (opts.go && opts.sub === 'run') {
+    const ok = promised(chosen.adapter, join(root, PROBE_PATH));
+    if (!ok.ok) {
+      io.err(`error: ${ok.reason}`);
+      return 1;
+    }
+  }
 
   if (opts.sub === 'prompt') {
     const ref = opts.tasks?.[0];
@@ -128,12 +173,17 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const people = useGh ? rolesNotes(root, opts.file ?? 'POLICY.md', rolesGh) : [];
   const sel = planWork(o, tasks, useGh ? gh : null, deps);
   if (opts.json) {
-    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, roles: people, candidates: sel.candidates, picks: sel.picks.map((p) => ({ ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200) })), skipped: sel.skipped }, null, 2));
+    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, roles: people, candidates: sel.candidates, assistant: { adapter: chosen.adapter.id, vendor: chosen.adapter.vendor }, picks: sel.picks.map((p) => { const r = chooseRoute(models, p.task, basename(root), chosen.adapter); return { ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200), route: { class: r.class.key, model: r.model, effort: r.effort, source: r.source, provider: r.provider, refused: r.refused } }; }), skipped: sel.skipped }, null, 2));
     if (!(opts.go && opts.sub === 'run')) return 0;
   } else {
     out(`${sel.candidates} ready agent tasks; ${sel.picks.length} would start now (at most ${max}, one per repo and change), each with ${budgetMinutes} minutes:`);
     if (!useGh) out('WARNING: --no-github-checks is on, so open pull requests and green tests on main were not checked.');
-    for (const p of sel.picks) out(`  ${p.task.ref} [${p.repo}]  ${p.task.text.slice(0, 140)}${p.frees ? `  (frees ${p.frees})` : ''}`);
+    out(`Assistant: ${chosen.adapter.id} (${chosen.adapter.vendor}).`);
+    for (const p of sel.picks) {
+      const r = chooseRoute(models, p.task, basename(root), chosen.adapter);
+      out(`  ${p.task.ref} [${p.repo}]  ${p.task.text.slice(0, 140)}${p.frees ? `  (frees ${p.frees})` : ''}`);
+      out(`      class ${r.class.key}: ${r.refused ? `REFUSED, ${r.refused}` : r.model ? `model ${r.model}${r.effort ? `, effort ${r.effort}` : ''} (${r.source})` : "the assistant's own model"}`);
+    }
     if (sel.picks.length === 0) out('  none: see why below');
     if (people.length) {
       out('', 'Roles:');
@@ -182,7 +232,7 @@ const fmt = (v: number | null, unit: string): string => {
 };
 
 /** `work record` lists the factory record; `work measures` computes the measures from it. Both only read. */
-function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<typeof readPlan>): number {
+function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<typeof readPlan>, models: ModelsSection | null): number {
   const io = opts.io;
   if (opts.days !== undefined && (!Number.isFinite(opts.days) || opts.days < 1)) {
     io.err('error: --days must be a whole number of 1 or more');
@@ -191,6 +241,21 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
   const file = join(root, RECORD_PATH);
   const { records, skipped } = readRecords(file);
   const now = Date.now();
+  if (opts.sub === 'quality') {
+    const q = computeQuality(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), thinBelow: models?.thin_below ?? DEFAULT_THIN_BELOW });
+    if (opts.json) {
+      io.out(JSON.stringify({ schema: 'policyascode-quality/v1', file: RECORD_PATH, skippedLines: skipped, ...q }, null, 2));
+      return 0;
+    }
+    io.out(`Quality from ${q.runs} run${q.runs === 1 ? '' : 's'} in ${RECORD_PATH}${q.windowDays ? `, last ${q.windowDays} days` : ''}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
+    if (q.rows.length === 0) io.out('  No runs yet.');
+    const pct = (v: number | null, n: number) => (v === null ? 'no data' : `${(v * 100).toFixed(0)}% of ${n}`);
+    for (const r of q.rows) {
+      io.out(`  ${r.class} on ${r.model}: ${r.runs} run${r.runs === 1 ? '' : 's'}, ${r.merged} merged${r.thin ? `  THIN, under ${q.thinBelow} runs` : ''}`);
+      io.out(`      merge unchanged ${pct(r.mergeUnchanged, r.mergeUnchangedN)}; first time check pass ${pct(r.firstTimeCheckPass, r.firstTimeCheckPassN)}; rework after review ${pct(r.reworkAfterReview, r.reworkAfterReviewN)}; cost per merged task ${r.costPerMergedTask === null ? 'no data' : `$${r.costPerMergedTask.toFixed(2)}`}${r.estimatedCostRuns ? ` (${r.estimatedCostRuns} of ${r.costedRuns} costs estimated)` : ''}`);
+    }
+    return 0;
+  }
   if (opts.sub === 'record') {
     const shown = opts.days === undefined ? records : records.filter((r) => Date.parse(r.endedAt) >= now - opts.days! * 86_400_000);
     if (opts.json) {
@@ -209,9 +274,12 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     }
     return 0;
   }
+  if (opts.sub === 'outcomes') return outcomesOut(opts, records, tasks, now, skipped);
+  if (opts.sub === 'focus') return focusOut(opts, root, records, tasks, now);
   const open = tasks.filter((t) => !t.done);
   const plan = { open: open.length, takeable: open.filter((t) => t.kind === 'agent' && unsafeReason(t) === null).length };
-  const m = computeMeasures(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), plan });
+  const history = opts.days !== undefined ? readHistory(root, opts.days) : null;
+  const m = computeMeasures(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), plan, tasks, history });
   if (opts.json) {
     io.out(JSON.stringify({ schema: 'policyascode-measures/v1', file: RECORD_PATH, skippedLines: skipped, definitions: MEASURES, ...m }, null, 2));
     return 0;
@@ -219,8 +287,174 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
   io.out(`Measures from ${m.runs} run${m.runs === 1 ? '' : 's'} in ${RECORD_PATH}${m.windowDays ? `, last ${m.windowDays} days` : ''}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
   for (const d of MEASURES) {
     const v = m.values.find((x) => x.id === d.id)!;
-    io.out(`  ${d.name}: ${fmt(v.value, d.unit)}  (${v.n} ${d.id === 'worker-takeable-share' ? 'open tasks' : 'runs'}; ${d.unit})`);
+    io.out(`  ${d.name}: ${fmt(v.value, d.unit)}  (${v.n} ${d.id === 'worker-takeable-share' ? 'open tasks' : d.id === 'finished-name-outcome-share' ? 'finished tasks' : 'runs'}; ${d.unit})`);
   }
   if (m.costEstimatedRuns) io.out(`${m.costEstimatedRuns} run${m.costEstimatedRuns === 1 ? '' : 's'} reported no cost and ${m.costEstimatedRuns === 1 ? 'is' : 'are'} left out of the cost measures.`);
   return 0;
+}
+
+const days = (v: number | null): string => (v === null ? 'no data' : `${v.toFixed(1)} days`);
+const pct = (v: number | null): string => (v === null ? 'no data' : `${(v * 100).toFixed(0)}%`);
+
+/** `work outcomes`: the cost of each outcome the plan or the record names, for software and knowledge outcomes alike. */
+function outcomesOut(opts: WorkCommandOptions, records: ReturnType<typeof readRecords>['records'], tasks: ReturnType<typeof readPlan>, now: number, skipped: number): number {
+  const io = opts.io;
+  const shown = opts.days === undefined ? records : records.filter((r) => Date.parse(r.endedAt) >= now - opts.days! * 86_400_000);
+  const rep = outcomeCosts(shown, tasks);
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-outcomes/v1', file: RECORD_PATH, skippedLines: skipped, ...rep }, null, 2));
+    return 0;
+  }
+  if (rep.outcomes.length === 0) {
+    io.out('No task names an outcome yet. Add "(outcome: name)" to a task line, or "(knowledge outcome: name)" for a doc, a decision record or a research note.');
+    return 0;
+  }
+  io.out(`${rep.outcomes.length} outcome${rep.outcomes.length === 1 ? '' : 's'}${opts.days ? `, runs from the last ${opts.days} days` : ''}:`);
+  for (const o of rep.outcomes) {
+    const cost = o.costUsd === null ? (o.runs ? 'no cost reported' : 'no runs yet') : `$${o.costUsd.toFixed(2)} over ${o.costedRuns} of ${o.runs} run${o.runs === 1 ? '' : 's'}`;
+    io.out(`  ${o.outcome} [${o.kind}]  ${cost}; ${o.tasksDone} of ${o.tasks.length} task${o.tasks.length === 1 ? '' : 's'} done${o.reached ? ', reached' : ''}`);
+  }
+  for (const k of ['software', 'knowledge'] as const) {
+    const p = rep.perKind[k];
+    io.out(`  ${k}: ${p.meanUsd === null ? 'no outcome has a reported cost yet' : `$${p.meanUsd.toFixed(2)} per outcome across ${p.outcomes}`}`);
+  }
+  if (rep.runsWithoutOutcome) io.out(`${rep.runsWithoutOutcome} run${rep.runsWithoutOutcome === 1 ? '' : 's'} on tasks that name no outcome are left out.`);
+  return 0;
+}
+
+/** `work focus`: are the workers on the right work, and how long do tasks take, from the plan history and the record. */
+function focusOut(opts: WorkCommandOptions, root: string, records: ReturnType<typeof readRecords>['records'], tasks: ReturnType<typeof readPlan>, now: number): number {
+  const io = opts.io;
+  const author = (opts.author ?? 'anyone') as AuthorClass;
+  if (!AUTHOR_CLASSES.includes(author)) {
+    io.err(`error: --author is ${AUTHOR_CLASSES.join(', ')}`);
+    return 1;
+  }
+  const windowDays = opts.days ?? 30;
+  const history = readHistory(root, windowDays);
+  const me = spawnSync('git', ['-C', root, 'config', 'user.name'], { encoding: 'utf8', windowsHide: true }).stdout?.trim() || undefined;
+  const rep = flowReport({ tasks, history, records, windowDays, now, author, ...(me ? { me } : {}) });
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-focus/v1', ...rep }, null, 2));
+    return 0;
+  }
+  io.out(`Focus and flow, tasks added in the last ${windowDays} days${author === 'anyone' ? '' : ` by ${author}`}:`);
+  if (!rep.historyRead) io.out('  The plan history could not be read (no git, or a shallow clone), so the figures about added and finished tasks have no data.');
+  for (const [name, f] of [['all', rep.all], ...Object.entries(rep.byKind)] as const) {
+    io.out(`  ${name}: added ${f.added}, finished ${f.finished} (${pct(f.finishedShare)}), median ${days(f.medianDays)}, 90th percentile ${days(f.p90Days)}, open ${f.open}, removed ${f.removed}`);
+  }
+  io.out(`  Open tasks by age: ${AGE_BUCKETS.map((b) => `${b} ${rep.all.openByAge[b]}`).join('; ')}`);
+  io.out(`  Worker hours on the top 20 of the list: ${pct(rep.focus.topHoursShare)} (${rep.focus.topHoursRuns} runs${rep.focus.runsWithoutRank ? `, ${rep.focus.runsWithoutRank} with no rank left out` : ''})`);
+  io.out(`  Best tasks a worker could take that were finished: ${pct(rep.focus.bestFinishedShare)} (${rep.focus.bestRuns} runs)`);
+  io.out(`  Finished tasks that name an outcome: ${pct(rep.focus.outcomeNamedShare)} (${rep.focus.finishedInWindow} finished)`);
+  for (const p of rep.focus.passedOver.slice(0, 10)) io.out(`  Passed over for ${p.taken}: ${p.ref} (rank ${p.rank}): ${p.reason}`);
+  if (rep.plans.length) {
+    io.out('  Plans with a task finished:');
+    for (const p of rep.plans) io.out(`    ${p.plan}: finished ${p.finished}, added ${p.added}, open ${p.open}, cleared ${p.cleared} others, ${p.costUsd === null ? 'cost not reported' : `$${p.costUsd.toFixed(2)}`}, outcome ${p.outcomes.join(', ') || 'none named'}`);
+  }
+  if (rep.noEffectPlans.length) io.out(`  Cleared nothing and name no outcome: ${rep.noEffectPlans.join(', ')}`);
+  return 0;
+}
+
+/** `work floor`: the tokens a session uses before its task, from a one word probe run. The probe runs only with --probe. */
+async function floorCommand(opts: WorkCommandOptions, root: string, deps: WorkDeps): Promise<number> {
+  const io = opts.io;
+  const claude = opts.claude ?? 'claude';
+  const mode = opts.permissionMode ?? 'auto';
+  const setup = describeSetup(root, claude, mode);
+  const id = setupId(setup);
+  if (opts.probe) {
+    const models = opts.models?.length ? opts.models : [null];
+    const dir = mkdtempSync(join(tmpdir(), 'policyascode-floor-'));
+    let n = 0;
+    const run: ProbeRun = async ({ model, prompt }) => {
+      const logFile = join(dir, `probe-${n++}.log`);
+      const args = ['-p', '--output-format', 'json', '--permission-mode', mode, ...(model ? ['--model', model] : [])];
+      const r = await deps.spawn(claude, args, { cwd: root, timeoutMs: 5 * 60_000, input: prompt, logFile });
+      let output = '';
+      try {
+        output = readFileSync(logFile, 'utf8');
+      } catch {
+        /* no output */
+      }
+      return { code: r.timedOut ? null : r.code, output };
+    };
+    io.out(`Probing the floor: one word to ${models.length} model${models.length === 1 ? '' : 's'}, each a real ${claude} call that costs a little.`);
+    const entry = await measureFloor(setup, models, run, deps.now());
+    const stored = storeFloor(root, entry);
+    rmSync(dir, { recursive: true, force: true });
+    io.out(`Stored in ${FLOOR_PATH} for setup ${id}.`);
+    if (opts.json) io.out(JSON.stringify({ schema: 'policyascode-floor-run/v1', file: FLOOR_PATH, entry: stored.setups[id] }, null, 2));
+    else for (const m of entry.models) io.out(`  ${m.asked ?? 'default model'}: ${m.ok ? `${m.floorTokens} tokens before work (${m.tokens!.cacheWritten} written to cache, ${m.tokens!.cached} read), ${m.costUsd === null ? 'cost not reported' : `$${m.costUsd.toFixed(4)}`}` : `failed: ${m.error}`}`);
+    return entry.models.some((m) => !m.ok) ? 1 : 0;
+  }
+  const file = readFloor(root);
+  const mine = file.setups[id];
+  const others = Object.keys(file.setups).filter((k) => k !== id);
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-floor/v1', file: FLOOR_PATH, setupId: id, setup, measured: mine ?? null, otherSetups: others }, null, 2));
+    return 0;
+  }
+  if (!mine) {
+    io.out(`The floor has not been measured for this setup (${id}).${others.length ? ` ${others.length} other setup${others.length === 1 ? ' was' : 's were'} measured; a change to the instruction files, the settings or the command is a new setup.` : ''}`);
+    io.out('Run "policyascode work floor --probe" to measure it. It sends one word to the assistant and costs a few cents.');
+    return 0;
+  }
+  io.out(`Floor for setup ${id}, measured ${mine.measuredAt.slice(0, 16).replace('T', ' ')} with the word "${mine.prompt}":`);
+  for (const m of mine.models) io.out(`  ${m.asked ?? 'default model'}: ${m.ok ? `${m.floorTokens} tokens before work, ${m.costUsd === null ? 'cost not reported' : `$${m.costUsd.toFixed(4)}`}` : `failed: ${m.error}`}`);
+  return 0;
+}
+
+/** The models section of POLICY.md: null when the file or section is missing, or a string with the problems when it is wrong. */
+function readModelsFile(root: string, file: string): ModelsSection | null | string {
+  const path = join(root, file);
+  if (!existsSync(path)) return null;
+  let fm: Record<string, unknown>;
+  try {
+    fm = parsePolicy(readFileSync(path, 'utf8'), file).frontMatter;
+  } catch {
+    return null;
+  }
+  if (fm.models === undefined) return null;
+  const problems = checkModels(fm.models);
+  if (problems.length) return `error: the models section of ${file} has problems:\n  ${problems.join('\n  ')}`;
+  return readModels(fm) ?? null;
+}
+
+/** `work probe <adapter>`: tests an assistant before its adapter is used. It starts the assistant twice, so it asks for --go. */
+async function probeCommand(opts: WorkCommandOptions, root: string, models: ModelsSection | null, deps: WorkDeps): Promise<number> {
+  const io = opts.io;
+  const id = opts.adapterId;
+  if (!id) {
+    io.err('error: name the adapter to test: policyascode work probe <adapter> [--model <model>] --go');
+    return 1;
+  }
+  const adapter = findAdapter(models, id, { command: opts.claude, permissionMode: opts.permissionMode });
+  if (!adapter) {
+    io.err(`error: no adapter "${id}"; declared: claude${models?.adapters.length ? `, ${models.adapters.map((a) => a.id).join(', ')}` : ''}`);
+    return 1;
+  }
+  if (!opts.go) {
+    io.out(`Dry run. "${id}" would be started ${opts.model && adapter.modelFlag ? 'twice' : 'once'} with the one word prompt, and its output read for headless use, the model flag, usage and cost. Each start spends a little. Add --go to run it.`);
+    return 0;
+  }
+  const run: ProbeRunner = async (inv, input) => {
+    const dir = mkdtempSync(join(tmpdir(), 'policyascode-probe-'));
+    const logFile = join(dir, 'out.log');
+    try {
+      writeFileSync(logFile, '');
+      const r = await deps.spawn(inv.command, inv.args, { cwd: dir, timeoutMs: 120_000, input, logFile });
+      return { code: r.code, timedOut: r.timedOut, output: readFileSync(logFile, 'utf8') };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const result = await probeAdapter(adapter, { run, date: new Date(deps.now()).toISOString().slice(0, 10), model: opts.model ?? null });
+  appendProbe(join(root, PROBE_PATH), result);
+  if (opts.json) io.out(JSON.stringify(result, null, 2));
+  else {
+    io.out(probeNote(result));
+    io.out(`Recorded in ${PROBE_PATH}. Paste the line above into the plan as the dated note.`);
+  }
+  return result.passed ? 0 : 1;
 }

@@ -1,3 +1,4 @@
+import { rankScore, valueOf, type ValueFile } from '../work/value.js';
 import type { PlanTask } from './tasks.js';
 
 // What to do first to clear the open list fastest. Three signals, all read from the plan's own words:
@@ -70,6 +71,13 @@ export interface Ranked {
   /** How many open tasks this one frees, and the first few. */
   frees: number;
   freesRefs: string[];
+  /** The weight of the outcome the task serves (1 when it names none or the value file has no entry), and the rank score that uses it. */
+  weight: number;
+  score: number;
+  /** The outcome is launch critical, so the task ranks first. */
+  critical: boolean;
+  /** The date the task is needed by, when the value file gives one. */
+  neededBy: string | null;
 }
 
 export interface Sitting {
@@ -102,7 +110,8 @@ export interface Priority {
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, s.lastIndexOf(' ', n))} ...`);
 
 /** The ranking the command prints and writes. Pure. */
-export function priority(tasks: readonly PlanTask[], opts: { top?: number; startTop?: number } = {}): Priority {
+export function priority(tasks: readonly PlanTask[], opts: { top?: number; startTop?: number; value?: ValueFile; today?: string } = {}): Priority {
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const top = opts.top ?? 10;
   const startTop = opts.startTop ?? 25;
   const open = tasks.filter((t) => !t.done);
@@ -110,11 +119,16 @@ export function priority(tasks: readonly PlanTask[], opts: { top?: number; start
   const openRefs = new Set(open.map((t) => t.ref));
   const blockedBy = new Map<string, number>();
   for (const [blocker, set] of frees) if (openRefs.has(blocker)) for (const y of set) blockedBy.set(y, (blockedBy.get(y) ?? 0) + 1);
-  const row = (t: PlanTask): Ranked => ({
-    ref: t.ref, kind: t.kind, text: clip((t.text.split(NOTE)[0] ?? t.text).trim(), 220), repo: t.repo, file: t.file, line: t.line, launch: t.launch,
-    frees: frees.get(t.ref)?.size ?? 0, freesRefs: [...(frees.get(t.ref) ?? [])].slice(0, 6),
-  });
-  const cmp = (a: Ranked, b: Ranked) => b.frees - a.frees || Number(b.launch) - Number(a.launch);
+  const row = (t: PlanTask): Ranked => {
+    const f = frees.get(t.ref)?.size ?? 0;
+    const v = valueOf(opts.value, t, today);
+    return {
+      ref: t.ref, kind: t.kind, text: clip((t.text.split(NOTE)[0] ?? t.text).trim(), 220), repo: t.repo, file: t.file, line: t.line, launch: t.launch,
+      frees: f, freesRefs: [...(frees.get(t.ref) ?? [])].slice(0, 6), weight: v.weight, score: rankScore(f, v), critical: v.critical, neededBy: v.neededBy,
+    };
+  };
+  // launch critical first, then the score (what it clears times the weight of its outcome and the rise of its date), then a launch list, then the plan's order
+  const cmp = (a: Ranked, b: Ranked) => Number(b.critical) - Number(a.critical) || b.score - a.score || Number(b.launch) - Number(a.launch);
 
   const people = open.filter((t) => t.kind !== 'agent').map(row);
   const agentOpen = open.filter((t) => t.kind === 'agent');

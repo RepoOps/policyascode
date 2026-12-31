@@ -10,6 +10,9 @@ import { packProblem, parsePackRef } from '../packs/index.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
 import { checkGtm } from '../gtm/index.js';
 import { checkRoles } from '../roles/index.js';
+import { pinProblem } from '../semver.js';
+import { VERSION } from '../version.js';
+import { checkModels } from '../route/models.js';
 
 export { CRITICAL_PREFIXES, criticalClasses, criticalKeys, touchesCritical } from './critical.js';
 
@@ -26,7 +29,7 @@ export function loadSchema(spec: Spec = '0.2'): Record<string, unknown> {
 
 const RULE_KEYS = ['id', 'match', 'effect', 'approvers', 'required_approvals', 'timeout', 'escalate', 'on_expire', 'risk'];
 const DEFAULT_KEYS = RULE_KEYS.filter((k) => k !== 'id' && k !== 'match');
-const FRONT_MATTER_KEYS = ['policy', 'applies_to', 'extends', 'default', 'spec'];
+const FRONT_MATTER_KEYS = ['policy', 'applies_to', 'extends', 'default', 'spec', 'policyascode'];
 const TEST_KEYS = ['name', 'action', 'args', 'env', 'expect'];
 const DURATION = /^([0-9]+(s|m|h|d|w))+$/;
 const APPROVER = /^(group|role):\S+$/;
@@ -59,6 +62,8 @@ const DEFAULT_ON_LISTED_KEYS: 'warning' | 'error' = 'warning';
 export interface ValidateOptions {
   /** Report what the hub refuses at push as an error. */
   forPush?: boolean;
+  /** The version the `policyascode` pin is checked against. Default: the running package. Tests set it. */
+  installed?: string;
 }
 
 /** The spec version a file names. No `spec` is 0.1; one this package cannot read is undefined. */
@@ -126,6 +131,11 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
   if (fm.extends !== undefined && (typeof fm.extends !== 'string' || fm.extends.trim() === '')) {
     err(fmLoc('extends'), 'front-matter/extends', '"extends" must be a path to a parent POLICY.md');
   }
+  if (fm.policyascode !== undefined) {
+    const problem = pinProblem(fm.policyascode, opts.installed ?? VERSION);
+    if (problem) err(fmLoc('policyascode'), problem.code, problem.message);
+    if (opts.forPush) err(fmLoc('policyascode'), 'push/pin', 'the hub does not read the "policyascode" pin and refuses a file with a key it does not know. Remove it before a push');
+  }
   for (const key of Object.keys(fm)) {
     if (FRONT_MATTER_KEYS.includes(key)) continue;
     const at = p.frontMatterKeyLocs[key] ?? top;
@@ -140,6 +150,11 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       for (const problem of checkRoles(fm.roles)) err(at, 'roles/section', problem);
       if (isObject(fm.roles) && Array.isArray(fm.roles.team_owners) && fm.roles.team_owners.length === 0) warn(at, 'roles/no-owner', 'the organization has no team owner; run "policyascode roles assign <login> team-owner"');
       if (opts.forPush) err(at, 'push/roles', 'the hub does not read the roles section yet and refuses a file with a key it does not know. Remove "roles" before a push');
+      continue;
+    }
+    if (key === 'models') {
+      for (const problem of checkModels(fm.models)) err(at, 'models/section', problem);
+      if (opts.forPush) err(at, 'push/models', 'the hub does not read the models section yet and refuses a file with a key it does not know. Remove "models" before a push');
       continue;
     }
     if (key === 'packs') {
@@ -175,7 +190,7 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', `"${key}" needs spec: "0.2"; a 0.1 file ignores it`);
       continue;
     }
-    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : []), 'roles'].join(', ')}`);
+    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : []), 'roles', 'models'].join(', ')}`);
   }
   if (fm.default !== undefined) {
     const loc = fmLoc('default');

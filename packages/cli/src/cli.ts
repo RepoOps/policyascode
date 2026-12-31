@@ -7,6 +7,7 @@ import { buildCommand } from './commands/build.js';
 import { diffCommand } from './commands/diff.js';
 import { initCommand } from './commands/init.js';
 import type { PullRequestOpener, RolesGithub } from './roles/github.js';
+import type { UpdateOptions } from './commands/update.js';
 import { consoleIo, type Io } from './commands/shared.js';
 import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
@@ -44,11 +45,25 @@ Commands:
   diff        Show what build would change, without writing anything.
   watch       Build, then build again each time POLICY.md, policy.config.ts or a file
               in the extends chain changes. Offline. Ctrl+C stops it.
+  update      Upgrade the copy of policyascode this repo depends on. Prints the changelog,
+              checks the package's npm provenance and its release tag, runs npm install
+              --save-dev policyascode@<version> after a yes (or --yes), then runs test and
+              doctor and puts the old version back if either fails. A new version never
+              changes the hook, the tuner mode, a role or a limit. npx and global installs
+              get the command to run instead.
   update --check
               Look up the latest published version on npm, and print the installed and the
               latest version, the changelog entries between them, and what is built and what
               is coming at the latest. Installs nothing. Makes one network call, to the npm
               registry, only when you run it.
+  update --bot
+              Write a Dependabot or Renovate configuration that opens a pull request for each
+              release of policyascode, with the changelog in it. A second run changes nothing.
+  migrate     Bring each versioned section of POLICY.md (roles, gtm, models) that is behind up to the
+              version this package reads. Shows the diff, writes after a yes (or --yes), and
+              git undoes it.
+  doctor      Say what is out of step: the version pin, a section that is behind, the hook entry.
+              Changes nothing.
   say "<sentence>"
               Draft a rule and tests from one sentence with your own model key
               (ANTHROPIC_API_KEY or OPENAI_API_KEY). Sends the sentence and the rule
@@ -94,6 +109,8 @@ Commands:
               the same inputs changes nothing. --out <file> sets where it is written. --from <file> draws
               a file again with the installed renderer from the data and layout inside it, with no
               repo needed.
+  plan value  Write proposals into openspec/value.json for each outcome an open task names and the
+              file does not weigh. It never changes a weight, a launch flag or a date.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
               shell commands), and which rules stay with the hook. --write saves them to
               .claude/sandbox.settings.json.
@@ -194,28 +211,33 @@ Options:
                      it out of your shell history.
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
-                     for Anthropic; OpenAI needs --model)
-  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record and measures: runs from the last n days
+                     for Anthropic; OpenAI needs --model); work probe: the model to test the model flag with
+  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures, outcomes and quality: runs from the last n days; work focus: tasks added in the last n days (default 30)
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
+  --yes              update and migrate: go ahead without asking
+  --bot              update: write a Dependabot or Renovate configuration instead of updating
+  --bot-kind <name>  update --bot: dependabot or renovate (default: the one the repo already uses)
   --module <path>    conformance: also check the target this module exports
   -q, --quiet        init and build print only errors
   -h, --help         Show this help
   -v, --version      Show the version
 
 policyascode sends no telemetry. It makes a network call only when you ask for one:
-say, to the model provider whose key you set; update --check, to the npm registry;
+say, to the model provider whose key you set; update, to the npm registry and GitHub;
 init --from-org, to PromptCompute; and mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'update', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
 export interface MainDeps {
+  /** Seams for update and migrate, so a test never reaches the network or starts npm. */
+  update?: Pick<UpdateOptions, 'fetch' | 'registry' | 'run' | 'confirm' | 'installed' | 'installKind' | 'release'>;
   github?: RolesGithub;
   pulls?: PullRequestOpener;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
@@ -290,9 +312,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         'lease-remote': { type: 'string' },
         go: { type: 'boolean' },
         check: { type: 'boolean' },
+        yes: { type: 'boolean' },
+        bot: { type: 'boolean' },
+        'bot-kind': { type: 'string' },
         task: { type: 'string', multiple: true },
         'no-github-checks': { type: 'boolean' },
         'no-pr': { type: 'boolean' },
+        author: { type: 'string' },
+        models: { type: 'string' },
+        probe: { type: 'boolean' },
         'claude-command': { type: 'string' },
         'permission-mode': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
@@ -324,7 +352,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && positionals.length === 2) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && positionals[1] === 'probe'))) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -341,8 +369,20 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --check works with update');
     return 1;
   }
-  if ((values.provider !== undefined || values.model !== undefined) && command !== 'say') {
-    io.err('error: --provider and --model work with say');
+  if (values.yes && command !== 'update' && command !== 'migrate') {
+    io.err('error: --yes works with update and migrate');
+    return 1;
+  }
+  if ((values.bot || values['bot-kind'] !== undefined) && command !== 'update') {
+    io.err('error: --bot and --bot-kind work with update');
+    return 1;
+  }
+  if (values['bot-kind'] !== undefined && !values.bot) {
+    io.err('error: --bot-kind works with --bot');
+    return 1;
+  }
+  if ((values.provider !== undefined && command !== 'say') || (values.model !== undefined && command !== 'say' && command !== 'work')) {
+    io.err('error: --provider works with say, and --model works with say and work probe');
     return 1;
   }
   if (values.write && command !== 'say' && command !== 'learn' && command !== 'scan' && command !== 'sandbox' && command !== 'next') {
@@ -422,8 +462,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
     return 1;
   }
-  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined) && command !== 'work') {
-    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --go, --task, --no-github-checks, --claude-command and --permission-mode work with work');
+  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe) && command !== 'work') {
+    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models and --probe work with work');
     return 1;
   }
   if ((values.owner || values.agent || values.top !== undefined) && command !== 'next') {
@@ -530,7 +570,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'update': {
       const { updateCommand } = await import('./commands/update.js');
-      return updateCommand({ ...opts, check: Boolean(values.check) });
+      return updateCommand({ ...opts, ...(deps.update ?? {}), check: Boolean(values.check), bot: Boolean(values.bot), ...(values['bot-kind'] !== undefined ? { botKind: values['bot-kind'] } : {}), yes: Boolean(values.yes) });
+    }
+    case 'migrate': {
+      const { migrateCommand } = await import('./commands/migrate.js');
+      return migrateCommand({ ...opts, yes: Boolean(values.yes), ...(deps.update?.confirm ? { confirm: deps.update.confirm } : {}) });
+    }
+    case 'doctor': {
+      const { doctorCommand } = await import('./commands/doctor.js');
+      return doctorCommand(opts);
     }
     case 'say': {
       const { sayCommand } = await import('./commands/say.js');
@@ -572,17 +620,21 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures') {
-        io.err('error: work takes plan, run, prompt, record or measures');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor') {
+        io.err('error: work takes plan, run, prompt, record, measures, quality, probe, outcomes, focus or floor');
+        return 1;
+      }
+      if (values.model !== undefined && sub !== 'probe') {
+        io.err('error: --model works with work probe');
         return 1;
       }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout') {
-        io.err('error: plan takes page, verify, restore or layout');
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value') {
+        io.err('error: plan takes page, verify, restore, layout or value');
         return 1;
       }
       if (sub !== 'layout' && (values.serve || values.port !== undefined || values['dry-run'] || values.source !== undefined || values.as !== undefined || values.to !== undefined || values.set !== undefined || values.title !== undefined || values.section !== undefined || values.place !== undefined)) {
