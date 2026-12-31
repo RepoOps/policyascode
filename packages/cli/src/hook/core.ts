@@ -22,13 +22,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
-import { explain } from '../explain.js';
 import { evaluate, globToRegExp, matchAction, parseExpr, type Expr } from '../eval/index.js';
 import { packageRoot } from '../version.js';
 import { CONFIG_FILES } from '../config/index.js';
 import { hasErrors, loadPolicy } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
-import type { Decision, MergedPolicy } from '../types.js';
+import type { Decision, MergedPolicy, MergedRule } from '../types.js';
 import { STRICTNESS } from '../types.js';
 import { defaultCaseInsensitive, expandBraces, gitPush, simpleCommands, type Copy, type GitCheck } from './shell.js';
 
@@ -1081,7 +1080,7 @@ function samplesFor(policy: MergedPolicy, action: string, patternRel: string): s
 
 function output(v: Match): HookVerdict {
   const { decision: d, args, loaded, action } = v;
-  const why = d.matched ? summary(explain(loaded.policy, { action: action.action, args, ...(v.env ? { env: v.env } : {}) }).reason) : '';
+  const why = d.matched ? whyOf(d.matched) : '';
   const what = `${action.action} ${describe(args)}`;
   const how = action.uncertainBranch
     ? ' The command does not say which branch it pushes, so it was checked against each branch the policy names.'
@@ -1112,9 +1111,21 @@ function describe(args: Record<string, unknown>): string {
   return parts.length ? `(${parts.join(', ')})` : '';
 }
 
-/** The section prose, without its heading, cut to a few hundred characters. */
-function summary(reason: string): string {
-  const text = reason
+/**
+ * The words a refusal carries: the matched rule's own note, else the text of its section, said to be the section's. A section holds
+ * several rules, and its text is not all about the one that matched.
+ */
+function whyOf(rule: MergedRule): string {
+  if (rule.note) return summary(rule.note);
+  const text = summary(rule.section.prose);
+  if (!text) return '';
+  const name = rule.section.heading ? ` "${rule.section.heading}"` : '';
+  return `The note of its POLICY.md section${name}, which is about the whole section and not this rule alone: ${text}`;
+}
+
+/** Text without its headings, on one line, cut to a few hundred characters. */
+function summary(value: string): string {
+  const text = value
     .split('\n')
     .filter((l) => !/^#{1,6}\s/.test(l))
     .join(' ')

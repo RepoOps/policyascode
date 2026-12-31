@@ -12,6 +12,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- A refusal carries the matched rule's own note. Without one, it says that the text it quotes is the note of the whole section, so advice about another rule does not read as this rule's.
+- The `AGENTS.md` block for Factory Droid no longer states testing status. Files an assistant reads hold the rules and what enforces them; status stays in the build output and the docs.
+
 - The Claude Code hook let Droid's calls through, because Droid names its tools `Execute`, `Create`, `FetchUrl` and `<server>___<tool>`. It now hands such a call to the Droid adapter. Every hook also protects the `.factory` settings files.
 
 ### Added

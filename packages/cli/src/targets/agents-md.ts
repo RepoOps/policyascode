@@ -31,7 +31,7 @@ export interface AgentsHooks {
 
 const DROID_NOTE = [
   'Factory Droid: the policyascode hook in .factory/hooks.json checks a tool call before Droid runs it, and denies what a deny or approval rule holds. Droid does not prompt for a hook, so a call that needs approval is refused and names the approvers.',
-  'A rule with no "Enforced by" note is advice in Droid. A person can turn project hooks off in a settings file, and then the hook enforces nothing. A note in another file about .claude/settings.json does not apply to Droid. This setup has not been run in a live Droid session yet.',
+  'A rule with no "Enforced by" note is advice in Droid. A person can turn project hooks off in a settings file, and then the hook enforces nothing. A note in another file about .claude/settings.json does not apply to Droid.',
 ].join(' ');
 
 export function agentsBody(policy: MergedPolicy, hooks: AgentsHooks): string {
