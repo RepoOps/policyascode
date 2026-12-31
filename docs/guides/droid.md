@@ -178,6 +178,8 @@ need to be available to your Factory organization and your Droid version.
 - `hooksDisabled: true` in a project or user settings file turns project hooks off. The hook
   refuses an agent's edit, and `build` warns when a file holds it. A person can still set it.
   Only an organization's managed hooks resist that.
+- An administrator can put the hook in Factory's org settings, which a member cannot turn off:
+  `policyascode build --managed` writes the file (see [managed devices](managed-devices.md#factory-droid)).
 - `droid exec` runs project hooks without asking for folder trust. The interactive `droid`
   runs none until you trust the folder.
 - A hook that takes longer than 60 seconds is blocked, because of `"onFailure": "block"`.
