@@ -340,6 +340,13 @@ models:
   floor: { model: floor-1, effort: high }
   ceilings: { task_usd: 5, day_usd: 20 }
   thin_below: 5
+  phases:
+    plan: { model: big-1, effort: high }
+    execute: { model: mid-1 }
+    verify: { model: small-1 }
+  learner: { tolerance_points: 3, explore_share: 0.1, ladder: [{ model: big-1 }, { model: mid-1 }, { model: small-1 }] }
+  context: { window_tokens: 200000, max_share: 0.6, cost_per_turn_multiple: 3, max_restarts: 2 }
+  lean: { enabled: true }
 ```
 
 | Field | Holds |
@@ -354,6 +361,10 @@ models:
 | `floor` | The model every high risk class uses, whatever a route says. |
 | `ceilings` | `task_usd`, passed to the adapter's `budget_flag` when it has one and noted when a run passes it, and `day_usd`, after which `work run --go` starts no worker that day. |
 | `thin_below` | A class and model with fewer runs than this is marked thin in `work quality`. Default 5. |
+| `phases` | Optional. `plan`, `execute` and `verify`, each `{ model, effort, provider }`, and `skip_plan_up_to` (`small`, `medium` or `large`, default `small`). With it, `work` runs a task as a plan session, an execute session that reads only the plan and the files it names, and a fresh verify session. A high risk class uses `floor` in every phase. A phase on a provider that is not allowed refuses the run. |
+| `learner` | Optional. `tolerance_points` (default 3): how far a cheaper model's merge unchanged rate may fall below the best. `explore_share` (default 0.1, at most 0.5): the share of low risk tasks sent to the next cheaper model. `ladder`: models from strongest to cheapest, each `{ model, provider }`. `work learn` picks among the models the ladder, the routes and the default name. It is a setting of the tuner: it never changes `floor`, `ceilings`, `providers`, `phases`, `context`, `lean`, `adapters` or `prices`. |
+| `context` | Optional. `window_tokens` (default 200000), `max_share` (default 0.6), `cost_per_turn_multiple` (default 3) and `max_restarts` (default 2, at most 5, a limit of the package). A worker past a limit hands off to a fresh session. |
+| `lean` | Optional. `enabled`, `mcp_config` (a path inside the repo to the MCP servers the task needs) and `keep_skills`. A lean worker starts with `--strict-mcp-config`, `--disable-slash-commands` and `--setting-sources project,local`. |
 
 A task's class is its kind (`agent`), its size, its repo and its risk. Size comes from the length of the task text before any dated note: 300 characters or fewer is `small`, up to 700 is `medium`, longer is `large`. Risk is `high` when the text names authentication, permissions, security, enforcement, hooks, a release, a schema, a policy file, CI, workflows, billing, payments, a migration, a deletion, a secret or a credential; `low` when it names only docs, a README, a typo, wording, the changelog, comments, tests or fixtures; otherwise `medium`. The choice and the class are written to the factory record with the run.
 

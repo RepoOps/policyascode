@@ -338,6 +338,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         author: { type: 'string' },
         models: { type: 'string' },
         probe: { type: 'boolean' },
+        lean: { type: 'boolean' },
         'claude-command': { type: 'string' },
         'permission-mode': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
@@ -377,7 +378,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && positionals[1] === 'probe'))) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')))) && !(command === 'plan' && positionals.length <= 4) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -491,8 +492,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
     return 1;
   }
-  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe) && command !== 'work') {
-    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models and --probe work with work');
+  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe || values.lean) && command !== 'work') {
+    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models, --probe and --lean work with work');
     return 1;
   }
   if ((values.owner || values.agent || values.top !== undefined) && command !== 'next') {
@@ -657,8 +658,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'suggest' && sub !== 'tune') {
-        io.err('error: work takes plan, run, prompt, record, measures, quality, probe, outcomes, focus, floor, suggest or tune');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune') {
+        io.err('error: work takes plan, run, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest or tune');
         return 1;
       }
       if (values.model !== undefined && sub !== 'probe') {
@@ -666,7 +667,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         return 1;
       }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';

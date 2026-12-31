@@ -16,6 +16,8 @@ export interface Adapter {
   effortFlag: string | null;
   budgetFlag: string | null;
   builtin: boolean;
+  /** The arguments that make the assistant print each turn as it goes (stream-json for Claude Code), or null when it has no such form. A context limit needs it. */
+  streamArgs?: string[] | null;
   parse: (output: string) => UsageFacts;
 }
 
@@ -32,6 +34,7 @@ export function claudeAdapter(command = 'claude', permissionMode = 'auto'): Adap
     effortFlag: null,
     budgetFlag: null,
     builtin: true,
+    streamArgs: ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', permissionMode],
     parse: parseClaudeOutput,
   };
 }

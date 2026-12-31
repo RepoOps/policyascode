@@ -8,13 +8,16 @@ import { readPlan } from '../plan/tasks.js';
 import { findAdapter, selectAdapter } from '../route/adapter.js';
 import { checkModels, DEFAULT_THIN_BELOW, readModels, type ModelsSection } from '../route/models.js';
 import { appendProbe, PROBE_PATH, probeAdapter, probeNote, promised, type ProbeRunner } from '../route/probe.js';
-import { chooseRoute } from '../route/route.js';
+import { choosePhases, chooseRoute } from '../route/route.js';
 import { computeQuality } from '../work/quality.js';
 import { greenOnMain, openPrCount, openPrNames, pullRequestFor } from '../work/github.js';
 import { fileLeases, gitRefLeases } from '../work/lease-store.js';
 import { AGE_BUCKETS, AUTHOR_CLASSES, flowReport, type AuthorClass } from '../work/flow.js';
 import { describeSetup, FLOOR_PATH, measureFloor, readFloor, setupId, storeFloor, type ProbeRun } from '../work/floor.js';
 import { computeMeasures, MEASURES } from '../work/measures.js';
+import { floorGain, leanArgs, LEAN_FLAGS } from '../work/lean.js';
+import { learn as learnRoutes, overridesOf, readState, writeState } from '../work/learner.js';
+import { StreamMeter } from '../work/context.js';
 import { outcomeCosts } from '../work/outcomes.js';
 import { loadValue } from '../work/value.js';
 import { workerPrompt } from '../work/prompt.js';
@@ -31,7 +34,11 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'suggest' | 'tune';
+  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune';
+  /** context: a stream log to read the context measures from. */
+  logFile?: string;
+  /** floor: measure, or show, the floor of a lean worker (the trimmed setup). */
+  lean?: boolean;
   /** probe: the adapter to test, and the model to test its model flag with. */
   adapterId?: string;
   model?: string;
@@ -74,14 +81,28 @@ const realDeps = (): WorkDeps => ({
       child.stderr?.pipe(log, { end: false });
       child.stdin?.end(o.input);
       let timedOut = false;
-      const timer = setTimeout(() => {
-        timedOut = true;
+      let stopped = false;
+      const kill = (): void => {
         if (win && child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
         else if (child.pid) {
           try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
         }
+      };
+      // a watcher sees the output as it arrives and may end the session (the context limit of the models section)
+      if (o.onOutput) {
+        const watch = o.onOutput;
+        child.stdout?.on('data', (b: Buffer) => {
+          if (!stopped && watch(b.toString('utf8'))) {
+            stopped = true;
+            kill();
+          }
+        });
+      }
+      const timer = setTimeout(() => {
+        timedOut = true;
+        kill();
       }, o.timeoutMs);
-      child.on('close', (code) => { clearTimeout(timer); log.end(); res({ code, timedOut }); });
+      child.on('close', (code) => { clearTimeout(timer); log.end(); res({ code, timedOut, ...(stopped ? { stopped } : {}) }); });
       child.on('error', () => { clearTimeout(timer); log.end(); res({ code: null, timedOut }); });
     }),
   now: () => Date.now(),
@@ -114,7 +135,9 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     return 1;
   }
   if (opts.sub === 'probe') return probeCommand(opts, root, models, deps);
-  if (opts.sub === 'floor') return floorCommand(opts, root, deps);
+  if (opts.sub === 'floor') return floorCommand(opts, root, deps, models);
+  if (opts.sub === 'learn') return learnCommand(opts, root, models);
+  if (opts.sub === 'context') return contextCommand(opts, root, models);
   if (opts.sub === 'suggest' || opts.sub === 'tune') return tunerCommand(opts, root, deps);
   if (opts.sub === 'record' || opts.sub === 'measures' || opts.sub === 'quality' || opts.sub === 'outcomes' || opts.sub === 'focus') return readCommand(opts, root, tasks, models);
   if (tasks.length === 0) {
@@ -155,7 +178,15 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     claude: opts.claude ?? 'claude', permissionMode: opts.permissionMode ?? 'auto', today: new Date(deps.now()).toISOString().slice(0, 10),
     gh: opts.noGithubChecks ? null : gh,
     models,
+    allTasks: tasks,
   };
+  // the learner's moves and its exploring need the tuner on; a person turns it off in the factory section
+  if (loaded.factory.tuner !== 'off') {
+    o.learned = overridesOf(readState(root));
+    o.explore = Boolean(models?.learner);
+  }
+  const floorSetups = Object.values(readFloor(root).setups).filter((e) => !e.setup.args?.length && e.setup.command === o.claude);
+  o.floorTokens = floorSetups.flatMap((e) => e.models).find((m) => m.ok && m.floorTokens !== null)?.floorTokens ?? null;
   const chosen = selectAdapter(models, { command: opts.claude, permissionMode: opts.permissionMode });
   if (chosen.error) {
     io.err(`error: ${chosen.error}`);
@@ -202,10 +233,12 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     if (!useGh) out('WARNING: --no-github-checks is on, so open pull requests and green tests on main were not checked.');
     out(`Assistant: ${chosen.adapter.id} (${chosen.adapter.vendor}).`);
     for (const p of sel.picks) {
-      const r = chooseRoute(models, p.task, basename(root), chosen.adapter);
+      const r = chooseRoute(models, p.task, basename(root), chosen.adapter, { ...(o.learned ? { overrides: o.learned } : {}) });
+      const ph = choosePhases(models, r, p.task.text, chosen.adapter);
       out(`  ${p.task.ref} [${p.repo}]  ${p.task.text.slice(0, 140)}${p.frees ? `  (frees ${p.frees})` : ''}`);
       if (p.why) out(`      why: ${p.why}`);
       out(`      class ${r.class.key}: ${r.refused ? `REFUSED, ${r.refused}` : r.model ? `model ${r.model}${r.effort ? `, effort ${r.effort}` : ''} (${r.source})` : "the assistant's own model"}`);
+      if (ph) out(`      phases: ${ph.phases.map((x) => `${x.phase} ${x.model ?? 'default model'}`).join(', ')}${ph.skippedPlan ? `; plan skipped, ${ph.skippedPlan}` : ''}${ph.refused ? `; REFUSED, ${ph.refused}` : ''}`);
     }
     if (sel.picks.length === 0) out('  none: see why below');
     if (people.length) {
@@ -393,11 +426,12 @@ function focusOut(opts: WorkCommandOptions, root: string, records: ReturnType<ty
 }
 
 /** `work floor`: the tokens a session uses before its task, from a one word probe run. The probe runs only with --probe. */
-async function floorCommand(opts: WorkCommandOptions, root: string, deps: WorkDeps): Promise<number> {
+async function floorCommand(opts: WorkCommandOptions, root: string, deps: WorkDeps, models: ModelsSection | null): Promise<number> {
   const io = opts.io;
   const claude = opts.claude ?? 'claude';
   const mode = opts.permissionMode ?? 'auto';
-  const setup = describeSetup(root, claude, mode);
+  const flags = opts.lean ? leanArgs(models?.lean ?? { enabled: true }) : [];
+  const setup = describeSetup(root, claude, mode, flags);
   const id = setupId(setup);
   if (opts.probe) {
     const models = opts.models?.length ? opts.models : [null];
@@ -405,7 +439,7 @@ async function floorCommand(opts: WorkCommandOptions, root: string, deps: WorkDe
     let n = 0;
     const run: ProbeRun = async ({ model, prompt }) => {
       const logFile = join(dir, `probe-${n++}.log`);
-      const args = ['-p', '--output-format', 'json', '--permission-mode', mode, ...(model ? ['--model', model] : [])];
+      const args = ['-p', '--output-format', 'json', '--permission-mode', mode, ...(model ? ['--model', model] : []), ...flags];
       const r = await deps.spawn(claude, args, { cwd: root, timeoutMs: 5 * 60_000, input: prompt, logFile });
       let output = '';
       try {
@@ -436,8 +470,17 @@ async function floorCommand(opts: WorkCommandOptions, root: string, deps: WorkDe
     io.out('Run "policyascode work floor --probe" to measure it. It sends one word to the assistant and costs a few cents.');
     return 0;
   }
-  io.out(`Floor for setup ${id}, measured ${mine.measuredAt.slice(0, 16).replace('T', ' ')} with the word "${mine.prompt}":`);
+  io.out(`Floor for ${opts.lean ? 'the lean ' : ''}setup ${id}, measured ${mine.measuredAt.slice(0, 16).replace('T', ' ')} with the word "${mine.prompt}":`);
   for (const m of mine.models) io.out(`  ${m.asked ?? 'default model'}: ${m.ok ? `${m.floorTokens} tokens before work, ${m.costUsd === null ? 'cost not reported' : `$${m.costUsd.toFixed(4)}`}` : `failed: ${m.error}`}`);
+  // the lean floor against the default floor, on the same model: what trimming saved
+  if (opts.lean) {
+    const plain = file.setups[setupId(describeSetup(root, claude, mode))];
+    for (const m of mine.models.filter((x) => x.ok)) {
+      const g = floorGain(plain?.models.find((x) => x.ok && x.asked === m.asked)?.floorTokens ?? null, m.floorTokens);
+      io.out(g ? `  ${m.asked ?? 'default model'}: ${g.leanTokens} against ${g.defaultTokens} for the assistant's own setup, ${g.savedTokens} fewer (${(g.savedShare * 100).toFixed(0)}%)` : `  ${m.asked ?? 'default model'}: the assistant's own setup has not been measured on this model, so there is nothing to compare with. Run "work floor --probe" first.`);
+    }
+    io.out(`Flags used: ${flags.join(' ')}`);
+  }
   return 0;
 }
 
@@ -493,6 +536,72 @@ async function probeCommand(opts: WorkCommandOptions, root: string, models: Mode
     io.out(`Recorded in ${PROBE_PATH}. Paste the line above into the plan as the dated note.`);
   }
   return result.passed ? 0 : 1;
+}
+
+/** `work learn`: for each task class, the model the record says to use, and what the tuner may do about it. It writes only when the tuner is on apply. */
+function learnCommand(opts: WorkCommandOptions, root: string, models: ModelsSection | null): number {
+  const io = opts.io;
+  const loaded = loadSections(root, opts.file ?? 'POLICY.md');
+  if (loaded.problems.length) {
+    io.err('error: the work or factory section is not valid:');
+    for (const p of loaded.problems) io.err(`  ${p}`);
+    return 1;
+  }
+  if (!models) {
+    io.err('error: POLICY.md has no models section, so there is no routing table to learn from.');
+    return 1;
+  }
+  const { records, skipped } = readRecords(join(root, RECORD_PATH));
+  const chosen = selectAdapter(models, { command: opts.claude, permissionMode: opts.permissionMode });
+  const state0 = readState(root);
+  const { report, state } = learnRoutes({ records, models, factory: loaded.factory, state: state0, vendor: chosen.adapter.vendor, nowMs: Date.now() });
+  if (report.changed && loaded.factory.tuner === 'apply') writeState(root, state);
+  else if (state.proposals.length !== state0.proposals.length && loaded.factory.tuner !== 'off') writeState(root, state);
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-learner-report/v1', file: RECORD_PATH, skippedLines: skipped, ...report, overrides: overridesOf(state) }, null, 2));
+    return 0;
+  }
+  io.out(`Model learner, tuner ${report.mode}, tolerance ${report.tolerancePoints} points, from ${records.length} run${records.length === 1 ? '' : 's'}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
+  if (report.mode === 'off') io.out('  The tuner is off, so nothing is suggested or changed and no model is explored.');
+  if (report.classes.length === 0) io.out('  No class has runs yet.');
+  for (const c of report.classes) io.out(`  ${c.class} (${c.current ?? "the assistant's own model"}): ${c.verdict.toUpperCase()}${c.to ? ` ${c.to}` : ''}. ${c.reason}${c.decision && c.decision.action !== 'refused' && c.verdict !== 'keep' && c.verdict !== 'kept' ? ` [${c.decision.action}]` : ''}`);
+  if (report.mode === 'suggest' && report.classes.some((c) => c.verdict === 'switch' || c.verdict === 'revert')) io.out('Nothing was changed: set factory.tuner to apply in POLICY.md to let the learner move a class inside these bounds.');
+  return 0;
+}
+
+/** `work context <log>`: the context measures of one run, read from its stream log. */
+function contextCommand(opts: WorkCommandOptions, root: string, models: ModelsSection | null): number {
+  const io = opts.io;
+  if (!opts.logFile) {
+    io.out("The lean flags (confirmed from the assistant's own help):");
+    for (const f of LEAN_FLAGS) io.out(`  ${f.flag}${f.takes ? ` <${f.takes}>` : ''}: ${f.effect}. Source: ${f.source}, confirmed ${f.confirmed}`);
+    io.err('error: work context takes the stream log of a run, for example "work context ../_policyascode-workers/repo-ref.execute-1.log" (the log of a run started with a models.context section)');
+    return 1;
+  }
+  const path = resolve(opts.cwd, opts.logFile);
+  if (!existsSync(path)) {
+    io.err(`error: ${opts.logFile} does not exist`);
+    return 1;
+  }
+  const meter = StreamMeter.of(readFileSync(path, 'utf8'));
+  const floor = readFloor(root);
+  const stored = Object.values(floor.setups).flatMap((e) => e.models).find((m) => m.ok && m.floorTokens !== null)?.floorTokens ?? null;
+  const m = meter.measures({ prices: models?.prices ?? [], floorTokens: stored });
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: 'policyascode-context/v1', file: opts.logFile, ...m }, null, 2));
+    return 0;
+  }
+  const pct = (v: number | null) => (v === null ? 'no data' : `${(v * 100).toFixed(0)}%`);
+  io.out(`Context of ${opts.logFile}: ${m.turns} turn${m.turns === 1 ? '' : 's'}, peak ${m.peakContextTokens} tokens, last ${m.lastContextTokens}.`);
+  if (m.turns === 0) {
+    io.out('  The log holds no assistant turns. Run the assistant with --output-format stream-json --verbose, which a worker does when models.context is set.');
+    return 0;
+  }
+  io.out(`  Cache hit rate ${pct(m.cacheHitRate)}; fixed floor ${m.floorTokens ?? 'unknown'} tokens${stored !== null ? ' (from the measured floor file)' : ' (the first turn)'}; cost per turn ${m.costPerTurn === null ? 'no price for the model' : `$${m.costPerTurn.toFixed(4)}`}.`);
+  io.out(`  Tokens never used again: ${pct(m.unusedShare)} of ${m.carriedTokens} carried (${m.unusedTokens}). Counts file reads only, so it is a floor; tool sizes are estimated at one token per four characters.`);
+  for (const c of m.contributors.slice(0, 8)) io.out(`  ${String(c.tokens).padStart(7)}  ${c.kind}: ${c.label}`);
+  for (const r of m.repeatedReads.slice(0, 5)) io.out(`  read ${r.count} times: ${r.path} (${r.wastedTokens} tokens in the copies after the first)`);
+  return 0;
 }
 
 /** `work suggest` lists the ways to raise output the factory record supports; `work tune` is one tick of the tuner. Neither starts a worker. */

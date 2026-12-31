@@ -74,7 +74,62 @@ export interface ModelsSection {
   ceilings: { task_usd: number | null; day_usd: number | null };
   /** A class or model with fewer runs than this is marked thin. */
   thin_below: number;
+  /** The three phases of one task (plan, execute, verify), each with its own model. null: one session does the task. */
+  phases: PhasesDecl | null;
+  /** The model learner: how far a cheaper model may fall behind the best, how much low risk work explores one, and the models from strongest to cheapest. null: no learning, no exploring. */
+  learner: LearnerDecl | null;
+  /** The limits at which a worker hands off to a fresh session. null: a session runs to its end. */
+  context: ContextDecl | null;
+  /** Start each worker with a trimmed floor. null: the assistant's own setup. */
+  lean: LeanDecl | null;
 }
+
+export interface ModelRef { model: string; effort?: string; provider?: string }
+
+export const PHASE_NAMES = ['plan', 'execute', 'verify'] as const;
+export type PhaseName = (typeof PHASE_NAMES)[number];
+
+export interface PhasesDecl {
+  plan?: ModelRef;
+  execute?: ModelRef;
+  verify?: ModelRef;
+  /** A task of this size or smaller, with a done-when, skips the plan phase. Default small; never applies to a high risk task. */
+  skip_plan_up_to?: Size;
+}
+
+export interface LearnerDecl {
+  /** Percentage points of merge unchanged rate a cheaper model may give up against the best. Default 3. */
+  tolerance_points: number;
+  /** The share of low risk tasks sent to the next cheaper model to find out how it does, 0 to 1. Default 0.1. */
+  explore_share: number;
+  /** Models from the strongest to the cheapest. The learner picks only among these and the models the routes already name. */
+  ladder: ModelRef[];
+}
+
+export interface ContextDecl {
+  /** The model's context window in tokens, the size the share is taken of. */
+  window_tokens: number;
+  /** A session that reaches this share of the window hands off. */
+  max_share: number;
+  /** A session whose cost per turn grows past this multiple of its start hands off. Needs a price for the model. */
+  cost_per_turn_multiple: number;
+  /** Fresh sessions after the first, at most. The package holds it to 5. */
+  max_restarts: number;
+}
+
+export interface LeanDecl {
+  enabled: boolean;
+  /** A file of MCP servers the task needs. Left out, the worker starts with none. */
+  mcp_config?: string;
+  /** Keep skills and slash commands. Default false: they are off. */
+  keep_skills?: boolean;
+}
+
+export const DEFAULT_TOLERANCE_POINTS = 3;
+export const DEFAULT_EXPLORE_SHARE = 0.1;
+export const CONTEXT_DEFAULTS = Object.freeze({ window_tokens: 200_000, max_share: 0.6, cost_per_turn_multiple: 3, max_restarts: 2 });
+/** The most fresh sessions a task may get, whatever POLICY.md says. */
+export const MAX_RESTARTS_LIMIT = 5;
 
 export const DEFAULT_THIN_BELOW = 5;
 
@@ -87,7 +142,7 @@ const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 const nonNeg = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0;
 const text = (x: unknown, re: RegExp): x is string => typeof x === 'string' && re.test(x);
 
-const TOP = ['schema', 'assistant', 'providers', 'adapters', 'prices', 'routes', 'default', 'floor', 'ceilings', 'thin_below'];
+const TOP = ['schema', 'assistant', 'providers', 'adapters', 'prices', 'routes', 'default', 'floor', 'ceilings', 'thin_below', 'phases', 'learner', 'context', 'lean'];
 const OUTPUT_KEYS = ['model', 'turns', 'cost', 'tokens_new', 'tokens_cached', 'tokens_cache_written', 'tokens_output'];
 
 /** Returns problems with the section as "path: what is wrong". */
@@ -182,6 +237,53 @@ export function checkModels(v: unknown, path = 'models'): string[] {
       for (const k of ['task_usd', 'day_usd']) if (v.ceilings[k] !== undefined && !(nonNeg(v.ceilings[k]) && (v.ceilings[k] as number) > 0)) out.push(`${path}.ceilings.${k} must be a number of dollars above 0`);
     }
   }
+  if (v.phases !== undefined) {
+    const at = `${path}.phases`;
+    if (!isMap(v.phases)) out.push(`${at} must be a map`);
+    else {
+      for (const k of Object.keys(v.phases)) if (![...PHASE_NAMES, 'skip_plan_up_to'].includes(k)) out.push(`${at}.${k} is not a field; allowed: ${PHASE_NAMES.join(', ')}, skip_plan_up_to`);
+      for (const ph of PHASE_NAMES) if (v.phases[ph] !== undefined) modelRef(v.phases[ph], `${at}.${ph}`, false);
+      if (v.phases.skip_plan_up_to !== undefined && !(SIZES as readonly unknown[]).includes(v.phases.skip_plan_up_to)) out.push(`${at}.skip_plan_up_to must be one of ${SIZES.join(', ')}`);
+    }
+  }
+  if (v.learner !== undefined) {
+    const at = `${path}.learner`;
+    const l = v.learner;
+    if (!isMap(l)) out.push(`${at} must be a map`);
+    else {
+      for (const k of Object.keys(l)) if (!['tolerance_points', 'explore_share', 'ladder'].includes(k)) out.push(`${at}.${k} is not a field; allowed: tolerance_points, explore_share, ladder`);
+      if (l.tolerance_points !== undefined && !(nonNeg(l.tolerance_points) && l.tolerance_points <= 50)) out.push(`${at}.tolerance_points must be a number of percentage points from 0 to 50`);
+      if (l.explore_share !== undefined && !(nonNeg(l.explore_share) && l.explore_share <= 0.5)) out.push(`${at}.explore_share must be a share from 0 to 0.5 of the low risk tasks`);
+      if (l.ladder !== undefined) {
+        if (!Array.isArray(l.ladder) || l.ladder.length > 20) out.push(`${at}.ladder must be a list of models, strongest first`);
+        else l.ladder.forEach((m, i) => modelRef(m, `${at}.ladder[${i}]`, false));
+      }
+    }
+  }
+  if (v.context !== undefined) {
+    const at = `${path}.context`;
+    const c = v.context;
+    if (!isMap(c)) out.push(`${at} must be a map`);
+    else {
+      for (const k of Object.keys(c)) if (!['window_tokens', 'max_share', 'cost_per_turn_multiple', 'max_restarts'].includes(k)) out.push(`${at}.${k} is not a field; allowed: window_tokens, max_share, cost_per_turn_multiple, max_restarts`);
+      if (c.window_tokens !== undefined && !(Number.isInteger(c.window_tokens) && (c.window_tokens as number) >= 1000)) out.push(`${at}.window_tokens must be a whole number of tokens, 1000 or more`);
+      if (c.max_share !== undefined && !(typeof c.max_share === 'number' && c.max_share > 0 && c.max_share <= 1)) out.push(`${at}.max_share must be a share above 0 and up to 1`);
+      if (c.cost_per_turn_multiple !== undefined && !(typeof c.cost_per_turn_multiple === 'number' && c.cost_per_turn_multiple > 1)) out.push(`${at}.cost_per_turn_multiple must be a number above 1`);
+      if (c.max_restarts !== undefined && !(Number.isInteger(c.max_restarts) && (c.max_restarts as number) >= 0)) out.push(`${at}.max_restarts must be a whole number of 0 or more`);
+      else if (typeof c.max_restarts === 'number' && c.max_restarts > MAX_RESTARTS_LIMIT) out.push(`${at}.max_restarts is ${c.max_restarts}, above the most the package allows, ${MAX_RESTARTS_LIMIT}`);
+    }
+  }
+  if (v.lean !== undefined) {
+    const at = `${path}.lean`;
+    const l = v.lean;
+    if (!isMap(l)) out.push(`${at} must be a map`);
+    else {
+      for (const k of Object.keys(l)) if (!['enabled', 'mcp_config', 'keep_skills'].includes(k)) out.push(`${at}.${k} is not a field; allowed: enabled, mcp_config, keep_skills`);
+      if (typeof l.enabled !== 'boolean') out.push(`${at}.enabled must be true or false`);
+      if (l.mcp_config !== undefined && !(typeof l.mcp_config === 'string' && /^[A-Za-z0-9_./-]{1,200}$/.test(l.mcp_config) && !l.mcp_config.includes('..'))) out.push(`${at}.mcp_config must be a path inside the repo, such as .claude/lean-mcp.json`);
+      if (l.keep_skills !== undefined && typeof l.keep_skills !== 'boolean') out.push(`${at}.keep_skills must be true or false`);
+    }
+  }
   return out;
 }
 
@@ -203,5 +305,39 @@ export function readModels(frontMatter: Record<string, unknown>): ModelsSection 
     floor: ref(v.floor),
     ceilings: { task_usd: nonNeg(c.task_usd) ? c.task_usd : null, day_usd: nonNeg(c.day_usd) ? c.day_usd : null },
     thin_below: typeof v.thin_below === 'number' && v.thin_below >= 1 ? Math.floor(v.thin_below) : DEFAULT_THIN_BELOW,
+    phases: isMap(v.phases) ? readPhases(v.phases) : null,
+    learner: isMap(v.learner) ? readLearner(v.learner) : null,
+    context: isMap(v.context) ? readContext(v.context) : null,
+    lean: isMap(v.lean) && v.lean.enabled === true ? { enabled: true, ...(typeof v.lean.mcp_config === 'string' ? { mcp_config: v.lean.mcp_config } : {}), ...(v.lean.keep_skills === true ? { keep_skills: true } : {}) } : null,
+  };
+}
+
+const refOf = (x: unknown): ModelRef | undefined => (isMap(x) && typeof x.model === 'string' ? (x as unknown as ModelRef) : undefined);
+
+function readPhases(v: Record<string, unknown>): PhasesDecl {
+  const out: PhasesDecl = {};
+  for (const ph of PHASE_NAMES) {
+    const r = refOf(v[ph]);
+    if (r) out[ph] = r;
+  }
+  if ((SIZES as readonly unknown[]).includes(v.skip_plan_up_to)) out.skip_plan_up_to = v.skip_plan_up_to as Size;
+  return out;
+}
+
+function readLearner(v: Record<string, unknown>): LearnerDecl {
+  return {
+    tolerance_points: nonNeg(v.tolerance_points) ? Math.min(50, v.tolerance_points) : DEFAULT_TOLERANCE_POINTS,
+    explore_share: nonNeg(v.explore_share) ? Math.min(0.5, v.explore_share) : DEFAULT_EXPLORE_SHARE,
+    ladder: Array.isArray(v.ladder) ? v.ladder.map(refOf).filter((r): r is ModelRef => r !== undefined) : [],
+  };
+}
+
+function readContext(v: Record<string, unknown>): ContextDecl {
+  const d = CONTEXT_DEFAULTS;
+  return {
+    window_tokens: Number.isInteger(v.window_tokens) && (v.window_tokens as number) >= 1000 ? (v.window_tokens as number) : d.window_tokens,
+    max_share: typeof v.max_share === 'number' && v.max_share > 0 && v.max_share <= 1 ? v.max_share : d.max_share,
+    cost_per_turn_multiple: typeof v.cost_per_turn_multiple === 'number' && v.cost_per_turn_multiple > 1 ? v.cost_per_turn_multiple : d.cost_per_turn_multiple,
+    max_restarts: Number.isInteger(v.max_restarts) && (v.max_restarts as number) >= 0 ? Math.min(v.max_restarts as number, MAX_RESTARTS_LIMIT) : d.max_restarts,
   };
 }

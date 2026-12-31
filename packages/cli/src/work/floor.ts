@@ -20,17 +20,19 @@ export interface WorkerSetup {
   permissionMode: string;
   /** The instruction and settings files present, with a hash of each, so a change to one is a different setup. */
   files: { path: string; sha256: string }[];
+  /** Flags added to the command that trim the floor (the lean flags). Left out for the assistant's own setup. */
+  args?: string[];
 }
 
 /** The setup of a worker in `dir`: its command and mode, and the files that decide what it loads. */
-export function describeSetup(dir: string, command: string, permissionMode: string): WorkerSetup {
+export function describeSetup(dir: string, command: string, permissionMode: string, args: readonly string[] = []): WorkerSetup {
   const files = SETUP_FILES.filter((f) => existsSync(join(dir, f))).map((f) => ({ path: f.replace(/\\/g, '/'), sha256: createHash('sha256').update(readFileSync(join(dir, f))).digest('hex') }));
-  return { command, permissionMode, files };
+  return { command, permissionMode, files, ...(args.length ? { args: [...args] } : {}) };
 }
 
 /** A short stable id of a setup. Two setups with the same command, mode and file contents have the same id. */
 export function setupId(s: WorkerSetup): string {
-  return createHash('sha256').update(JSON.stringify({ c: s.command, m: s.permissionMode, f: [...s.files].sort((a, b) => a.path.localeCompare(b.path)) })).digest('hex').slice(0, 12);
+  return createHash('sha256').update(JSON.stringify({ c: s.command, m: s.permissionMode, f: [...s.files].sort((a, b) => a.path.localeCompare(b.path)), ...(s.args?.length ? { a: s.args } : {}) })).digest('hex').slice(0, 12);
 }
 
 export interface ProbeResult {
