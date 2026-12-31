@@ -1,0 +1,89 @@
+import type { PanelSetting } from './types.js';
+
+// The panel registry: every panel the renderer can draw, with the facts a layout, a migration and an editor need. The renderer
+// version is the number a panel arrived in; an alias is a former id, so a layout that still uses it keeps working.
+
+export type Need = 'tasks' | 'changes' | 'commit' | 'flow' | 'factory.runs' | 'factory.measures' | 'factory.tuning';
+
+export interface OptionSpec {
+  type: 'number' | 'text' | 'boolean';
+  help: string;
+  min?: number;
+  max?: number;
+  choices?: readonly string[];
+}
+
+export interface PanelDef {
+  id: string;
+  /** What the panel is called in the editor and in `plan layout list`. */
+  title: string;
+  /** The renderer version the panel arrived in. */
+  arrived: number;
+  /** Former ids. A layout that holds one is read as this panel. */
+  aliases: readonly string[];
+  /** The options the panel reads. A layout may set no others. */
+  options: Readonly<Record<string, OptionSpec>>;
+  /** The parts of the plan data the panel is drawn from. */
+  needs: readonly Need[];
+  /** What a new layout gets: the place, the section, the title and the option values. */
+  defaults: PanelSetting;
+  /** The guardrails the panel carries, by name (see guard.ts). */
+  keeps: readonly string[];
+}
+
+const TABLE: Readonly<Record<string, OptionSpec>> = {
+  top: { type: 'number', min: 1, max: 500, help: 'rows shown' },
+  columns: { type: 'text', help: 'column names to show, comma separated' },
+  sort: { type: 'text', help: 'column to sort by first, a leading - for the largest first' },
+};
+const WINDOW: Readonly<Record<string, OptionSpec>> = { window: { type: 'number', min: 1, max: 365, help: 'days the panel covers' } };
+
+const def = (id: string, arrived: number, defaults: Omit<PanelSetting, 'id'>, options: Readonly<Record<string, OptionSpec>>, needs: readonly Need[], keeps: readonly string[] = [], aliases: readonly string[] = []): PanelDef =>
+  ({ id, title: defaults.title, arrived, aliases, options, needs, keeps, defaults: { id, ...defaults } });
+
+export const REGISTRY: readonly PanelDef[] = [
+  def('summary', 1, { visible: true, title: 'Where the plan stands', section: 'readiness', place: 'full', options: {} }, {}, ['tasks', 'commit'], ['freshness']),
+  def('burndown', 1, { visible: true, title: 'What clearing the open list takes', section: 'readiness', place: 'half', options: { days: 30 } }, { days: { type: 'number', min: 1, max: 365, help: 'days to clear the open list in' } }, ['tasks', 'flow']),
+  def('timeline', 1, { visible: true, title: 'Tasks added and finished', section: 'readiness', place: 'half', options: { window: 28 } }, WINDOW, ['flow']),
+  def('start-next', 1, { visible: true, title: 'Start these next', section: 'readiness', place: 'full', options: { top: 10, columns: '#,Task,Repo,What,Frees,Source', sort: '' } }, TABLE, ['tasks']),
+  def('for-a-person', 1, { visible: true, title: 'Tasks only a person can do', section: 'readiness', place: 'full', options: { top: 10, columns: '#,Task,Repo,What,Frees,Source', sort: '' } }, TABLE, ['tasks']),
+  def('factory-summary', 1, { visible: true, title: 'Workers and output', section: 'factory', place: 'full', options: { window: 7 } }, WINDOW, ['factory.runs']),
+  def('factory-hours', 1, { visible: true, title: 'Where worker time went', section: 'factory', place: 'full', options: { window: 7 } }, WINDOW, ['factory.runs']),
+  def('factory-runs', 1, { visible: true, title: 'Recent runs', section: 'factory', place: 'full', options: { top: 15, columns: 'When,Worker,Repo,Task,Outcome,Minutes,Cost', sort: '' } }, TABLE, ['factory.runs']),
+  def('factory-measures', 1, { visible: true, title: 'Measures', section: 'factory', place: 'half', options: {} }, { columns: TABLE.columns as OptionSpec, sort: TABLE.sort as OptionSpec }, ['factory.measures']),
+  def('factory-tuning', 1, { visible: true, title: 'Tuning log', section: 'factory', place: 'half', options: { top: 10 } }, TABLE, ['factory.tuning'], ['tuner-limits']),
+  def('changes', 1, { visible: true, title: 'Every change, with its tasks', section: 'plan', place: 'full', options: { openOnly: false } }, { openOnly: { type: 'boolean', help: 'leave out done tasks' } }, ['tasks', 'changes']),
+];
+
+const byId = new Map<string, PanelDef>(REGISTRY.map((d) => [d.id, d]));
+const byAlias = new Map<string, PanelDef>(REGISTRY.flatMap((d) => d.aliases.map((a) => [a, d] as const)));
+
+/** The registry entry for an id or for a former id of a panel; undefined for a custom or unknown id. */
+export function panelDef(id: string): PanelDef | undefined {
+  return byId.get(id) ?? byAlias.get(id);
+}
+
+/** True when `id` is taken by a built in panel or one of its former ids, so a custom panel may not use it. */
+export const reservedId = (id: string): boolean => byId.has(id) || byAlias.has(id);
+
+/** The first problem with an option value or name for a panel, else null. Pure. */
+export function optionProblem(d: PanelDef, key: string, value: unknown): string | null {
+  const spec = d.options[key];
+  if (!spec) return `the panel ${d.id} has no option "${key}"${Object.keys(d.options).length ? ` (it has ${Object.keys(d.options).join(', ')})` : ' (it takes no options)'}`;
+  if (spec.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return `${key} must be a number`;
+    if (spec.min !== undefined && value < spec.min) return `${key} must be ${spec.min} or more`;
+    if (spec.max !== undefined && value > spec.max) return `${key} must be ${spec.max} or less`;
+  } else if (spec.type === 'boolean') {
+    if (typeof value !== 'boolean') return `${key} must be true or false`;
+  } else if (typeof value !== 'string') return `${key} must be text`;
+  else if (spec.choices && !spec.choices.includes(value)) return `${key} must be one of ${spec.choices.join(', ')}`;
+  return null;
+}
+
+/** Turns the text of an option given on the command line into a number, true or false, or leaves it as text. Pure. */
+export function coerceOption(spec: OptionSpec | undefined, raw: string): number | boolean | string {
+  if (spec?.type === 'number' && raw.trim() !== '' && Number.isFinite(Number(raw))) return Number(raw);
+  if (spec?.type === 'boolean' && (raw === 'true' || raw === 'false')) return raw === 'true';
+  return raw;
+}

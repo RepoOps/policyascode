@@ -7,6 +7,13 @@ import type { PlanTask } from '../tasks.js';
 export const RENDERER_VERSION = 1;
 export const DATA_SCHEMA = 'policyascode-master-plan/v1';
 
+/** A panel a user adds without code: any plan field or factory measure shown as a table, a tile or a chart. */
+export interface CustomPanel {
+  show: 'table' | 'tile' | 'chart';
+  /** What to show, each `plan:<field>` or `measure:<name>`. */
+  sources: string[];
+}
+
 export interface PanelSetting {
   id: string;
   visible: boolean;
@@ -16,6 +23,8 @@ export interface PanelSetting {
   /** full takes the width of the page; half sits beside another half. */
   place: 'full' | 'half';
   options: Record<string, number | string | boolean>;
+  /** Present on a custom panel only. */
+  custom?: CustomPanel;
 }
 
 export interface Look {

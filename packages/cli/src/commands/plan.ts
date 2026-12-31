@@ -1,16 +1,22 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
+import { guardLayout } from '../plan/page/guard.js';
 import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layout.js';
+import { refreshHtml } from '../plan/page/refresh.js';
 import { buildData, pageOf } from '../plan/page/model.js';
 import { readPlan } from '../plan/tasks.js';
 import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
-  sub: 'page' | 'verify' | 'restore';
+  sub: 'page' | 'verify' | 'restore' | 'layout';
   /** page: where to write. Default openspec/master-plan.html. */
   out?: string;
+  /** page: draw this file again with the installed renderer, from the file alone. */
+  from?: string;
+  /** layout: the flags of the layout actions. */
+  layout?: import('./plan-layout.js').LayoutFlags;
   /** verify and restore: the file and, for restore, the folder. */
   args?: string[];
 }
@@ -45,6 +51,8 @@ export function savePage(root: string, rel: string, text: string, io: CommandOpt
 export async function planCommand(opts: PlanOptions): Promise<number> {
   const io = opts.io;
   if (opts.sub === 'verify' || opts.sub === 'restore') return verifyOrRestore(opts);
+  if (opts.sub === 'layout') return (await import('./plan-layout.js')).layoutCommand(opts);
+  if (opts.from !== undefined) return refreshFile(opts);
   const root = planRoot(opts.cwd);
   if (readPlan(root).length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
@@ -58,6 +66,11 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   }
   if (wroteLayout) io.out(`wrote ${LAYOUT_PATH}: the default layout. Edit it to reorder, hide or retitle panels, change the look or add notes.`);
   const data = buildData(root, lay.layout);
+  const refused = guardLayout(lay.layout, data);
+  if (refused.length) {
+    for (const e of refused) io.err(`error: ${LAYOUT_PATH}: ${e}`);
+    return 1;
+  }
   const rel = opts.out ?? PAGE_PATH;
   const r = savePage(root, rel, pageOf(data), io);
   if (!r) return 1;
@@ -100,4 +113,22 @@ function verifyOrRestore(opts: PlanOptions): number {
     io.err(`error: ${(e as Error).message}`);
     return 1;
   }
+}
+
+/**
+ * plan page --from <file>: draws a master plan file again with the installed renderer, from the data and the layout saved in the
+ * file. It reads no repo and no git history. The file is rewritten in place, or written to --out.
+ */
+function refreshFile(opts: PlanOptions): number {
+  const io = opts.io;
+  const from = resolve(opts.cwd, opts.from as string);
+  if (!existsSync(from)) { io.err(`error: ${opts.from} does not exist`); return 1; }
+  const r = refreshHtml(readFileSync(from, 'utf8'));
+  if (!r.html) { for (const p of r.problems) io.err(`error: ${opts.from}: ${p}`); return 1; }
+  for (const n of r.notes) io.out(`note: ${n}`);
+  const to = resolve(opts.cwd, opts.out ?? (opts.from as string));
+  const saved = savePage(dirname(to), basename(to), r.html, io);
+  if (!saved) return 1;
+  io.out(saved === 'wrote' ? `wrote ${opts.out ?? opts.from}` : `${opts.out ?? opts.from} is already current`);
+  return 0;
 }

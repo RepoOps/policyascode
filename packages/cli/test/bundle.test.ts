@@ -20,6 +20,8 @@ const ALLOWED = [
   /^src\/commands\/init-org\.ts$/,
   /^src\/update\//,
   /^src\/commands\/update\.ts$/,
+  // plan layout --serve only listens, on 127.0.0.1; it makes no request out. The page it serves calls its own address with fetch.
+  /^src\/plan\/page\/editor(-page)?\.ts$/,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/(client\/|shared\/|experimental\/tasks\/client\.js$)/,
   /node_modules\/(eventsource-parser|pkce-challenge|content-type)\//,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/server\/auth\/errors\.js$/,
