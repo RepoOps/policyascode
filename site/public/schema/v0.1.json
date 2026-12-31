@@ -20,6 +20,8 @@
     "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
     "tests": { "type": "array", "items": { "$ref": "#/$defs/test" } },
     "roles": { "$ref": "#/$defs/rolesSection" },
+    "work": { "$ref": "#/$defs/workSection" },
+    "factory": { "$ref": "#/$defs/factorySection" },
     "models": { "$ref": "#/$defs/modelsSection" }
   },
   "$defs": {
@@ -62,6 +64,43 @@
         "previous": { "type": "array", "maxItems": 1000, "items": { "type": "object", "additionalProperties": false, "required": ["holder", "role", "until"], "properties": { "holder": { "$ref": "#/$defs/login" }, "role": { "$ref": "#/$defs/roleId" }, "until": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" } } } }
       }
     },
+    "workSection": {
+      "type": "object",
+      "title": "work section",
+      "description": "What the work dispatcher obeys: workers, repos, extra risky words, the pull request cap, the time budget, the batch size, working hours and a cost ceiling a day. A file can lower or add to the package's limits and never raise or remove one. The hub does not read it yet.",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "work/v1" },
+        "workers": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "repos": { "type": "array", "maxItems": 200, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" }, "description": "Repos a worker may take a task in. Empty or absent means any." },
+        "risky_words": { "type": "array", "maxItems": 200, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9 _.-]{0,39}$" }, "description": "Words added to the package's risky words. A task that names one is not safe to take alone. A word cannot be taken away." },
+        "pr_cap": { "type": "integer", "minimum": 1, "maximum": 6, "description": "Open pull requests per author in a repo. The package's ceiling is 6; a file can lower it." },
+        "budget_minutes": { "type": "integer", "minimum": 5, "maximum": 240 },
+        "batch_size": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "working_hours": { "type": "object", "additionalProperties": false, "required": ["start", "end"], "properties": { "start": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }, "end": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }, "days": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] } } } },
+        "cost_ceiling_usd_per_day": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "factorySection": {
+      "type": "object",
+      "title": "factory section",
+      "description": "What bounds the tuner: a range for each tunable setting, the telemetry sources turned on, the tuner mode and its window. The default tuner mode is suggest. The hub does not read it yet.",
+      "required": ["schema"],
+      "additionalProperties": false,
+      "properties": {
+        "schema": { "const": "factory/v1" },
+        "workers": { "$ref": "#/$defs/factoryWorkersRange" },
+        "budget_minutes": { "$ref": "#/$defs/factoryBudgetRange" },
+        "batch_size": { "$ref": "#/$defs/factoryBatchRange" },
+        "sources": { "type": "array", "uniqueItems": true, "items": { "enum": ["ci", "deploys", "errors", "costs", "sessions", "repoops"] }, "description": "Telemetry sources turned on. Each is off until it is listed, and read only." },
+        "tuner": { "enum": ["off", "suggest", "apply"], "default": "suggest" },
+        "window_days": { "type": "integer", "minimum": 1, "maximum": 90 }
+      }
+    },
+    "factoryWorkersRange": { "type": "object", "additionalProperties": false, "required": ["min", "max"], "properties": { "min": { "type": "integer", "minimum": 1, "maximum": 12 }, "max": { "type": "integer", "minimum": 1, "maximum": 12 } } },
+    "factoryBudgetRange": { "type": "object", "additionalProperties": false, "required": ["min", "max"], "properties": { "min": { "type": "integer", "minimum": 5, "maximum": 240 }, "max": { "type": "integer", "minimum": 5, "maximum": 240 } } },
+    "factoryBatchRange": { "type": "object", "additionalProperties": false, "required": ["min", "max"], "properties": { "min": { "type": "integer", "minimum": 1, "maximum": 12 }, "max": { "type": "integer", "minimum": 1, "maximum": 12 } } },
     "login": { "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$" },
     "logins": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/login" } },
     "roleId": { "enum": ["approver", "factory-orchestrator", "go-to-market-engineer", "context-steward", "governor", "sponsor"] },

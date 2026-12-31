@@ -469,9 +469,15 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 
 ```
 policyascode plan page [--out <file>] [--cwd <dir>]
+policyascode plan page --from <file> [--out <file>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
+policyascode plan layout [list|add|remove|move|hide|show|set] [<panel>] [flags]
+policyascode plan layout --serve [--port <n>]
+policyascode plan value
 ```
+
+`plan value` writes proposals into the value file; see [The value file](#the-value-file).
 
 `plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
 
@@ -525,11 +531,63 @@ The block is written with every object's keys sorted and has no clock in it, so 
 
 A field with a wrong value stops the build and names the field. A field you leave out takes the default. The page and the data block both carry the layout, and the file is part of the record that `plan restore` rebuilds, so changing the file changes the page and a second build of the same inputs is still byte identical.
 
+### The panel registry
+
+The renderer keeps one registry of its panels. Each entry has a stable id, an options schema (the option names a panel reads, their types and limits), the place and section a new layout gives it, the parts of the plan data it needs (tasks, flow, factory runs, measures or tuning log), the renderer version it arrived in, and a list of former ids. A layout that still uses a former id is drawn as the renamed panel, and its order is not touched. No panel has been renamed yet, so no list holds one. `plan layout list` shows the version each panel arrived in, and the footer of the page lists the registry panels your layout does not name as offered, not added.
+
+A panel your layout names with a wrong option (a value out of range, or the wrong type for an option the panel reads) stops the build and names the field.
+
+### Custom panels
+
+A custom panel shows any plan field or factory measure as a table, a tile or a chart, with no code. It is a panel in the layout file with a `custom` object:
+
+```json
+{ "id": "cost-and-open", "title": "Cost and open tasks", "section": "plan", "place": "full", "options": {},
+  "custom": { "show": "tile", "sources": ["measure:cost per task", "plan:open"] } }
+```
+
+- `show` is `table` (a figure and a value per row), `tile` (one tile per figure) or `chart` (one bar per figure that is a number, scaled to the largest; a figure that is not a number is named and left out).
+- Each source is `plan:<field>` or `measure:<name>`. The plan fields are `total`, `done`, `open`, `ready`, `waiting`, `people`, `dependencies` and `changes` (open tasks in each change). A measure is a name in `openspec/factory/measures.json`; one that is not there shows "not in the record".
+- The panel says where each figure came from. A measure is typed by a person or a worker and not checked, and the panel says so. A custom panel takes no options, and its id may not be a built in panel id or a former one.
+
+### plan layout
+
+`plan layout` changes `openspec/master-plan.layout.json` one step at a time. Each change prints the diff of the file before it writes, and `--dry-run` prints it and writes nothing.
+
+| Command | What it does |
+|---|---|
+| `plan layout` or `plan layout list` | Lists the panels in order: shown or hidden, section and place, the version each arrived in, its options, and the registry panels not in the layout. `--json` prints the same. Writes nothing. |
+| `plan layout add <panel>` | Adds a built in panel at the end, or at `--to <n>`. `--title`, `--section` and `--place` change what it starts with. |
+| `plan layout add <id> --source plan:open --source measure:cost --as chart` | Adds a custom panel. Repeat `--source` for more figures; `--as` is `table`, `tile` or `chart`. |
+| `plan layout remove <panel>` | Takes a panel out of the layout. A built in panel is then offered again in the footer. |
+| `plan layout move <panel> --to <n>` | Moves the panel to position n (1 is first). |
+| `plan layout hide <panel>` and `show <panel>` | Hides or shows a panel and keeps its place. |
+| `plan layout set <panel> --set top=5 --set sort=-Task` | Sets options, checked against the panel's schema. `--title`, `--place` and `--section` set those too. |
+
+`plan layout --serve` starts a small page for the same changes: drag a panel (or use Up and Down), tick it shown or hidden, edit its options, add a built in panel, choose Show the change to see the diff, then Save. A file opened from disk cannot write itself, so the editor runs from the command. It listens on `127.0.0.1` only, on a port it picks and prints (`--port <n>` chooses one), sends nothing out, and answers only a request that carries the token in the printed address and names that address as its host. It writes one file, the layout file, after the same checks the command applies. Press Ctrl+C to stop it.
+
+### Guardrails
+
+A layout may hide or move any panel, but not what keeps the page honest. A layout that does is refused, with the reason, by `plan page`, `plan layout`, the editor and `plan page --from`:
+
+- The freshness line (the commit the page was built from and when) is in the summary panel, so the summary panel cannot be hidden or left out.
+- The labels that mark an approximate or typed figure, the sample data marker and the notice of the fixed limits of the tuner cannot be switched off: an option such as `showLabels`, `hideLabels`, `typed`, `approximate`, `sample`, `limits` or `hideFreshness` on any panel is refused.
+- When the factory record has a tuning log (the tuner is on), the tuning log panel, which is where the tuner's notice belongs, cannot be hidden or left out.
+
+### Refreshing a file
+
+`plan page --from <file>` draws a master plan file again with the renderer installed here, from the file alone: it re-renders the data block with the layout saved in it, so a file made earlier gets the current panels. It reads no repo, no git history and no layout file, so it works in any folder. The file must verify first, so a hand edited file is refused, and so is a file made by a newer renderer than the one installed. The data and the layout stay as they were; the renderer version, the hash and the snapshot id change, because the version is part of the record. The file is rewritten in place, or written to `--out`, and only when it carries this tool's generator tag. A second run changes nothing.
+
 | Option | What it does |
 |---|---|
-| `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |
+| `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. With `--from`, write the refreshed file here, relative to the folder you run in. |
+| `--from <file>` | `plan page`: draw this master plan file again with the installed renderer. |
+| `--serve`, `--port <n>` | `plan layout`: run the editor on 127.0.0.1, on port n or one it picks. |
+| `--dry-run` | `plan layout`: print the diff and write nothing. |
+| `--source <s>`, `--as <show>`, `--to <n>`, `--set name=value`, `--title`, `--section`, `--place` | `plan layout`: the details of an add, move or set. |
+| `--json` | `plan layout list`: print the layout as JSON. |
 
-Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `verify` finds the file changed, or `restore` refuses.
+Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `verify` finds the file changed, `restore` refuses, `--from` refuses a file, or a layout change is refused.
 
 ## update
 
@@ -1031,6 +1089,9 @@ policyascode work record [--days n]     list the factory record of worker runs
 policyascode work measures [--days n]   compute the measures from the record
 policyascode work quality [--days n]    quality per task class and model, from the record
 policyascode work probe <adapter> [--model m] [--go]   test an assistant before its adapter is used
+policyascode work outcomes [--days n]   the cost of the runs behind each outcome
+policyascode work focus [--days n] [--author who]   are the workers on the right work
+policyascode work floor [--probe] [--models a,b]    the tokens a session uses before its task
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -1047,24 +1108,39 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 
 | Option | Meaning |
 | --- | --- |
-| `--workers <n>` | At most n workers, 1 to 12 (default 3) |
+| `--workers <n>` | At most n workers, 1 to 12 (default 3, or the `work` section's `workers`; never above it) |
 | `--repos <a,b>` | Only these repos |
 | `--repos-dir <dir>` | The folder holding the repo clones (default: the folder above this repo) |
 | `--task <ref>` | Only this task; repeat it for several |
-| `--cap <n>` | Open pull request cap per repo (default 6) |
-| `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40) |
+| `--cap <n>` | Open pull request cap per repo (default 6, the most there is; a `work` section can lower it) |
+| `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40, or the `work` section's `budget_minutes`; never above it) |
 | `--lease <file\|git>` | Where claims live: `file` for this machine (default), `git` for a ref on a remote so other machines see them |
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
-| `--days <n>` | `record`, `measures` and `quality`: only runs that ended in the last n days |
+| `--days <n>` | `record`, `measures`, `outcomes` and `quality`: only runs that ended in the last n days. `focus`: tasks added in the last n days (default 30). |
 | `--model <id>` | `probe`: the model to test the adapter's model flag with |
-| `--json` | Machine-readable plan, record or measures |
+| `--author <who>` | `focus`: whose added tasks count: `anyone` (default), `me`, `workers` or `others` |
+| `--models <a,b>` | `floor`: the models to probe, by the names the assistant takes (default: its default model) |
+| `--probe` | `floor`: run the probe. Without it `floor` only shows what is stored |
+| `--json` | Machine-readable plan, record, measures, quality, outcomes, focus or floor |
 
 Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leases are files under the git common directory, so they hold across worktrees of one clone on one machine.
 
 With `--lease git`, a lease is a ref `refs/policyascode/leases/<task>` on the remote, a commit with no files whose subject line is the lease. The remote picks the winner: a new claim is a commit with no parent, so a second claim on the same task is refused as a push with no shared history. A stale lease is taken over with a commit whose parent is the stale one, which is a fast forward, so of two takeovers one is refused. Nothing is forced. A release deletes the ref and only when it is the holder's own. If the remote cannot be reached, the claim fails and says so; it never reads as held by nobody. Two workers on different machines can claim one task and leave exactly one holder. The hosted lease (RepoOps `claim_split_task`, a two hour lease) sits behind the same functions in `lease-store.ts`; it takes a client from whoever holds the RepoOps connection, and this package makes no RepoOps call of its own. The hosted mode is not wired to a command yet.
 
+### The work and factory sections
+
+The limits above can live in `POLICY.md`, where a person reviews them and a hook can hold them. `work plan` and `work run` read the `work` section ([the spec](spec.md#the-work-section)): `workers`, `repos`, `risky_words`, `pr_cap`, `budget_minutes`, `batch_size`, `working_hours` and `cost_ceiling_usd_per_day`. A repo with no section works as before. A flag may lower a value from the file and never raise it, and the plan prints a NOTE when it held one. An invalid section stops the run and prints each problem; `policyascode validate` and `build` report the same problems.
+
+- A word in `risky_words` makes a task that names it unsafe to take alone, on top of the package's own words.
+- `repos` limits which repos a worker may take a task in. `--repos` can only narrow it.
+- Outside `working_hours`, or once today's reported cost in the factory record reaches the ceiling, the plan prints `BLOCKED: <why>` and starts nothing. `--json` adds `blocked`.
+- `--json` also carries a `policy` block with the tuner mode and the sources turned on from the `factory` section.
+
+The package holds limits above the file ([the spec](spec.md#the-work-section)): 6 open pull requests, 12 workers, 240 minutes, the risky words and the bans on publishing, deploying, switching, secrets and force pushes. A file can add to them or lower them and nothing in a file or a flag, or in the tuner, raises or removes one.
+
+Guardrails: a worker never edits `POLICY.md`, a hook file or the lease folder. The prompt says so, the assistant starts with `--disallowedTools` rules for each path, and after the run the worker's diff is checked. A protected file it changed is put back (a commit on its branch says which), and the run ends `failed` with the files in `guardrailViolations` on its line in the record. `work run` prints the outcome as `guardrail-violation` and exits 0; it cannot close a pull request the worker already opened, so review that one before it merges.
 ### The assistant, the routing table and the cost
 
 `work` runs the assistant through an adapter: a command, the flag that sets the model, and a reader for its cost and usage. Claude Code is the built in adapter, and `--claude-command` and `--permission-mode` still set its command and mode. Another assistant is declared in the `models` section of `POLICY.md` ([the format](spec.md#the-models-section)), selected with `models.assistant`, and run with its own flags and its own output reader. The same section holds the routing table, a dated price table you set, a floor model for high risk tasks, cost ceilings and the providers the organization allows. With no `models` section, `work` runs exactly as before and passes no model flag.
@@ -1083,7 +1159,8 @@ Every worker that `work run --go` starts appends one line to `openspec/factory/r
 | --- | --- |
 | `schema` | `policyascode-factory-run/v1`. A reader skips a line with a newer version number. |
 | `runId` | One id per run. A later line with the same id replaces an earlier one. |
-| `taskRef`, `outcomeRef`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), its repo and its worker branch. |
+| `taskRef`, `outcomeRef`, `outcomeKind`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), whether that is a `software` or a `knowledge` outcome, its repo and its worker branch. |
+| `rankAtStart`, `passedOver` | The task's place in the do-these-first list when the run started (1 is first, null when not known), and the higher ranked tasks the dispatcher went past to take it, each with its rank and the reason (up to 10). |
 | `pullRequest` | `{ number, url }` or null. Read with `gh` when the run ends; `--no-github-checks` leaves it null. |
 | `startedAt`, `endedAt` | ISO times. |
 | `outcome` | `merged`, `open` (a pull request is open), `stopped-at-budget`, `failed` (a non zero exit or no start), or `abandoned` (it exited cleanly and left no open pull request). |
@@ -1108,5 +1185,78 @@ A failure to write the record never fails the run. A run that lost its lease did
 | Hours waiting on the cap, on review, on a red main | hours per task | mean of `waitMs` over runs that measured it |
 | Cost per task, per pull request, per outcome | dollars | reported dollars over finished tasks, distinct pull requests and distinct outcomes |
 | Share of the open list a worker can take alone | share of open tasks | from the plan, not the record |
+| Worker hours on the top 20 of the do-these-first list | share of worker hours | hours of runs whose `rankAtStart` is 20 or less, over hours of runs that know their rank |
+| Best tasks a worker could take that were finished | share of runs on top ranked tasks | of the runs that started in the top 20, those whose task is ticked in the plan or whose pull request merged |
+| Finished tasks that name an outcome | share of finished tasks | from the plan history and the plan; needs `--days` to read the history |
 
 A measure with no run behind it prints "no data", never zero, and each shows how many runs it rests on. Runs with no reported cost are left out of the cost measures and counted in a note. `--json` prints the definitions (unit, formula, source fields) with the values, so a page, a dashboard or a tuner reads one list. The hours waiting on the cap and on a red main are not measured by `work` yet and print "no data" until a later release records them.
+
+### Outcomes, not only tasks
+
+A task line may name the outcome it serves, in brackets anywhere in its text:
+
+```
+- [ ] 2.3 Agent: app: add the export page (outcome: export-live) (done when the test passes)
+- [ ] 2.4 Agent: write the pricing decision record (knowledge outcome: pricing-decision) (done when it is filed)
+```
+
+`(outcome: name)` is a software outcome: a capability shipped, a switch on, an incident closed, a figure moved. `(knowledge outcome: name)` is a doc, a decision record or a research note, so the knowledge factory counts the same way as the software one. The name is letters, digits, dots, dashes and underscores. `work run` writes the name and kind into each run's line, and `work outcomes` joins the cost of those runs by name:
+
+```
+policyascode work outcomes [--days n] [--json]
+```
+
+It lists each outcome the plan or the record names with its dollars (only runs that reported a cost add to it), how many runs and tasks are behind it and whether a task naming it is done, then the mean dollars per outcome for each kind. A run on a task that names no outcome is left out and counted. An outcome no run has touched yet shows "no runs yet". A record line from before this release has no kind, and is read as software unless its task line says knowledge.
+
+### Focus and flow
+
+```
+policyascode work focus [--days n] [--author anyone|me|workers|others] [--json]
+```
+
+Are the workers on the right work, and how long do tasks take. It reads the plan, the git history of the plan's task files (the last `--days` days, default 30) and the factory record, offline. For tasks whose line was added in the window by the chosen author:
+
+- the number added and finished, the share finished, the median and 90th percentile days from added to finished, the open ones split by age (under 1 day, 1 to 3, 3 to 7, 7 to 14, 14 or more) and the number removed, for all tasks and for each kind (agent, operator, owner). The days come only from tasks that finished, so an open young task is never counted as slow;
+- the share of worker hours on a task that was in the top 20 of the do-these-first list when its run started, with the runs that did not record a rank left out and counted;
+- of the runs that started on a top 20 task, the share whose task is finished now;
+- the higher ranked tasks passed over, each with the task taken instead and the reason (tests not green on main, a risky word, the pull request cap and the like);
+- the share of the tasks finished in the window that name an outcome;
+- for each plan with a task finished in the window: tasks finished, added and open, the other tasks the finished ones cleared (counted from the dependencies written in the task text), the dollars the runs cost, and the outcomes helped. Plans that cleared nothing and name no outcome are listed apart.
+
+The author comes from the commit that added the line. `me` is the git `user.name` of whoever runs the command, `workers` is an author name with "worker", "bot" or "claude" in it, and `others` is everyone else; a commit with no author matches only `anyone`. A renumbering reads as a removal and an addition, and a clone with no history, or a shallow one, gives no figures about added and finished tasks and says so. The three share figures also appear in `work measures`.
+
+### The value file
+
+```
+policyascode plan value
+```
+
+The weights live in `openspec/value.json`, which a person edits (the dashboard changes it with a pull request that touches only that file). POLICY.md names the file with a line such as ``Value file: `openspec/value.json` `` in any section; without one the default path is used. The format:
+
+```json
+{
+  "schema": "policyascode-value/v1",
+  "outcomes": { "export-live": { "weight": 4, "launchCritical": true } },
+  "neededBy": { "wp-1 2.3": "2027-01-15" },
+  "proposals": { "pricing-decision": { "weight": 1, "reason": "named by an open task and not yet weighed by a person" } }
+}
+```
+
+- `weight` is a whole number from 1 to 5. A task that names no outcome, or an outcome with no entry, has weight 1.
+- A task's rank score is (1 + the open tasks it frees) times its outcome's weight times the rise of its date. The "per hour of work" in the plan's wording is the same for every task until plans carry estimates, so it leaves the order unchanged and is not in the score.
+- A task whose outcome is `launchCritical` ranks first, whatever its score.
+- `neededBy` is a date for one task by its ref. From 14 days before the date the score rises, to three times on the day, and stays there when the date has passed.
+- With no value file the order is the one before this release.
+
+`next`, `work plan` and `work run` read it, and `work run` records each pick's rank and the tasks passed over. A bad entry is reported as a warning and left out; the rest still counts. `plan value` fills `proposals` with every outcome an open task names that `outcomes` does not weigh, and never touches `outcomes`, `neededBy` or any weight a person set. The tuner may not change a weight, a launch flag or a date: a tuner change that touches one is refused, and becomes a proposal for a person.
+
+### The fixed floor
+
+```
+policyascode work floor --probe [--models small,large] [--claude-command cmd] [--permission-mode mode]
+policyascode work floor [--json]
+```
+
+A headless assistant loads its instructions, skills and tool servers before it reads the task, so even a one word prompt uses tens of thousands of input tokens. `work floor --probe` sends the word `ok` as `claude -p --output-format json [--model m]` once for each model in `--models` (the assistant's default model when none is named) and stores, in `openspec/factory/floor.json`, the tokens it used before any work (new, read from the cache and written to the cache, added up as `floorTokens`), the output tokens, and the dollars the assistant reported, for each model. The probe is a real assistant call and costs a few cents; nothing runs it unless you pass `--probe`.
+
+Each entry is stored under the id of the worker setup it was measured on: the command, the permission mode and a hash of each of `CLAUDE.md`, `AGENTS.md`, `.mcp.json` and `.claude/settings.json` and `.claude/settings.local.json` that exist in the repo. Change one of them and the setup, and its id, change, so a floor is never shown for a setup it was not measured on. Measuring another model on the same setup adds to its entry. A probe that fails or reports no usage is stored as failed, never as zero tokens. `work floor` without `--probe` prints the floor stored for the current setup, or says there is none.

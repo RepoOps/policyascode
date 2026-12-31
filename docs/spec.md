@@ -66,6 +66,8 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `agent_policy`, `spend`, `request_conditions`, `client_trust`, `toolsets`, `egress_hosts`, `critical_classes` | settings | no | Settings the hub (PromptCompute) applies. See [Settings sections](#settings-sections). Since 0.2. |
 | `gtm` | map | no | Routing rules a sales tool runs before any model call. See [The gtm section](#the-gtm-section). Since 0.2. |
 | `roles` | map | no | Who holds each of the six roles of a factory, and who is the team owner. See [The roles section](#the-roles-section). Any spec version. |
+| `work` | map | no | What `policyascode work` obeys: workers, repos, risky words, the pull request cap, the time budget, the batch size, working hours and a cost ceiling a day. See [The work section](#the-work-section). Any spec version. |
+| `factory` | map | no | What bounds the tuner: ranges, telemetry sources, the tuner mode and its window. See [The factory section](#the-factory-section). Any spec version. |
 | `policyascode` | string | no | A version range the package must be in to read this file, such as `">=0.9 <1"`. See [The version pin](#the-version-pin). Any spec version. |
 | `models` | map | no | Which assistant `work` runs, a dated price table, the routing table from a kind of task to a model, a floor model, cost ceilings and the providers allowed. See [The models section](#the-models-section). Any spec version. |
 | `packs` | list of strings | no | Rule packs the CLI ships, each pinned to a major version, such as `deploys-only-through-the-deploy-workflow@1`. See [Rule packs](#rule-packs). Since 0.2. |
@@ -240,6 +242,65 @@ The least GitHub permission each role needs: `admin` for the team owner, `write`
 
 The section sets who is asked, not what is enforced. The package cannot stop a person who has write access from editing a file on their own machine, and it cannot stop a person with admin rights from bypassing a branch ruleset. GitHub review holds the line: see [roles protect](cli.md#roles-protect).
 
+### The work section
+
+`work` is what `policyascode work plan` and `work run` obey, so the limits of the worker pool live in the file a person reviews. A repo with no `work` section gets the defaults. The section works in a file of either spec version. PromptCompute does not read it yet, so `validate --for-push` reports it as an error, the way it does for `roles`.
+
+```yaml
+work:
+  schema: work/v1
+  workers: 3
+  repos: [app, site]
+  risky_words: [invoice]
+  pr_cap: 4
+  budget_minutes: 40
+  batch_size: 3
+  working_hours: { start: "09:00", end: "17:00", days: [mon, tue, wed, thu, fri] }
+  cost_ceiling_usd_per_day: 25
+```
+
+| Field | Holds | Default |
+|---|---|---|
+| `schema` | Required: `work/v1`. | |
+| `workers` | Workers at once, 1 to 12. | 3 |
+| `repos` | Repos a worker may take a task in. Empty or absent means any. | any |
+| `risky_words` | Words added to the package's risky words. A task that names one is not safe to take alone. A word is never taken away. | none |
+| `pr_cap` | Open pull requests per author in a repo, 1 to 6. A worker is not started within one of it. | 6 |
+| `budget_minutes` | Minutes one worker gets, 5 to 240. | 40 |
+| `batch_size` | Most workers one run starts, 1 to 12. A run starts the lesser of `workers` and `batch_size`. | `workers` |
+| `working_hours` | `start` and `end` (24 hour times on the machine's clock, start before end) and `days` (`mon` to `sun`, default every day). A run outside them starts nothing. | always |
+| `cost_ceiling_usd_per_day` | Dollars above zero. When the reported cost of today's runs in `openspec/factory/runs.jsonl` reaches it, a run starts nothing. | none |
+
+A command line flag may lower a value and never raise one: `--workers 9` against `workers: 2` runs two and says so. An unknown field is an error, so there is no field that raises a package limit or turns one off.
+
+**What the package holds above the file.** The ceilings (6 open pull requests, 12 workers, 240 minutes), the risky words, the rule that a task needs a done-when, and the bans on publishing, deploying, switching, secrets and force pushes are written into the package. A file can add a risky word and can lower a ceiling. It cannot raise a ceiling, remove a word or lift a ban, and the tuner cannot change any of them.
+
+**The guardrails.** A worker never edits `POLICY.md`, a hook file (`.claude/hooks/`, `.claude/settings.json`, `.codex/hooks.json`, `.cursor/hooks.json`, `.githooks/`, `.husky/`) or the lease folder. Three things hold it. The worker prompt says so. The assistant starts with an `Edit` deny rule for each path. After the run, the worker's worktree is compared with its base: a protected file it changed or added is put back, a changed lease file is written back, and the run ends `failed` with the files named in `guardrailViolations` on its line in the factory record. The check cannot unpush: a pull request the worker already opened is stopped by review, and by the CODEOWNERS entry on `POLICY.md` ([roles protect](cli.md#roles-protect)).
+
+### The factory section
+
+`factory` bounds the tuner, the loop that adjusts the settings of `work` from the factory record. The tuner is not in this release; the section and the gate its changes pass through are. A repo with no `factory` section gets the defaults. The section works in a file of either spec version, and `validate --for-push` reports it as an error for now.
+
+```yaml
+factory:
+  schema: factory/v1
+  workers: { min: 1, max: 4 }
+  budget_minutes: { min: 20, max: 60 }
+  batch_size: { min: 1, max: 4 }
+  sources: [ci, costs]
+  tuner: suggest
+  window_days: 14
+```
+
+| Field | Holds | Default |
+|---|---|---|
+| `schema` | Required: `factory/v1`. | |
+| `workers`, `budget_minutes`, `batch_size` | The range the tuner may move that setting of `work` inside: `min` and `max`, inside the package's limits. When the file also sets the value in `work`, it must sit inside its range. | workers 1 to 3, budget 20 to 60, batch 1 to 3 |
+| `sources` | Telemetry sources turned on: `ci`, `deploys`, `errors`, `costs`, `sessions`, `repoops`. Each is off until it is listed, and read only. | none |
+| `tuner` | `off`, `suggest` or `apply`. `off` does nothing. `suggest` records what it would change and changes nothing. `apply` changes a setting only inside its range. | `suggest` |
+| `window_days` | Days of the factory record the tuner reads before it keeps or reverts a change, 1 to 90. | 7 |
+
+A tuner change goes through one gate. It may change only `work.workers`, `work.budget_minutes` and `work.batch_size`, and only to a whole number inside the range above. A change to anything else is refused and becomes a proposal for a person: the pull request cap, the safe-task rules and risky words, the bans, the value weights, the launch flags, the needed-by dates, the working hours, the cost ceiling, the repos, and the `factory` section itself.
 ### The version pin
 
 ```yaml
@@ -250,7 +311,7 @@ A range of `policyascode` versions that may read this file. It takes comparisons
 
 ### Section versions
 
-A settings section that has a `schema` field, today `roles` (`roles/v1`), `gtm` (`gtm/v1`) and `models` (`models/v1`), names its version there. A minor release of the package never changes what a section means, so a file written for an older minor release keeps working. A major release that changes a section ships a migration, and `policyascode migrate` applies it after showing its diff. `doctor` and the hook say when a section is behind what the package reads.
+A settings section that has a `schema` field, today `roles` (`roles/v1`), `gtm` (`gtm/v1`), `models` (`models/v1`), `work` (`work/v1`) and `factory` (`factory/v1`), names its version there. A minor release of the package never changes what a section means, so a file written for an older minor release keeps working. A major release that changes a section ships a migration, and `policyascode migrate` applies it after showing its diff. `doctor` and the hook say when a section is behind what the package reads.
 
 ### The models section
 

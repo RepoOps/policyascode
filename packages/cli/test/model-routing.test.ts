@@ -246,7 +246,11 @@ describe('work runs through the adapter', () => {
     const spawns: { command: string; args: string[] }[] = [];
     const s = setup(null, '{"type":"result","total_cost_usd":1,"num_turns":2}', spawns);
     await startWorkers(s.o, [pick(small)], s.d);
-    expect(spawns[0]).toEqual({ command: 'claude', args: ['-p', '--output-format', 'json', '--permission-mode', 'auto'] });
+    // the old command line, then the deny rules that keep a worker off POLICY.md, the hook files and the lease folder
+    expect(spawns[0]?.command).toBe('claude');
+    expect(spawns[0]?.args.slice(0, 5)).toEqual(['-p', '--output-format', 'json', '--permission-mode', 'auto']);
+    expect(spawns[0]?.args[5]).toBe('--disallowedTools');
+    expect(spawns[0]?.args).toContain('Edit(/POLICY.md)');
     expect(readRecords(join(s.root, RECORD_PATH)).records[0]).toMatchObject({ adapter: 'claude', vendor: 'anthropic', route: { source: 'assistant', model: null } });
     cleanup(s.base);
   });

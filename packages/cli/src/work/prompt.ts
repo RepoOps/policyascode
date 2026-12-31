@@ -1,4 +1,5 @@
 import type { PlanTask } from '../plan/tasks.js';
+import { guards, promptLines } from './guard.js';
 
 // The prompt a worker gets. A worker is one headless session in its own worktree that does one task and stops. The dispatcher picks the
 // task, so two workers never choose the same one; the prompt says what the person's own rules are by pointing at the repo's own files.
@@ -10,6 +11,8 @@ export interface PromptOptions {
   budgetMinutes: number;
   /** Today, YYYY-MM-DD, for the dated note. */
   date: string;
+  /** The policy file, so the prompt names the right file as off limits. */
+  policyFile?: string;
 }
 
 export function workerPrompt(t: PlanTask, o: PromptOptions): string {
@@ -35,6 +38,7 @@ Never do these:
 - Never publish a package, deploy, change a switch or setting in production, run a migration, or touch a secret, key, token or credential.
 - Never edit generated files: openspec/NEXT.md, openspec/next.json, any *-plan.html.
 - Never force push, never push to main, never skip a hook, never change a pull request cap.
+${promptLines(guards(o.policyFile ? { policyFile: o.policyFile } : {})).join('\n')}
 - Never merge. Leave the pull request open with its checks running.
 
 When you stop, your last message says one of: the pull request link and what it ticks; or why you stopped and what is left.

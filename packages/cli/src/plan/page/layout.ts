@@ -1,6 +1,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { RENDERER_VERSION, type Layout, type Note, type PanelSetting } from './types.js';
+import { guardLayout } from './guard.js';
+import { optionProblem, panelDef, REGISTRY, reservedId } from './registry.js';
+import { sourceProblem, SHOWS } from './custom.js';
+import { RENDERER_VERSION, type CustomPanel, type Layout, type Note, type PanelSetting } from './types.js';
 
 // The layout of the page, kept in its own file apart from the plan's data and the renderer's code. A release brings new panels and
 // fixes to the renderer; it never rewrites this file. A panel the file does not name is offered in the page footer, not added.
@@ -10,19 +13,7 @@ export const LAYOUT_PATH = 'openspec/master-plan.layout.json';
 export const LAYOUT_VERSION = 1;
 
 /** The panels the page has, in the order and place a new layout gets them. */
-export const DEFAULT_PANELS: readonly PanelSetting[] = [
-  { id: 'summary', visible: true, title: 'Where the plan stands', section: 'readiness', place: 'full', options: {} },
-  { id: 'burndown', visible: true, title: 'What clearing the open list takes', section: 'readiness', place: 'half', options: { days: 30 } },
-  { id: 'timeline', visible: true, title: 'Tasks added and finished', section: 'readiness', place: 'half', options: { window: 28 } },
-  { id: 'start-next', visible: true, title: 'Start these next', section: 'readiness', place: 'full', options: { top: 10, columns: '#,Task,Repo,What,Frees,Source', sort: '' } },
-  { id: 'for-a-person', visible: true, title: 'Tasks only a person can do', section: 'readiness', place: 'full', options: { top: 10, columns: '#,Task,Repo,What,Frees,Source', sort: '' } },
-  { id: 'factory-summary', visible: true, title: 'Workers and output', section: 'factory', place: 'full', options: { window: 7 } },
-  { id: 'factory-hours', visible: true, title: 'Where worker time went', section: 'factory', place: 'full', options: { window: 7 } },
-  { id: 'factory-runs', visible: true, title: 'Recent runs', section: 'factory', place: 'full', options: { top: 15, columns: 'When,Worker,Repo,Task,Outcome,Minutes,Cost', sort: '' } },
-  { id: 'factory-measures', visible: true, title: 'Measures', section: 'factory', place: 'half', options: {} },
-  { id: 'factory-tuning', visible: true, title: 'Tuning log', section: 'factory', place: 'half', options: { top: 10 } },
-  { id: 'changes', visible: true, title: 'Every change, with its tasks', section: 'plan', place: 'full', options: { openOnly: false } },
-];
+export const DEFAULT_PANELS: readonly PanelSetting[] = REGISTRY.map((d) => d.defaults);
 
 export const SECTION_TITLES: Readonly<Record<string, string>> = {
   readiness: 'Where the plan stands',
@@ -87,7 +78,24 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
         if (typeof p.id !== 'string' || !ID.test(p.id)) { errors.push(`${at}.id must be lower case words joined by hyphens`); return; }
         if (seen.has(p.id)) { errors.push(`${at}.id "${p.id}" appears twice`); return; }
         seen.add(p.id);
-        const def = DEFAULT_PANELS.find((d) => d.id === p.id);
+        const def = panelDef(p.id)?.defaults;
+        const reg = panelDef(p.id);
+        let custom: CustomPanel | undefined;
+        if (p.custom !== undefined) {
+          if (reg || reservedId(p.id)) errors.push(`${at}.id "${p.id}" is a built in panel or a former name of one, so it cannot be a custom panel`);
+          else if (!isObj(p.custom)) errors.push(`${at}.custom must be an object`);
+          else {
+            const show = p.custom.show;
+            const sources = p.custom.sources;
+            if (typeof show !== 'string' || !(SHOWS as readonly string[]).includes(show)) errors.push(`${at}.custom.show must be table, tile or chart`);
+            else if (!Array.isArray(sources) || !sources.length || sources.length > 40 || sources.some((x) => typeof x !== 'string')) errors.push(`${at}.custom.sources must be a list of 1 to 40 names like plan:open or measure:cost-per-task`);
+            else {
+              const bad = (sources as string[]).map(sourceProblem).find((x) => x);
+              if (bad) errors.push(`${at}.custom.sources: ${bad}`);
+              else custom = { show: show as CustomPanel['show'], sources: sources as string[] };
+            }
+          }
+        }
         if (p.visible !== undefined && typeof p.visible !== 'boolean') errors.push(`${at}.visible must be true or false`);
         if (p.title !== undefined && (typeof p.title !== 'string' || !p.title.trim() || p.title.length > 120)) errors.push(`${at}.title must be text of 1 to 120 characters`);
         if (p.section !== undefined && (typeof p.section !== 'string' || !ID.test(p.section))) errors.push(`${at}.section must be lower case words joined by hyphens`);
@@ -98,6 +106,7 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
           else for (const [k, v] of Object.entries(p.options)) {
             if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') options[k] = v;
             else errors.push(`${at}.options.${k} must be a number, text or true or false`);
+            if (reg && k in reg.options) { const bad = optionProblem(reg, k, v); if (bad) errors.push(`${at}.options.${k}: ${bad}`); }
           }
         }
         panels.push({
@@ -107,6 +116,7 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
           section: typeof p.section === 'string' && ID.test(p.section) ? p.section : (def?.section ?? 'plan'),
           place: p.place === 'half' || p.place === 'full' ? p.place : (def?.place ?? 'full'),
           options: def && p.options === undefined ? { ...def.options } : options,
+          ...(custom ? { custom } : {}),
         });
       });
     }
@@ -124,7 +134,10 @@ export function parseLayout(raw: string): { layout: Layout | null; errors: strin
     });
   }
   if (errors.length) return { layout: null, errors };
-  return { layout: { layoutVersion, rendererVersion, look, panels, notes }, errors };
+  const layout: Layout = { layoutVersion, rendererVersion, look, panels, notes };
+  const refused = guardLayout(layout);
+  if (refused.length) return { layout: null, errors: refused };
+  return { layout, errors };
 }
 
 export interface LayoutRead {

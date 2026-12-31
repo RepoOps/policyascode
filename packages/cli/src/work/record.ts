@@ -58,6 +58,12 @@ export interface RunRecord {
   taskRef: string;
   /** The outcome this task serves (a capability shipped, a switch on, a figure moved), when the task line names one. */
   outcomeRef: string | null;
+  /** software, or knowledge for a doc, a decision record or a research note. null when the task names no outcome. */
+  outcomeKind: 'software' | 'knowledge' | null;
+  /** The task's place in the do-these-first list when the run started (1 is first), or null when not known. */
+  rankAtStart: number | null;
+  /** Higher ranked tasks the dispatcher went past to take this one, with the reason for each. */
+  passedOver: { ref: string; rank: number; reason: string }[];
   repo: string;
   branch: string;
   pullRequest: { number: number; url: string } | null;
@@ -82,6 +88,8 @@ export interface RunRecord {
   /** True when the assistant reported no cost, so costUsd is not a reading. */
   costEstimated: boolean;
   machine: MachineUse | null;
+  /** Protected files the worker changed (POLICY.md, a hook file, the lease folder), put back after the run. Left out when there were none. */
+  guardrailViolations?: string[];
   /** The adapter that ran the assistant, or null for a line written before adapters. */
   adapter: string | null;
   /** The routing choice for the run, or null when none was recorded. */
@@ -209,6 +217,14 @@ function coerce(v: unknown): RunRecord | null {
     runId: str(r.runId) ?? `${taskRef}@${startedAt}`,
     taskRef,
     outcomeRef: str(r.outcomeRef),
+    outcomeKind: r.outcomeKind === 'knowledge' ? 'knowledge' : str(r.outcomeRef) ? 'software' : null,
+    rankAtStart: num(r.rankAtStart),
+    passedOver: Array.isArray(r.passedOver)
+      ? r.passedOver.flatMap((p: unknown) => {
+          const q = p && typeof p === 'object' ? (p as Record<string, unknown>) : null;
+          return q && str(q.ref) && str(q.reason) ? [{ ref: str(q.ref)!, rank: num(q.rank) ?? 0, reason: str(q.reason)! }] : [];
+        })
+      : [],
     repo: str(r.repo) ?? '',
     branch: str(r.branch) ?? '',
     pullRequest: pr && num(pr.number) !== null ? { number: pr.number as number, url: str(pr.url) ?? '' } : null,
@@ -227,6 +243,7 @@ function coerce(v: unknown): RunRecord | null {
     vendor: str(r.vendor) ?? 'unknown',
     costEstimated: r.costEstimated === true || num(r.costUsd) === null,
     machine: mach ? { cores: num(mach.cores) ?? 0, memoryTotalMb: num(mach.memoryTotalMb) ?? 0, memoryUsedMb: num(mach.memoryUsedMb) ?? 0 } : null,
+    ...(Array.isArray(r.guardrailViolations) && r.guardrailViolations.length ? { guardrailViolations: r.guardrailViolations.filter((x): x is string => typeof x === 'string') } : {}),
     adapter: str(r.adapter),
     route: coerceRoute(r.route),
   };
@@ -246,6 +263,9 @@ export interface RunFacts {
   runId: string;
   taskRef: string;
   outcomeRef?: string | null;
+  outcomeKind?: 'software' | 'knowledge' | null;
+  rankAtStart?: number | null;
+  passedOver?: { ref: string; rank: number; reason: string }[];
   repo: string;
   branch: string;
   startedMs: number;
@@ -258,6 +278,8 @@ export interface RunFacts {
   usage: UsageFacts;
   vendor: string;
   machine: MachineUse | null;
+  /** Protected files the run changed, so it ends failed. */
+  violations?: string[];
   adapter?: string | null;
   route?: RouteNote | null;
 }
@@ -265,7 +287,8 @@ export interface RunFacts {
 /** Turns what a run did into the one line it writes. A finished run with a merged pull request is merged, with an open one is open, with none is abandoned; a non zero exit is failed. */
 export function buildRecord(f: RunFacts): RunRecord {
   let outcome: RunOutcome;
-  if (f.ran === 'stopped-at-budget' || f.timedOut) outcome = 'stopped-at-budget';
+  if (f.violations?.length) outcome = 'failed';
+  else if (f.ran === 'stopped-at-budget' || f.timedOut) outcome = 'stopped-at-budget';
   else if (f.ran === 'failed-to-start' || f.exitCode !== 0) outcome = 'failed';
   else if (!f.pr || f.pr.state === 'closed') outcome = 'abandoned';
   else outcome = f.pr.state === 'merged' ? 'merged' : 'open';
@@ -275,6 +298,9 @@ export function buildRecord(f: RunFacts): RunRecord {
     runId: f.runId,
     taskRef: f.taskRef,
     outcomeRef: f.outcomeRef ?? null,
+    outcomeKind: f.outcomeRef ? (f.outcomeKind ?? 'software') : null,
+    rankAtStart: f.rankAtStart ?? null,
+    passedOver: f.passedOver ?? [],
     repo: f.repo,
     branch: f.branch,
     pullRequest: f.pr ? { number: f.pr.number, url: f.pr.url } : null,
@@ -293,6 +319,7 @@ export function buildRecord(f: RunFacts): RunRecord {
     vendor: f.vendor,
     costEstimated: f.usage.costEstimated,
     machine: f.machine,
+    ...(f.violations?.length ? { guardrailViolations: [...f.violations] } : {}),
     adapter: f.adapter ?? null,
     route: f.route ?? null,
   };
