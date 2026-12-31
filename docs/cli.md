@@ -489,7 +489,9 @@ It shows, in panels:
 - where the plan stands: tasks done and open, the open agent tasks ready to start, the ones a written wait holds back, and the ones for a person;
 - what clearing the open list in 30 days takes against the pace of the last 7 days, and a chart of tasks added and finished per day, both read from the git history of the task files (a folder with no git history says so instead);
 - the tasks to start next and the tasks only a person can do, ranked the way [next](#next) ranks them, in tables that sort on a click;
-- the factory: worker runs, tasks finished per worker hour, cost per task finished, where worker time went, recent runs, measures and a tuning log, read from `openspec/factory/` when it exists. With no record the panel says so and shows nothing else;
+- the factory: worker runs, tasks finished per worker hour, cost per task finished, where worker time went, recent runs, measures and a tuning log, read from `openspec/factory/` when it exists. With no record the panel says so and shows nothing else. The tuning log also lists the moves of the model learner (`openspec/factory/learner.json`) beside the tuner's steps, each marked `model` and naming the class and the two models. When the tuner is on, the panel opens with the notice of the fixed limits, written from the limits in the package;
+- what you pay each vendor, from `openspec/costs.json` (the costs panel, new in renderer version 2): one row for each typed monthly bill, every one labeled `typed` and `approximate` and never `checked`, with the month's total. With no costs file the panel says so and names the step that writes it;
+- the sample data marker, a line at the top of the summary panel, shown whenever any figure on the page comes from example data. A figure is example data when the file it is read from says so: a run line in `runs.jsonl` with `"sample": true`, or a top level `"sample": true` in `measures.json`, `intake.json` or `costs.json`. A page with only real figures has no marker;
 - every change with its tasks.
 
 The factory record is three optional files. `runs.jsonl` has one JSON line per run: `{"at":"2026-12-30T10:00:00Z","worker":"w1","repo":"app","task":"wp-1 2.3","outcome":"finished","minutes":42,"costUsd":2.4}`, where `outcome` is `finished`, `stopped` or `failed`. `measures.json` is an object of name to a string, a number or `{ "value": ..., "note": ... }`. `tuning.jsonl` has one line per change a tuner suggested: `{"at":"...","change":"raise workers from 3 to 4","kept":true,"note":"..."}`. A line that cannot be read is left out and counted on the page.
@@ -528,7 +530,7 @@ The block is written with every object's keys sorted and has no clock in it, so 
 }
 ```
 
-- `panels` is the order on the page. Each has an `id` (`summary`, `burndown`, `timeline`, `start-next`, `for-a-person`, `factory-summary`, `factory-hours`, `factory-runs`, `factory-measures`, `factory-tuning`, `changes`), `visible`, a `title`, a `section` (`readiness`, `factory` or `plan`), a `place` (`full`, or `half` to sit beside another half) and `options`. A panel id the renderer does not know is kept and not drawn.
+- `panels` is the order on the page. Each has an `id` (`summary`, `burndown`, `timeline`, `start-next`, `for-a-person`, `factory-summary`, `factory-hours`, `factory-runs`, `factory-measures`, `factory-tuning`, `factory-costs`, `changes`), `visible`, a `title`, a `section` (`readiness`, `factory` or `plan`), a `place` (`full`, or `half` to sit beside another half) and `options`. A panel id the renderer does not know is kept and not drawn.
 - Options: `top` (rows shown), `window` (days a chart or the factory summary covers), `days` (the burn-down horizon), `openOnly` (`changes`: leave out done tasks). A table panel also takes `columns` (the column names to show, comma separated) and `sort` (the column to sort by first, with a leading `-` for the largest first).
 - `look` sets the accent color (`#` and six hex digits), the font (`system`, `serif` or `mono`) and the density (`comfortable` or `compact`).
 - `notes` are your own sections in markdown (paragraphs, `-` lists, `#` headings and code spans), shown after the panels.
@@ -538,7 +540,7 @@ A field with a wrong value stops the build and names the field. A field you leav
 
 ### The panel registry
 
-The renderer keeps one registry of its panels. Each entry has a stable id, an options schema (the option names a panel reads, their types and limits), the place and section a new layout gives it, the parts of the plan data it needs (tasks, flow, factory runs, measures or tuning log), the renderer version it arrived in, and a list of former ids. A layout that still uses a former id is drawn as the renamed panel, and its order is not touched. No panel has been renamed yet, so no list holds one. `plan layout list` shows the version each panel arrived in, and the footer of the page lists the registry panels your layout does not name as offered, not added.
+The renderer keeps one registry of its panels. Each entry has a stable id, an options schema (the option names a panel reads, their types and limits), the place and section a new layout gives it, the parts of the plan data it needs (tasks, flow, factory runs, measures, tuning log, the learner's moves or the costs file), the renderer version it arrived in, and a list of former ids. A layout that still uses a former id is drawn as the renamed panel, and its order is not touched. No panel has been renamed yet, so no list holds one. `plan layout list` shows the version each panel arrived in, and the footer of the page lists the registry panels your layout does not name as offered, not added.
 
 A panel your layout names with a wrong option (a value out of range, or the wrong type for an option the panel reads) stops the build and names the field.
 
@@ -570,6 +572,8 @@ What it reads:
 | Telemetry | the sources the `factory` section lists (below) | per source |
 
 With none of `--repos`, `--org` and `--github`, GitHub is not read at all.
+
+`plan build` also writes the `proposals` list of the value file (`openspec/value.json`, or the file POLICY.md names), the same list `plan value` writes: a weight of 1 and a reason for each outcome an open task names that `outcomes` does not weigh. It never changes `outcomes`, `neededBy` or a weight a person set, writes no value file when no open task names an outcome and there is none yet, and gives the same bytes on a second run. See [The value file](#the-value-file).
 
 Every line is written as `- [ ] N.N Agent: repo: text (source: <where it came from>)`, so a reviewer can follow it back. A line with no source is never written. The lines go to `openspec/changes/proposed-plan/tasks.md` and the file starts with the marker `<!-- policyascode:proposed -->`. While that line is there, `next`, `work` and `plan page` do not count the file. Delete the line to accept the file, or move single lines into a change of your own. A later build leaves lines the plan already has alone (it matches the text after `source:`), rewrites the file while it still has the marker, and once you have accepted it writes `proposed-plan-2` with only what is new.
 
@@ -628,7 +632,8 @@ A layout may hide or move any panel, but not what keeps the page honest. A layou
 
 - The freshness line (the commit the page was built from and when) is in the summary panel, so the summary panel cannot be hidden or left out.
 - The labels that mark an approximate or typed figure, the sample data marker and the notice of the fixed limits of the tuner cannot be switched off: an option such as `showLabels`, `hideLabels`, `typed`, `approximate`, `sample`, `limits` or `hideFreshness` on any panel is refused.
-- When the factory record has a tuning log (the tuner is on), the tuning log panel, which is where the tuner's notice belongs, cannot be hidden or left out.
+- The sample data marker is a line of the summary panel, so a page that holds sample data (see the files above) is refused when the summary panel is hidden or left out, and the reason names the files.
+- The tuner is on when POLICY.md has a `factory` section whose `tuner` is not `off`, or when the record holds a tuning line or a learner move. Then the tuning log panel, which carries the notice of the fixed limits of the tuner (the pull request cap, the workers, the minutes, the batch size and what a worker never does), cannot be hidden or left out.
 
 ### Refreshing a file
 
@@ -1391,12 +1396,12 @@ The weights live in `openspec/value.json`, which a person edits (the dashboard c
 ```
 
 - `weight` is a whole number from 1 to 5. A task that names no outcome, or an outcome with no entry, has weight 1.
-- A task's rank score is (1 + the open tasks it frees) times its outcome's weight times the rise of its date. The "per hour of work" in the plan's wording is the same for every task until plans carry estimates, so it leaves the order unchanged and is not in the score.
+- A task's rank score is (1 + the open tasks it frees) times its outcome's weight times the rise of its date. The "per hour of work" in the plan's wording is the same for every task until plans carry estimates, so it leaves the order unchanged and is not in the score. This is a decision, not a gap: the term is not built, and the score stays as it is, until a plan line can carry an estimate of hours. Nothing in the package guesses one.
 - A task whose outcome is `launchCritical` ranks first, whatever its score.
 - `neededBy` is a date for one task by its ref. From 14 days before the date the score rises, to three times on the day, and stays there when the date has passed.
 - With no value file the order is the one before this release.
 
-`next`, `work plan` and `work run` read it, and `work run` records each pick's rank and the tasks passed over. A bad entry is reported as a warning and left out; the rest still counts. `plan value` fills `proposals` with every outcome an open task names that `outcomes` does not weigh, and never touches `outcomes`, `neededBy` or any weight a person set. The tuner may not change a weight, a launch flag or a date: a tuner change that touches one is refused, and becomes a proposal for a person.
+`next`, `work plan` and `work run` read it, and `work run` records each pick's rank and the tasks passed over. A bad entry is reported as a warning and left out; the rest still counts. `plan value` and `plan build` fill `proposals` with every outcome an open task names that `outcomes` does not weigh, and never touches `outcomes`, `neededBy` or any weight a person set. The tuner may not change a weight, a launch flag or a date: a tuner change that touches one is refused, and becomes a proposal for a person.
 
 ### Phases, the learner, context limits and lean workers
 

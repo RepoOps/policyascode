@@ -3,7 +3,7 @@ import type { PanelSetting } from './types.js';
 // The panel registry: every panel the renderer can draw, with the facts a layout, a migration and an editor need. The renderer
 // version is the number a panel arrived in; an alias is a former id, so a layout that still uses it keeps working.
 
-export type Need = 'tasks' | 'changes' | 'commit' | 'flow' | 'factory.runs' | 'factory.measures' | 'factory.tuning' | 'claims';
+export type Need = 'tasks' | 'changes' | 'commit' | 'flow' | 'factory.runs' | 'factory.measures' | 'factory.tuning' | 'factory.learner' | 'factory.sample' | 'costs' | 'claims';
 
 export interface OptionSpec {
   type: 'number' | 'text' | 'boolean';
@@ -44,7 +44,7 @@ const def = (id: string, arrived: number, defaults: Omit<PanelSetting, 'id'>, op
   ({ id, title: defaults.title, arrived, aliases, options, needs, keeps, defaults: { id, ...defaults } });
 
 export const REGISTRY: readonly PanelDef[] = [
-  def('summary', 1, { visible: true, title: 'Where the plan stands', section: 'readiness', place: 'full', options: {} }, {}, ['tasks', 'commit'], ['freshness']),
+  def('summary', 1, { visible: true, title: 'Where the plan stands', section: 'readiness', place: 'full', options: {} }, {}, ['tasks', 'commit', 'factory.sample'], ['freshness', 'sample-marker']),
   def('burndown', 1, { visible: true, title: 'What clearing the open list takes', section: 'readiness', place: 'half', options: { days: 30 } }, { days: { type: 'number', min: 1, max: 365, help: 'days to clear the open list in' } }, ['tasks', 'flow']),
   def('timeline', 1, { visible: true, title: 'Tasks added and finished', section: 'readiness', place: 'half', options: { window: 28 } }, WINDOW, ['flow']),
   def('start-next', 1, { visible: true, title: 'Start these next', section: 'readiness', place: 'full', options: { top: 10, columns: '#,Task,Repo,What,Frees,Source', sort: '' } }, TABLE, ['tasks']),
@@ -53,7 +53,8 @@ export const REGISTRY: readonly PanelDef[] = [
   def('factory-hours', 1, { visible: true, title: 'Where worker time went', section: 'factory', place: 'full', options: { window: 7 } }, WINDOW, ['factory.runs']),
   def('factory-runs', 1, { visible: true, title: 'Recent runs', section: 'factory', place: 'full', options: { top: 15, columns: 'When,Worker,Repo,Task,Outcome,Minutes,Cost', sort: '' } }, TABLE, ['factory.runs']),
   def('factory-measures', 1, { visible: true, title: 'Measures', section: 'factory', place: 'half', options: {} }, { columns: TABLE.columns as OptionSpec, sort: TABLE.sort as OptionSpec }, ['factory.measures']),
-  def('factory-tuning', 1, { visible: true, title: 'Tuning log', section: 'factory', place: 'half', options: { top: 10 } }, TABLE, ['factory.tuning'], ['tuner-limits']),
+  def('factory-tuning', 1, { visible: true, title: 'Tuning log', section: 'factory', place: 'half', options: { top: 10 } }, TABLE, ['factory.tuning', 'factory.learner'], ['tuner-limits']),
+  def('factory-costs', 2, { visible: true, title: 'What you pay each vendor', section: 'factory', place: 'half', options: { top: 20, columns: 'Vendor,Bill a month,Source,Label', sort: '' } }, TABLE, ['costs'], ['typed-labels']),
   def('changes', 1, { visible: true, title: 'Every change, with its tasks', section: 'plan', place: 'full', options: { openOnly: false } }, { openOnly: { type: 'boolean', help: 'leave out done tasks' } }, ['tasks', 'changes']),
   def('working-now', 1, { visible: true, title: 'Being worked on now', section: 'readiness', place: 'full', options: { top: 20, columns: 'Task,What,Session,Repo,Branch,Last heartbeat', sort: '' } }, TABLE, ['claims']),
 ];

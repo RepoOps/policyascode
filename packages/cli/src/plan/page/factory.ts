@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { FactoryData, FactoryRun, TuningEntry } from './types.js';
+import { parsePolicy } from '../../parse/index.js';
+import { readFactory as readFactorySection } from '../../work/section.js';
+import type { FactoryData, FactoryRun, LearnerMove, TuningEntry } from './types.js';
 
 // The factory record a person or a worker keeps in openspec/factory/: runs.jsonl (one line per worker run), measures.json (named
 // figures) and tuning.jsonl (changes a tuner suggested and whether they were kept). All three are optional. A missing record is
@@ -31,7 +33,83 @@ export function parseRun(line: string): FactoryRun | null {
   const minutes = num(r.minutes);
   const costUsd = r.costUsd === undefined ? 0 : num(r.costUsd);
   if (!isTime(r.at) || typeof r.outcome !== 'string' || !OUTCOMES.has(r.outcome) || minutes === null || costUsd === null) return null;
-  return { at: new Date(r.at).toISOString(), worker: text(r.worker, 40), repo: text(r.repo, 80), task: text(r.task, 80), outcome: r.outcome as FactoryRun['outcome'], minutes, costUsd };
+  return { at: new Date(r.at).toISOString(), worker: text(r.worker, 40), repo: text(r.repo, 80), task: text(r.task, 80), outcome: r.outcome as FactoryRun['outcome'], minutes, costUsd, ...(r.sample === true ? { sample: true as const } : {}) };
+}
+
+const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * learner.json (work/learner.ts) as moves of the learner: each change it applied, each it took back and each the gate refused and left
+ * for a person. A model change, never a number. Anything that does not read is left out. Pure on its text.
+ */
+export function parseLearner(raw: string): LearnerMove[] {
+  let o: unknown;
+  try { o = JSON.parse(raw); } catch { return []; }
+  if (!isMap(o)) return [];
+  const out: LearnerMove[] = [];
+  const cls = (v: unknown) => text(v, 120);
+  const snap = (v: unknown): string => {
+    if (!isMap(v)) return '';
+    const bits: string[] = [];
+    if (typeof v.mergeUnchanged === 'number') bits.push(`merge unchanged ${Math.round(v.mergeUnchanged * 100)}%`);
+    if (typeof v.costPerMergedTask === 'number') bits.push(`$${v.costPerMergedTask.toFixed(2)} per merged task`);
+    return bits.length ? `the model it replaced: ${bits.join(', ')}` : '';
+  };
+  const overrides = isMap(o.overrides) ? Object.values(o.overrides) : [];
+  for (const v of overrides) {
+    if (isMap(v) && isTime(v.appliedAt) && typeof v.to === 'string') out.push({ at: new Date(v.appliedAt).toISOString(), class: cls(v.class), from: text(v.from, 120), to: text(v.to, 120), step: 'applied', note: snap(v.before) });
+  }
+  for (const v of Array.isArray(o.reverted) ? o.reverted : []) {
+    if (!isMap(v) || typeof v.to !== 'string') continue;
+    if (isTime(v.appliedAt)) out.push({ at: new Date(v.appliedAt).toISOString(), class: cls(v.class), from: text(v.from, 120), to: text(v.to, 120), step: 'applied', note: snap(v.before) });
+    if (isTime(v.revertedAt)) out.push({ at: new Date(v.revertedAt).toISOString(), class: cls(v.class), from: text(v.to, 120), to: text(v.from, 120), step: 'reverted', note: text(v.why) });
+  }
+  for (const v of Array.isArray(o.proposals) ? o.proposals : []) {
+    if (isMap(v) && isTime(v.at) && typeof v.to === 'string') out.push({ at: new Date(v.at).toISOString(), class: cls(v.class), from: '', to: text(v.to, 120), step: 'proposed', note: text(v.reason) });
+  }
+  const order = { applied: 0, reverted: 1, proposed: 2 } as const;
+  return out.sort((a, b) => a.at.localeCompare(b.at) || a.class.localeCompare(b.class) || order[a.step] - order[b.step] || a.to.localeCompare(b.to)).slice(-MAX_TUNING);
+}
+
+export interface CostsView {
+  vendors: { vendor: string; usd: number }[];
+  /** True when the file says a figure was checked or came from a source other than typed. The page still shows it as typed. */
+  claimsMore: boolean;
+}
+
+/**
+ * openspec/costs.json as the page shows it (the shape `setup --step costs` writes: a vendors list of { vendor, usd, source, approximate }).
+ * Every figure is shown as typed and approximate, whatever the file says, because nothing on this page checks a bill. Null when there is
+ * no file; a file with no readable vendor gives an empty list. Pure.
+ */
+export function costsOf(raw: unknown): CostsView | null {
+  if (raw === null || raw === undefined) return null;
+  if (!isMap(raw)) return { vendors: [], claimsMore: false };
+  const list = Array.isArray(raw.vendors) ? raw.vendors : [];
+  const vendors: CostsView['vendors'] = [];
+  let claimsMore = raw.checked === true || (typeof raw.source === 'string' && raw.source !== 'typed');
+  for (const v of list.slice(0, 200)) {
+    if (!isMap(v) || typeof v.vendor !== 'string' || !v.vendor.trim() || typeof v.usd !== 'number' || !Number.isFinite(v.usd) || v.usd < 0) continue;
+    if (v.checked === true || (typeof v.source === 'string' && v.source !== 'typed') || v.approximate === false) claimsMore = true;
+    vendors.push({ vendor: v.vendor.trim().slice(0, 40), usd: v.usd });
+  }
+  return { vendors, claimsMore };
+}
+
+/** True when the file at `path` is JSON whose top level says `"sample": true`. */
+function sampleFile(path: string): boolean {
+  if (!existsSync(path) || !statSync(path).isFile()) return false;
+  try { const o: unknown = JSON.parse(readFileSync(path, 'utf8')); return isMap(o) && o.sample === true; } catch { return false; }
+}
+
+/** The tuner is on when POLICY.md has a factory section whose tuner is not off. A policy that does not read leaves it off. */
+function tunerSet(root: string): boolean {
+  const p = join(root, 'POLICY.md');
+  if (!existsSync(p) || !statSync(p).isFile()) return false;
+  try {
+    const f = readFactorySection(parsePolicy(readFileSync(p, 'utf8'), 'POLICY.md').frontMatter);
+    return f.present && f.tuner !== 'off';
+  } catch { return false; }
 }
 
 export function parseTuning(line: string): TuningEntry | null {
@@ -95,12 +173,23 @@ export function readFactory(root: string): FactoryData {
   const measures = typed || intake ? { ...(typed ?? {}), ...(intake ?? {}) } : null;
   const good = runs.filter((r): r is FactoryRun => r !== null).sort((a, b) => a.at.localeCompare(b.at) || a.task.localeCompare(b.task) || a.worker.localeCompare(b.worker)).slice(-MAX_RUNS);
   const tune = tuning.filter((t): t is TuningEntry => t !== null).sort((a, b) => a.at.localeCompare(b.at) || a.change.localeCompare(b.change)).slice(-MAX_TUNING);
+  const lpath = join(dir, 'learner.json');
+  const learner = existsSync(lpath) && statSync(lpath).isFile() ? parseLearner(readFileSync(lpath, 'utf8')) : [];
+  const sample = [
+    ...(good.some((r) => r.sample) ? ['openspec/factory/runs.jsonl'] : []),
+    ...(sampleFile(mpath) ? ['openspec/factory/measures.json'] : []),
+    ...(sampleFile(join(dir, 'intake.json')) ? ['openspec/factory/intake.json'] : []),
+    ...(sampleFile(join(root, 'openspec', 'costs.json')) ? ['openspec/costs.json'] : []),
+  ];
   return {
-    present: runLines.length + tuneLines.length > 0 || measures !== null,
+    present: runLines.length + tuneLines.length > 0 || measures !== null || learner.length > 0,
     runs: good,
     skipped: runs.filter((r) => r === null).length + tuning.filter((t) => t === null).length,
     measures: measures && Object.keys(measures).length ? measures : null,
     tuning: tune,
+    learner,
+    tunerOn: tune.length > 0 || learner.length > 0 || tunerSet(root),
+    sample,
   };
 }
 
