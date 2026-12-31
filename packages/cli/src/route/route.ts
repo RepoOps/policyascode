@@ -1,6 +1,6 @@
 import type { PlanTask } from '../plan/tasks.js';
 import type { Adapter } from './adapter.js';
-import type { ModelsSection, Risk, RouteDecl, Size } from './models.js';
+import { PHASE_NAMES, SIZES, type ModelRef, type ModelsSection, type PhaseName, type Risk, type RouteDecl, type Size } from './models.js';
 
 /**
  * The routing table. A task has a class: its kind, its size (read from the length of its text), its repo and its risk (read from the words
@@ -39,7 +39,7 @@ export function classify(t: PlanTask, planRepo: string): TaskClass {
   return { ...c, key: classKey(c) };
 }
 
-export type RouteSource = 'floor' | 'route' | 'default' | 'assistant';
+export type RouteSource = 'floor' | 'route' | 'default' | 'assistant' | 'learned' | 'explore';
 
 export interface RouteDecision {
   class: TaskClass;
@@ -54,28 +54,107 @@ export interface RouteDecision {
 const matches = (r: RouteDecl, c: TaskClass): boolean =>
   (r.kind === undefined || r.kind === c.kind) && (r.size === undefined || r.size === c.size) && (r.risk === undefined || r.risk === c.risk) && (r.repo === undefined || r.repo.toLowerCase() === c.repo.toLowerCase());
 
-/** The model and effort for a task: the floor for a high risk class, else the first route that matches, else the default, else the assistant's own. A provider the policy does not allow is refused. */
-export function chooseRoute(models: ModelsSection | null | undefined, t: PlanTask, planRepo: string, adapter: Adapter): RouteDecision {
+export interface RouteOptions {
+  /** Models the learner moved a class to, by class key. Used only for a class that is not high risk, and only when the tuner is not off. */
+  overrides?: Readonly<Record<string, string>>;
+  /** A number in [0, 1) for each low risk task, to decide whether it explores the next cheaper model. Left out, nothing explores. */
+  random?: () => number;
+}
+
+/** The class a key names, kind/size/risk/repo. A repo name may hold a slash, so only the first three parts are split off. */
+export function parseClassKey(key: string): TaskClass | null {
+  const parts = key.split('/');
+  if (parts.length < 4) return null;
+  const [kind, size, risk] = parts as [string, string, string];
+  if (!(SIZES as readonly string[]).includes(size) || !['low', 'medium', 'high'].includes(risk)) return null;
+  return { kind, size: size as Size, risk: risk as Risk, repo: parts.slice(3).join('/'), key };
+}
+
+/** The model a class gets from the table alone: the floor for high risk, else the first matching route, else the default. */
+export function tableChoice(models: ModelsSection, c: TaskClass): { pick: ModelRef | null; source: RouteSource } {
+  if (c.risk === 'high' && models.floor) return { pick: models.floor, source: 'floor' };
+  const r = models.routes.find((x) => matches(x, c));
+  if (r) return { pick: r, source: 'route' };
+  if (models.default) return { pick: models.default, source: 'default' };
+  return { pick: null, source: 'assistant' };
+}
+
+/** The provider of a model the policy names: the ladder, a route, the default or the floor say; otherwise the adapter's vendor. */
+export function providerOf(models: ModelsSection, model: string, vendor: string): string {
+  const refs: ModelRef[] = [...(models.learner?.ladder ?? []), ...models.routes, ...(models.default ? [models.default] : []), ...(models.floor ? [models.floor] : []), ...PHASE_NAMES.flatMap((p) => (models.phases?.[p] ? [models.phases[p]!] : []))];
+  return refs.find((r) => r.model === model)?.provider ?? vendor;
+}
+
+/** The next cheaper model after `model` on the learner's ladder, or null. */
+export function nextCheaper(models: ModelsSection, model: string): ModelRef | null {
+  const ladder = models.learner?.ladder ?? [];
+  const i = ladder.findIndex((m) => m.model === model);
+  return i >= 0 && i + 1 < ladder.length ? ladder[i + 1]! : null;
+}
+
+/**
+ * The model and effort for a task: the floor for a high risk class, else the model the learner moved the class to, else the first route
+ * that matches, else the default, else the assistant's own. A low risk task may be sent, at the learner's explore share, to the next cheaper
+ * model on its ladder to find out how that model does. A provider the policy does not allow is refused. A high risk class is never moved
+ * or explored: it keeps the floor.
+ */
+export function chooseRoute(models: ModelsSection | null | undefined, t: PlanTask, planRepo: string, adapter: Adapter, opts: RouteOptions = {}): RouteDecision {
   const c = classify(t, planRepo);
   const allowed = models?.providers ?? [adapter.vendor];
-  let pick: { model: string; effort?: string; provider?: string } | null = null;
+  let pick: ModelRef | null = null;
   let source: RouteSource = 'assistant';
   if (models) {
-    if (c.risk === 'high' && models.floor) {
-      pick = models.floor;
-      source = 'floor';
-    } else {
-      const r = models.routes.find((x) => matches(x, c));
-      if (r) {
-        pick = r;
-        source = 'route';
-      } else if (models.default) {
-        pick = models.default;
-        source = 'default';
-      }
+    ({ pick, source } = tableChoice(models, c));
+    const learned = opts.overrides?.[c.key];
+    if (c.risk !== 'high' && learned && pick) {
+      pick = { ...pick, model: learned, provider: providerOf(models, learned, adapter.vendor) };
+      source = 'learned';
+    }
+    const cheaper = pick && c.risk === 'low' && models.learner && models.learner.explore_share > 0 && opts.random ? nextCheaper(models, pick.model) : null;
+    if (cheaper && allowed.includes(cheaper.provider ?? adapter.vendor) && opts.random!() < models.learner!.explore_share) {
+      pick = cheaper;
+      source = 'explore';
     }
   }
   const provider = pick?.provider ?? adapter.vendor;
   const refused = pick && !allowed.includes(provider) ? `the route for ${c.key} names provider "${provider}", which the policy does not allow (allowed: ${allowed.join(', ')})` : null;
   return { class: c, model: pick?.model ?? null, effort: pick?.effort ?? null, provider, source, refused };
+}
+
+export interface PhasePlan {
+  phase: PhaseName;
+  model: string | null;
+  effort: string | null;
+  provider: string;
+}
+
+export interface PhaseDecision {
+  /** The phases that run, in order. The plan phase is left out for a small, well specified task. */
+  phases: PhasePlan[];
+  skippedPlan: string | null;
+  refused: string | null;
+}
+
+/**
+ * The phases of one task and the model for each, in the manner of opusplan: a strong model plans, a cheaper one carries the plan out, and
+ * a fresh session verifies. A high risk class uses the floor model in every phase. A small task with a done-when skips the plan phase,
+ * unless it is high risk. A phase the policy names no model for uses the model the routing table chose for the task.
+ */
+export function choosePhases(models: ModelsSection | null | undefined, decision: RouteDecision, taskText: string, adapter: Adapter): PhaseDecision | null {
+  const ph = models?.phases;
+  if (!models || !ph) return null;
+  const allowed = models.providers ?? [adapter.vendor];
+  const floor = decision.class.risk === 'high' ? models.floor : null;
+  const pickFor = (name: PhaseName): PhasePlan => {
+    const ref = floor ?? ph[name];
+    return { phase: name, model: ref?.model ?? decision.model, effort: ref?.effort ?? (ref ? null : decision.effort), provider: ref?.provider ?? (ref ? adapter.vendor : decision.provider) };
+  };
+  const order: PhaseName[] = ['plan', 'execute', 'verify'];
+  const limit = ph.skip_plan_up_to ?? 'small';
+  const wellSpecified = /\(done when\b/i.test(taskText);
+  const small = SIZES.indexOf(decision.class.size) <= SIZES.indexOf(limit);
+  const skippedPlan = decision.class.risk !== 'high' && small && wellSpecified ? `the task is ${decision.class.size} and says when it is done, so it goes straight to a cheaper model` : null;
+  const phases = order.filter((n) => !(n === 'plan' && skippedPlan)).map(pickFor);
+  const bad = phases.find((p) => !allowed.includes(p.provider));
+  return { phases, skippedPlan, refused: bad ? `the ${bad.phase} phase names provider "${bad.provider}", which the policy does not allow (allowed: ${allowed.join(', ')})` : null };
 }

@@ -16,6 +16,8 @@ export const HARD_LIMITS = Object.freeze({
   budgetMinutes: Object.freeze({ min: 5, max: 240 }),
   /** Tasks started by one run. */
   maxBatch: 12,
+  /** Fresh sessions a task may get after its first, whatever models.context says. */
+  maxRestarts: 5,
 });
 
 /** What a worker never does, whatever POLICY.md says. The worker prompt and the tuner gate both read this list. */
@@ -46,6 +48,10 @@ export const PROTECTED: readonly { id: string; pattern: RegExp; why: string }[] 
   { id: 'cost-ceiling', pattern: /\bcost[_ -]?ceiling/i, why: 'the cost ceiling is a person\'s call' },
   { id: 'allowed-repos', pattern: /^work\.repos\b/i, why: 'which repos a worker may touch is a person\'s call' },
   { id: 'factory-section', pattern: /^factory\b/i, why: 'the tuner does not change its own bounds, sources or mode' },
+  { id: 'floor-model', pattern: /^models\.floor\b/i, why: 'the floor model for high risk classes is a person\'s call' },
+  { id: 'model-ceilings', pattern: /^models\.ceilings\b/i, why: 'the cost ceilings per task and per day are a person\'s call' },
+  { id: 'providers', pattern: /^models\.providers\b/i, why: 'which providers the organization allows is a person\'s call' },
+  { id: 'context-limits', pattern: /^models\.(?:context|phases|learner|lean|adapters|prices)\b/i, why: 'the context limits, the phases, the learner\'s own bounds, the adapters and the prices are a person\'s call' },
 ]);
 
 /** Why a setting is protected, or null when it is not. */

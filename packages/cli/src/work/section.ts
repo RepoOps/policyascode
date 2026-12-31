@@ -1,5 +1,7 @@
 import type { RunRecord } from './record.js';
 import { HARD_LIMITS, protectedReason, TUNABLE, type TunableSetting } from './limits.js';
+import type { ModelsSection } from '../route/models.js';
+import { parseClassKey, providerOf } from '../route/route.js';
 
 /**
  * The `work` and `factory` sections of POLICY.md (PromptReports wp-201 29.1 and 30.12).
@@ -303,10 +305,16 @@ export interface TunerDecision {
  * setting only when it is one of TUNABLE and the new value is inside the factory section's range. A change to a limit in limits.ts, or
  * to a setting a person owns, is refused whatever the mode and becomes a proposal for a person.
  */
-export function reviewTunerChange(change: { setting: string; from?: unknown; to: unknown }, f: FactorySettings): TunerDecision {
+export const ROUTE_SETTING = 'models.routes.';
+
+/** What the model learner may do to a route: the policy's models section and the adapter's vendor, so a provider and a floor can be checked. */
+export interface RouteBounds { models: ModelsSection | null | undefined; vendor: string }
+
+export function reviewTunerChange(change: { setting: string; from?: unknown; to: unknown }, f: FactorySettings, bounds?: RouteBounds): TunerDecision {
   const refuse = (reason: string): TunerDecision => ({ action: 'refused', reason, proposal: { setting: change.setting, ...(change.from !== undefined ? { from: change.from } : {}), to: change.to, reason } });
   const prot = protectedReason(change.setting);
   if (prot) return refuse(`${change.setting} is protected (${prot.id}): ${prot.why}. A person decides it.`);
+  if (change.setting.startsWith(ROUTE_SETTING)) return reviewRouteChange(change, f, bounds, refuse);
   if (!(TUNABLE as readonly string[]).includes(change.setting)) return refuse(`${change.setting} is not a setting the tuner may change; it may change ${TUNABLE.join(', ')}. A person decides it.`);
   const range = change.setting === 'work.workers' ? f.workers : change.setting === 'work.budget_minutes' ? f.budgetMinutes : f.batchSize;
   if (!isInt(change.to) || change.to < range.min || change.to > range.max) return refuse(`${String(change.to)} is outside the range ${range.min} to ${range.max} that the factory section allows for ${change.setting}. A person decides it.`);
@@ -314,6 +322,29 @@ export function reviewTunerChange(change: { setting: string; from?: unknown; to:
   if (f.tuner === 'off') return { action: 'none', reason: 'the tuner is off' };
   if (f.tuner === 'suggest') return { action: 'suggest', reason: `suggest only: ${lim} would move to ${change.to}; nothing changes until the tuner is set to apply` };
   return { action: 'apply', reason: `${lim} moves to ${change.to}, inside ${range.min} to ${range.max}` };
+}
+
+/**
+ * A change to the model of one task class, by the learner. The class is named in the setting, `models.routes.<kind>/<size>/<risk>/<repo>`.
+ * It is refused for a high risk class (the floor model serves it), for a model the policy does not name, and for a model of a provider the
+ * policy does not allow. The floor, the ceilings and the providers themselves are protected settings and are refused before this point.
+ */
+function reviewRouteChange(change: { setting: string; from?: unknown; to: unknown }, f: FactorySettings, bounds: RouteBounds | undefined, refuse: (r: string) => TunerDecision): TunerDecision {
+  const key = change.setting.slice(ROUTE_SETTING.length);
+  const c = parseClassKey(key);
+  if (!c) return refuse(`${change.setting} does not name a task class (kind/size/risk/repo). A person decides it.`);
+  if (c.risk === 'high') return refuse(`${key} is a high risk class: the floor model serves it, and the tuner does not move it. A person decides it.`);
+  const m = bounds?.models;
+  if (!m) return refuse(`there is no models section, so there is no route to change for ${key}. A person decides it.`);
+  if (typeof change.to !== 'string' || !change.to) return refuse(`${String(change.to)} is not a model name. A person decides it.`);
+  const named = new Set<string>([...(m.learner?.ladder ?? []).map((x) => x.model), ...m.routes.map((x) => x.model), ...(m.default ? [m.default.model] : [])]);
+  if (!named.has(change.to)) return refuse(`${change.to} is not a model the policy names (its ladder, routes or default), so the learner does not move ${key} to it. A person decides it.`);
+  const provider = providerOf(m, change.to, bounds!.vendor);
+  const allowed = m.providers ?? [bounds!.vendor];
+  if (!allowed.includes(provider)) return refuse(`${change.to} is a ${provider} model, and the policy allows ${allowed.join(', ')}. A person decides it.`);
+  if (f.tuner === 'off') return { action: 'none', reason: 'the tuner is off' };
+  if (f.tuner === 'suggest') return { action: 'suggest', reason: `suggest only: ${key} would move to ${change.to}; nothing changes until the tuner is set to apply` };
+  return { action: 'apply', reason: `${key} moves to ${change.to}, a ${provider} model the policy names` };
 }
 
 /** The sources the factory section turned on, in a fixed order. */
