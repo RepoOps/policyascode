@@ -102,7 +102,7 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
     }
     const prompter = opts.prompter ?? (opts.answers !== undefined ? answersPrompter(answers) : consolePrompter());
     try {
-      if (opts.sub === 'interview') applyInterview(root, await interview(root, prompter), io.out);
+      if (opts.sub === 'interview') await applyInterview(root, await interview(root, prompter), prompter, io.out);
       else {
         const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources, file.removed);
         if (!readings.length) { io.out('No source is on, so there is nothing to draft from. Run: policyascode sources'); return 0; }

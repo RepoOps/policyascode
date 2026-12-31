@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { readHistory } from '../history.js';
 import { readPlan } from '../tasks.js';
 import { readStrategy } from '../../sources/draft.js';
+import { proposeAnswers } from '../../sources/answers.js';
 import { QUESTIONS, readInterview } from '../../sources/interview.js';
 import { readReadFile } from '../../sources/build.js';
 import { readSourcesFile, SOURCES_PATH } from '../../sources/store.js';
@@ -72,6 +73,12 @@ function sourceDetails(root: string): Pick<PlanData, 'designs' | 'behavior'> {
   return { ...(designs.length ? { designs } : {}), ...(behavior.length ? { behavior } : {}) };
 }
 
+/** What the answers would still add to the plan, so the page can say it is not written. */
+function pending(root: string, answers: Parameters<typeof proposeAnswers>[1]): Pick<PlanData, 'interviewPending'> {
+  const p = proposeAnswers(root, answers);
+  return p.tasks.length || p.weights.length ? { interviewPending: { tasks: p.tasks.length, weights: p.weights.length } } : {};
+}
+
 /** Everything the page is drawn from, read from `root`. Reads files and runs `git log`; sends nothing. */
 export function buildData(root: string, layout: Layout = readLayout(root).layout, o: { claims?: ClaimsSnapshot | null } = {}): PlanData {
   const tasks = readPlan(root);
@@ -107,6 +114,7 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     ...(sources ? { sources } : {}),
     ...sourceDetails(root),
     ...(answers ? { interview: QUESTIONS.map((q) => ({ label: q.label, answer: answers[q.id] ?? null })) } : {}),
+    ...(answers ? pending(root, answers) : {}),
     ...(strategy ? { strategy: strategy.map(({ title, lines, horizons, from }) => ({ title, lines, horizons, from })) } : {}),
   };
 }

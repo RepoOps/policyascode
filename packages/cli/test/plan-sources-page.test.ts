@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
@@ -136,7 +136,7 @@ const ANSWERS = { launched: 'Kiln: the first paid class booking.', cannot_slip: 
 describe('the interview becomes launch tasks and value weights (43.12)', () => {
   it('writes them from an answers file, and they show on the page', async () => {
     const { root } = person();
-    put(root, 'answers.json', JSON.stringify({ 'interview.launched': ANSWERS.launched, 'interview.cannot_slip': ANSWERS.cannot_slip }));
+    put(root, 'answers.json', JSON.stringify({ 'interview.launched': ANSWERS.launched, 'interview.cannot_slip': ANSWERS.cannot_slip, 'interview.write_tasks': true, 'interview.write_weights': true }));
     const out: string[] = [];
     expect(await main(['sources', 'interview', '--cwd', root, '--answers', 'answers.json'], { out: (l) => out.push(l), err: (l) => out.push(l) })).toBe(0);
     expect(out.join('\n')).toContain(`wrote ${INTERVIEW_LAUNCH}`);
@@ -150,6 +150,31 @@ describe('the interview becomes launch tasks and value weights (43.12)', () => {
     expect(panel(html, 'launch-list')).toContain('the first paid class booking');
     expect(panel(html, 'factory-outcomes')).toContain('launched-kiln');
     expect(panel(html, 'factory-outcomes')).toContain('2026-05-01');
+  });
+
+  it('shows the tasks and weights with their answer and writes none without a yes', async () => {
+    const { root } = person();
+    put(root, 'answers.json', JSON.stringify({ 'interview.launched': ANSWERS.launched, 'interview.cannot_slip': ANSWERS.cannot_slip }));
+    const out: string[] = [];
+    expect(await main(['sources', 'interview', '--cwd', root, '--answers', 'answers.json'], { out: (l) => out.push(l), err: (l) => out.push(l) })).toBe(0);
+    const text = out.join('\n');
+    expect(text).toContain('Launched means: the first paid class booking (outcome: launched-kiln)');
+    expect(text).toContain('from your answer to "Launched means": the first paid class booking');
+    expect(text).toContain('launched-kiln: weight 5, launch critical');
+    expect(text).toContain('The launch tasks were not written.');
+    expect(text).toContain('The weights and dates were not written.');
+    expect(existsSync(join(root, INTERVIEW_LAUNCH))).toBe(false);
+    expect(existsSync(join(root, 'openspec/value.json'))).toBe(false);
+    put(root, 'openspec/changes/wp-1/tasks.md', '- [ ] 1.1 Agent: kiln: open the studio\n');
+    expect(panel(await page(root), 'interview')).toContain('Not written into the plan from these answers: 2 launch tasks, 3 weights or dates.');
+  });
+
+  it('takes each group on its own yes', async () => {
+    const { root } = person();
+    put(root, 'answers.json', JSON.stringify({ 'interview.cannot_slip': ANSWERS.cannot_slip, 'interview.write_tasks': true, 'interview.write_weights': 'no' }));
+    expect(await main(['sources', 'interview', '--cwd', root, '--answers', 'answers.json'], { out: () => undefined, err: () => undefined })).toBe(0);
+    expect(existsSync(join(root, INTERVIEW_LAUNCH))).toBe(true);
+    expect(existsSync(join(root, 'openspec/value.json'))).toBe(false);
   });
 
   it('never overwrites a weight, a flag, a date or a line a person set', () => {

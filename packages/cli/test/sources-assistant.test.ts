@@ -61,6 +61,8 @@ const SAID: Record<string, string> = {
   'level.choice': '2',
   'rules.write': 'yes',
   'rules.build': 'yes',
+  'interview.write_tasks': 'yes',
+  'interview.write_weights': 'yes',
   'page.write': 'yes',
   'page.open': 'no',
   'workers.start': 'no',
@@ -75,7 +77,7 @@ async function assistant(x: ReturnType<typeof project>, said: Record<string, str
     if (!key) return { ...r, asked };
     asked.push(key);
     if (key.startsWith('draft.ready')) put(x.root, DRAFT_PATH, JSON.stringify(DRAFT));
-    const answer = said[key] ?? (key.startsWith('draft.ready') ? 'done' : key.startsWith('draft.keep.') ? (key.startsWith('draft.keep.extra-') ? 'no' : 'yes') : /\(yes or no\)/.test(r.text) ? 'no' : /\[suggested: ([^\]]*)\]/.exec(r.text)![1]!);
+    const answer = said[key] ?? said[key.replace(/\.[0-9a-f]{8}$/, '')] ?? (key.startsWith('draft.ready') ? 'done' : key.startsWith('draft.keep.') ? (key.startsWith('draft.keep.extra-') ? 'no' : 'yes') : /\(yes or no\)/.test(r.text) ? 'no' : /\[suggested: ([^\]]*)\]/.exec(r.text)![1]!);
     r = await x.setup(`${key}=${answer}`);
   }
   throw new Error(`the setup did not finish: ${r.text}`);
@@ -170,6 +172,25 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(readdirSync(join(x.root, 'openspec/changes')).every((c) => c.startsWith('from-sources-') || c === 'launch-interview')).toBe(true);
     // nothing is drafted; the only tasks are the person's own answers about launch and what cannot slip
     expect(readPlan(x.root).map((t) => [t.change, t.kind])).toEqual([['launch-interview', 'owner'], ['launch-interview', 'owner']]);
+  });
+
+  it('writes no task and no weight from the interview when the person says no', async () => {
+    const x = project();
+    const r = await assistant(x, { ...SAID, 'draft.consent': 'no', 'interview.write_tasks': 'no', 'interview.write_weights': 'no' });
+    expect(r.code).toBe(0);
+    expect(r.asked.filter((k) => k.startsWith('interview.write_'))).toHaveLength(2);
+    expect(existsSync(join(x.root, 'openspec/changes/launch-interview'))).toBe(false);
+    expect(existsSync(join(x.root, 'openspec/value.json')) ? read(x.root, 'openspec/value.json') : '').not.toContain('launched-');
+  });
+
+  it('takes no interview task or weight from --yes alone', async () => {
+    const x = project();
+    put(x.root, 'answers.json', JSON.stringify({ interview: { launched: 'The first paying shop' } }));
+    const r = await x.run('setup', '--answers', 'answers.json', '--yes', '--repo-only');
+    expect(r.code, r.text).toBe(0);
+    expect(r.text).toContain('The launch tasks were not written.');
+    expect(existsSync(join(x.root, 'openspec/changes/launch-interview'))).toBe(false);
+    expect(existsSync(join(x.root, 'openspec/value.json'))).toBe(false);
   });
 
   it('fills the launch list, priorities and owners from an answers file, and says what was skipped', async () => {

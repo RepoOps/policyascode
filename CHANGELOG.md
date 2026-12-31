@@ -9,7 +9,7 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 
 - A worker could create a repository to open its pull request: in the first live Droid worker run, whose origin was a local folder, it created a public one on GitHub. Workers are now told never to create or fork a repository, change a remote or push anywhere but origin, and Droid and Claude Code workers are started with those commands blocked. On Windows, an assistant argument with a space or a bracket is now quoted.
-
+- The setup interview no longer writes launch tasks or value weights without asking. `setup` and `sources interview` show the exact tasks, weights and needed-by dates with the answer each came from, and write each group only after a yes (`interview.write_tasks` and `interview.write_weights`, both no by default, so `--yes` alone writes neither). A no writes nothing and the page says what is not written. A weight that is already there is still never changed.
 - What a run of `setup --assistant` with Claude Code itself showed (PromptReports wp-201 43.16). A folder, repo or project that is on no longer reads a file or folder that has its own line and is off, such as `package.json` after a no. It also no longer reads the package's own proposals and records, which made the proposals nest inside themselves on each answer. In an assistant's setup each new file is printed whole, the proposals are shown before the question that accepts them, and after a no to the agent files they are not printed again. The paste-in prompt and the first output tell the assistant not to open project files itself, not to filter the output and to pass an answer only to the question it asked. The review lists a notes folder and a feedback export inside the project.
 
 ### Added
