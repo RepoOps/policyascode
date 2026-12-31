@@ -1092,6 +1092,8 @@ policyascode work probe <adapter> [--model m] [--go]   test an assistant before 
 policyascode work outcomes [--days n]   the cost of the runs behind each outcome
 policyascode work focus [--days n] [--author who]   are the workers on the right work
 policyascode work floor [--probe] [--models a,b]    the tokens a session uses before its task
+policyascode work suggest [--days n] [--json]       the ways to raise output the record supports
+policyascode work tune [--json]                     one tick of the tuner: suggest, apply, keep or put back
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -1260,3 +1262,44 @@ policyascode work floor [--json]
 A headless assistant loads its instructions, skills and tool servers before it reads the task, so even a one word prompt uses tens of thousands of input tokens. `work floor --probe` sends the word `ok` as `claude -p --output-format json [--model m]` once for each model in `--models` (the assistant's default model when none is named) and stores, in `openspec/factory/floor.json`, the tokens it used before any work (new, read from the cache and written to the cache, added up as `floorTokens`), the output tokens, and the dollars the assistant reported, for each model. The probe is a real assistant call and costs a few cents; nothing runs it unless you pass `--probe`.
 
 Each entry is stored under the id of the worker setup it was measured on: the command, the permission mode and a hash of each of `CLAUDE.md`, `AGENTS.md`, `.mcp.json` and `.claude/settings.json` and `.claude/settings.local.json` that exist in the repo. Change one of them and the setup, and its id, change, so a floor is never shown for a setup it was not measured on. Measuring another model on the same setup adds to its entry. A probe that fails or reports no usage is stored as failed, never as zero tokens. `work floor` without `--probe` prints the floor stored for the current setup, or says there is none.
+
+### The dispatcher, the ways to raise output and the tuner
+
+**The dispatcher.** `work plan` and `work run` read `openspec/factory/runs.jsonl` and the suggestions below before they pick. The list is still the do-these-first list (what a task clears times the weight of its outcome and the rise of its date), and a launch critical task still goes first. Two things change the order among the rest. The first is cost: for each repo the dispatcher takes the dollars the reported runs there spent for each task they finished (failed and stopped runs spend money too, so they count in the spend) and divides it by the same figure for all repos. A task's score is divided by that factor, from 0.25 to 4, so the repo that is cheaper to clear comes first. A repo with fewer than two reported runs, or a record with no reported cost, has factor 1. The second is the open suggestions: while one aims at a cost measure (`cost-per-task`, `cost-per-pull-request` or `cost-per-outcome`), the factor counts twice. The task's rank in the factory record stays its place in the do-these-first list, so `work focus` still measures the workers against that list. Each pick says why in `work plan` and `--json`, and the same words are written to the run's line as `whyChosen`:
+
+```
+wp-2 1.1 [site]  add the import option (done when the test passes)
+    why: place 2 of the do-these-first list; it clears 1 task, score 1.00; site costs $1.00 a task to clear against 0.40 of the usual, cheaper; 1 higher ranked task passed over
+```
+
+**The ways to raise output.**
+
+```
+policyascode work suggest [--days n] [--json]
+```
+
+Reads the record (the last `--days` days, default the `factory` section's `window_days`) and lists what it supports, largest expected gain first, with the schema `policyascode-suggestions/v1` under `--json`. It needs three runs in the window and prints nothing it cannot support. Each suggestion has five fields:
+
+- `measure`: the measure it is meant to move, by its id in `work measures`.
+- `setting` and `also`: the setting it would change in POLICY.md, as a dotted path such as `work.workers`. A change in parallelism moves workers and batch size together, because a run starts the lesser of the two, so `also` lists the second move. Each move goes through the gate on its own.
+- `change`: the size, `from`, `to` and `delta`.
+- `bound`: the range from the `factory` section the change must stay inside (`source`, `min`, `max`), or, for a limit the package or a person owns, `person` with the reason.
+- `judge`: how it is judged, with the `measure`, the `direction` (`rise` or `fall`), the `kind` (`improve`: must move at least `minShift` the right way; `hold`: must not move the wrong way by more than `minShift`), `windowDays`, `minRuns` and the rule in words.
+
+The suggestions it makes today: more workers at once when tasks wait under an hour on the cap, at least 60% of pull requests pass their checks the first time and review is not slow (judged to hold tasks finished per worker hour); fewer when tasks wait 2 hours or more on the cap, or fewer than 40% pass their checks; a budget 10 minutes longer when a quarter of runs stop at the budget; 10 minutes shorter when 40% fail; and a higher pull request cap when tasks wait on it, which is only ever a proposal for a person.
+
+**The tuner.**
+
+```
+policyascode work tune [--json]
+```
+
+One tick, for a scheduler (cron, Task Scheduler or CI) to run as often as it likes: it is safe to run again before the window ends, and then only says it is waiting. The mode is `factory.tuner` in POLICY.md:
+
+- `off`: does nothing and writes nothing.
+- `suggest` (the default, and what a missing key means): picks the suggestion with the largest expected gain that the gate allows and writes it to `openspec/factory/tuning.jsonl` once a window. POLICY.md is not changed.
+- `apply`: does the same, then edits the number in the `work` section of POLICY.md (it adds a `work` section when there is none, and leaves one written inline alone), and logs `applied` with the measure before. Nothing else starts until the window ends. After `window_days` it reads the runs that ended since, compares the judged measure with the figure before and logs `kept`, or puts the old value back and logs `reverted`. With fewer runs after the change than the judge needs, or no figure before it, the change is not shown to help and is put back. It never puts back a value a person changed meanwhile, or one the range no longer allows; it logs `refused` and leaves the file alone.
+
+Every move goes through `reviewTunerChange`, and the tuner changes a setting only when that gate says `apply`. So it can change only `work.workers`, `work.budget_minutes` and `work.batch_size`, and only inside the `factory` ranges. A suggestion that leaves a range, or touches the pull request cap, the safe-task rules, the bans, a value weight, a launch flag, a needed-by date, the working hours, the cost ceiling, the repos or the `factory` section, is logged as `refused` with the proposal a person is asked to decide, once a window, whatever the mode. The tuner writes the working copy of POLICY.md and nothing else; it commits nothing and opens no pull request.
+
+The log has one line for each step, schema `policyascode-tuning/v1`: `at`, `step` (`suggested`, `applied`, `kept`, `reverted` or `refused`), `id` (the same on every line of one change), `suggestion`, `change` in words, `kept` (true only on the line that keeps a change), `note`, `mode`, `measure`, `moves` (`setting`, `from`, `to`), `windowDays`, and on an applied line `windowEndsAt`, `judge` and the figure `before`, and on a closing line the figure `after`. `plan page` reads the same file and shows each step in its tuning log.

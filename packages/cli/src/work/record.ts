@@ -64,6 +64,8 @@ export interface RunRecord {
   rankAtStart: number | null;
   /** Higher ranked tasks the dispatcher went past to take this one, with the reason for each. */
   passedOver: { ref: string; rank: number; reason: string }[];
+  /** Why the dispatcher chose this task: its place in the list, what it clears, what the measures said about the cost of the repo, and the open ways to raise output. Left out of a line from before the dispatcher used the record. */
+  whyChosen?: string;
   repo: string;
   branch: string;
   pullRequest: { number: number; url: string } | null;
@@ -243,6 +245,7 @@ function coerce(v: unknown): RunRecord | null {
     vendor: str(r.vendor) ?? 'unknown',
     costEstimated: r.costEstimated === true || num(r.costUsd) === null,
     machine: mach ? { cores: num(mach.cores) ?? 0, memoryTotalMb: num(mach.memoryTotalMb) ?? 0, memoryUsedMb: num(mach.memoryUsedMb) ?? 0 } : null,
+    ...(str(r.whyChosen) ? { whyChosen: str(r.whyChosen)! } : {}),
     ...(Array.isArray(r.guardrailViolations) && r.guardrailViolations.length ? { guardrailViolations: r.guardrailViolations.filter((x): x is string => typeof x === 'string') } : {}),
     adapter: str(r.adapter),
     route: coerceRoute(r.route),
@@ -266,6 +269,7 @@ export interface RunFacts {
   outcomeKind?: 'software' | 'knowledge' | null;
   rankAtStart?: number | null;
   passedOver?: { ref: string; rank: number; reason: string }[];
+  whyChosen?: string | undefined;
   repo: string;
   branch: string;
   startedMs: number;
@@ -301,6 +305,7 @@ export function buildRecord(f: RunFacts): RunRecord {
     outcomeKind: f.outcomeRef ? (f.outcomeKind ?? 'software') : null,
     rankAtStart: f.rankAtStart ?? null,
     passedOver: f.passedOver ?? [],
+    ...(f.whyChosen ? { whyChosen: f.whyChosen } : {}),
     repo: f.repo,
     branch: f.branch,
     pullRequest: f.pr ? { number: f.pr.number, url: f.pr.url } : null,

@@ -18,6 +18,8 @@ import { computeMeasures, MEASURES } from '../work/measures.js';
 import { outcomeCosts } from '../work/outcomes.js';
 import { loadValue } from '../work/value.js';
 import { workerPrompt } from '../work/prompt.js';
+import { suggest, SUGGESTIONS_SCHEMA, MIN_RUNS } from '../work/suggest.js';
+import { tune, TUNING_PATH } from '../work/tuner.js';
 import { readRecords, RECORD_PATH } from '../work/record.js';
 import { unsafeReason } from '../work/select.js';
 import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../work/run.js';
@@ -29,7 +31,7 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor';
+  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'suggest' | 'tune';
   /** probe: the adapter to test, and the model to test its model flag with. */
   adapterId?: string;
   model?: string;
@@ -113,6 +115,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   }
   if (opts.sub === 'probe') return probeCommand(opts, root, models, deps);
   if (opts.sub === 'floor') return floorCommand(opts, root, deps);
+  if (opts.sub === 'suggest' || opts.sub === 'tune') return tunerCommand(opts, root, deps);
   if (opts.sub === 'record' || opts.sub === 'measures' || opts.sub === 'quality' || opts.sub === 'outcomes' || opts.sub === 'focus') return readCommand(opts, root, tasks, models);
   if (tasks.length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing (done when it passes)".');
@@ -159,6 +162,9 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     return 1;
   }
   o.adapter = chosen.adapter;
+  // the dispatcher reads the factory record: which repo is cheapest to clear a task in, and the open ways to raise output
+  const history = readRecords(join(root, RECORD_PATH)).records;
+  if (history.length) o.dispatch = { records: history, suggestions: suggest({ records: history, work: loaded.work, factory: loaded.factory, now: deps.now() }) };
   if (opts.go && opts.sub === 'run') {
     const ok = promised(chosen.adapter, join(root, PROBE_PATH));
     if (!ok.ok) {
@@ -187,7 +193,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const max = eff.max;
   const budgetMinutes = eff.budgetMinutes;
   if (opts.json) {
-    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, ...(loaded.work.present || loaded.factory.present ? { policy: { work: loaded.work.present, factory: loaded.factory.present, tuner: loaded.factory.tuner, sources: sourcesOn(loaded.factory), notes: eff.notes } } : {}), ...(blocked ? { blocked } : {}), roles: people, candidates: sel.candidates, assistant: { adapter: chosen.adapter.id, vendor: chosen.adapter.vendor }, picks: sel.picks.map((p) => { const r = chooseRoute(models, p.task, basename(root), chosen.adapter); return { ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200), route: { class: r.class.key, model: r.model, effort: r.effort, source: r.source, provider: r.provider, refused: r.refused } }; }), skipped: sel.skipped }, null, 2));
+    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, ...(loaded.work.present || loaded.factory.present ? { policy: { work: loaded.work.present, factory: loaded.factory.present, tuner: loaded.factory.tuner, sources: sourcesOn(loaded.factory), notes: eff.notes } } : {}), ...(blocked ? { blocked } : {}), roles: people, candidates: sel.candidates, assistant: { adapter: chosen.adapter.id, vendor: chosen.adapter.vendor }, picks: sel.picks.map((p) => { const r = chooseRoute(models, p.task, basename(root), chosen.adapter); return { ref: p.task.ref, repo: p.repo, frees: p.frees, ...(p.why ? { why: p.why } : {}), file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200), route: { class: r.class.key, model: r.model, effort: r.effort, source: r.source, provider: r.provider, refused: r.refused } }; }), skipped: sel.skipped }, null, 2));
     if (!(opts.go && opts.sub === 'run')) return 0;
   } else {
     out(`${sel.candidates} ready agent tasks; ${sel.picks.length} would start now (at most ${max}, one per repo and change), each with ${budgetMinutes} minutes:`);
@@ -198,6 +204,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     for (const p of sel.picks) {
       const r = chooseRoute(models, p.task, basename(root), chosen.adapter);
       out(`  ${p.task.ref} [${p.repo}]  ${p.task.text.slice(0, 140)}${p.frees ? `  (frees ${p.frees})` : ''}`);
+      if (p.why) out(`      why: ${p.why}`);
       out(`      class ${r.class.key}: ${r.refused ? `REFUSED, ${r.refused}` : r.model ? `model ${r.model}${r.effort ? `, effort ${r.effort}` : ''} (${r.source})` : "the assistant's own model"}`);
     }
     if (sel.picks.length === 0) out('  none: see why below');
@@ -486,4 +493,46 @@ async function probeCommand(opts: WorkCommandOptions, root: string, models: Mode
     io.out(`Recorded in ${PROBE_PATH}. Paste the line above into the plan as the dated note.`);
   }
   return result.passed ? 0 : 1;
+}
+
+/** `work suggest` lists the ways to raise output the factory record supports; `work tune` is one tick of the tuner. Neither starts a worker. */
+function tunerCommand(opts: WorkCommandOptions, root: string, deps: WorkDeps): number {
+  const io = opts.io;
+  const file = opts.file ?? 'POLICY.md';
+  const loaded = loadSections(root, file);
+  if (loaded.problems.length) {
+    io.err(`error: the work or factory section of ${file} is not valid:`);
+    for (const p of loaded.problems) io.err(`  ${p}`);
+    return 1;
+  }
+  if (opts.sub === 'tune') {
+    const r = tune({ root, file, now: deps.now() });
+    if (opts.json) {
+      io.out(JSON.stringify({ schema: 'policyascode-tuning-run/v1', file: TUNING_PATH, ...r }, null, 2));
+      return r.status === 'invalid' ? 1 : 0;
+    }
+    io.out(`Tuner ${r.mode}: ${r.status}. ${r.note}`);
+    for (const l of r.lines) io.out(`  ${l.step}: ${l.change}${l.note ? `  (${l.note})` : ''}`);
+    if (r.lines.length) io.out(`Written to ${TUNING_PATH}.`);
+    return r.status === 'invalid' ? 1 : 0;
+  }
+  const { records } = readRecords(join(root, RECORD_PATH));
+  const windowDays = opts.days ?? loaded.factory.windowDays;
+  const list = suggest({ records, work: loaded.work, factory: loaded.factory, windowDays, now: deps.now() });
+  if (opts.json) {
+    io.out(JSON.stringify({ schema: SUGGESTIONS_SCHEMA, file: RECORD_PATH, windowDays, runs: records.length, tuner: loaded.factory.tuner, suggestions: list }, null, 2));
+    return 0;
+  }
+  if (list.length === 0) {
+    io.out(`No way to raise output is supported by the record yet (${records.length} run${records.length === 1 ? '' : 's'}; it needs ${MIN_RUNS} in the last ${windowDays} days, and a figure that points somewhere).`);
+    return 0;
+  }
+  io.out(`${list.length} way${list.length === 1 ? '' : 's'} to raise output, largest expected gain first (tuner ${loaded.factory.tuner}):`);
+  for (const s of list) {
+    const b = s.bound.person ? `a person decides it (${s.bound.person.why})` : `inside ${s.bound.min} to ${s.bound.max} (${s.bound.source})`;
+    io.out(`  ${s.id}: ${s.setting} from ${s.change.from} to ${s.change.to}${s.also.map((a) => `, ${a.setting} from ${a.from} to ${a.to}`).join('')}; moves ${s.measure}; ${b}`);
+    io.out(`      ${s.because}`);
+    io.out(`      judged: ${s.judge.rule}, after ${s.judge.windowDays} days and at least ${s.judge.minRuns} runs`);
+  }
+  return 0;
 }
