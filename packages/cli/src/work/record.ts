@@ -71,6 +71,8 @@ export interface RunRecord {
   /** True when the assistant reported no cost, so costUsd is not a reading. */
   costEstimated: boolean;
   machine: MachineUse | null;
+  /** Protected files the worker changed (POLICY.md, a hook file, the lease folder), put back after the run. Left out when there were none. */
+  guardrailViolations?: string[];
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -212,6 +214,7 @@ function coerce(v: unknown): RunRecord | null {
     vendor: str(r.vendor) ?? 'unknown',
     costEstimated: r.costEstimated === true || num(r.costUsd) === null,
     machine: mach ? { cores: num(mach.cores) ?? 0, memoryTotalMb: num(mach.memoryTotalMb) ?? 0, memoryUsedMb: num(mach.memoryUsedMb) ?? 0 } : null,
+    ...(Array.isArray(r.guardrailViolations) && r.guardrailViolations.length ? { guardrailViolations: r.guardrailViolations.filter((x): x is string => typeof x === 'string') } : {}),
   };
 }
 
@@ -231,12 +234,15 @@ export interface RunFacts {
   usage: UsageFacts;
   vendor: string;
   machine: MachineUse | null;
+  /** Protected files the run changed, so it ends failed. */
+  violations?: string[];
 }
 
 /** Turns what a run did into the one line it writes. A finished run with a merged pull request is merged, with an open one is open, with none is abandoned; a non zero exit is failed. */
 export function buildRecord(f: RunFacts): RunRecord {
   let outcome: RunOutcome;
-  if (f.ran === 'stopped-at-budget' || f.timedOut) outcome = 'stopped-at-budget';
+  if (f.violations?.length) outcome = 'failed';
+  else if (f.ran === 'stopped-at-budget' || f.timedOut) outcome = 'stopped-at-budget';
   else if (f.ran === 'failed-to-start' || f.exitCode !== 0) outcome = 'failed';
   else if (!f.pr || f.pr.state === 'closed') outcome = 'abandoned';
   else outcome = f.pr.state === 'merged' ? 'merged' : 'open';
@@ -264,5 +270,6 @@ export function buildRecord(f: RunFacts): RunRecord {
     vendor: f.vendor,
     costEstimated: f.usage.costEstimated,
     machine: f.machine,
+    ...(f.violations?.length ? { guardrailViolations: [...f.violations] } : {}),
   };
 }
