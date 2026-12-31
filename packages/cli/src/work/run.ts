@@ -1,13 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, totalmem } from 'node:os';
-import { basename, isAbsolute, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { PlanTask } from '../plan/tasks.js';
 import { applyPrices, claudeAdapter, invocation, type Adapter } from '../route/adapter.js';
 import type { ModelsSection } from '../route/models.js';
 import { choosePhases, chooseRoute, type RouteDecision } from '../route/route.js';
 import type { DispatchContext } from './dispatch.js';
 import { leanArgs, leanBrief, namedFiles, planSlice } from './lean.js';
-import { runSessions, type SessionsResult } from './sessions.js';
+import { runSessions, type SessionsResult, type Spawn } from './sessions.js';
+import { HANDOFF_FILE, renderHandoff, restartPrompt } from './handoff.js';
+import { removeWorker, writeWorker, type PausedWork, type WorkerEntry } from './workers.js';
+import { probeLoad, type LoadProbe } from './load.js';
+import type { ProcessList } from './procs.js';
 import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
@@ -18,13 +22,34 @@ import type { ValueFile } from './value.js';
 export interface WorkDeps {
   git: (cwd: string, args: string[]) => { status: number; stdout: string };
   /** Runs a program in `cwd` with `input` on its stdin, writes its output to `logFile`, and stops it and its children at `timeoutMs`. */
-  spawn: (command: string, args: string[], o: { cwd: string; timeoutMs: number; input: string; logFile: string; onOutput?: (chunk: string) => boolean }) => Promise<{ code: number | null; timedOut: boolean; stopped?: boolean }>;
+  spawn: Spawn;
   /** A number in [0, 1) for the learner's exploring. Left out, Math.random. */
   random?: () => number;
   now: () => number;
   pid: number;
   /** The machine's cores and memory in use, for the factory record. Left out, read from the operating system. */
   machine?: () => MachineUse;
+  /** The load reading that holds new starts and pauses workers. Left out, the load is not looked at. */
+  load?: LoadProbe;
+  /** The process table, for `work sessions`. Left out, this machine's. */
+  processes?: ProcessList;
+}
+
+export { probeLoad };
+
+/** What the pool uses to pause a worker. */
+export interface WorkerControl {
+  /** Why a pause is asked, or null while none is. */
+  wanted: () => string | null;
+}
+
+/** How long a worker that does not say when a step ends keeps running after a pause is asked. */
+export const PAUSE_GRACE_MS = 60_000;
+
+export interface StartExtra {
+  control?: WorkerControl;
+  /** Start a paused worker again, in its own worktree. */
+  resume?: PausedWork;
 }
 
 export interface GithubChecks {
@@ -76,6 +101,8 @@ export interface WorkOptions {
   allTasks?: readonly PlanTask[];
   /** The measured fixed floor of this setup (the floor file), for the context measures. */
   floorTokens?: number | null;
+  /** Where the pool says what each worker is (work/workers.ts). Left out, nothing is written. */
+  workersState?: string;
   /** The factory record and the open ways to raise output, so the dispatcher orders by cost too and writes why it chose a task. Left out, the order is the do-these-first order. */
   dispatch?: DispatchContext;
 }
@@ -132,7 +159,9 @@ export interface WorkerResult {
   repo: string;
   branch: string;
   path: string;
-  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused' | 'guardrail-violation' | 'needs-split';
+  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused' | 'guardrail-violation' | 'needs-split' | 'paused';
+  /** Set when the outcome is paused. */
+  paused?: PausedWork;
   checkpoint?: { committed: boolean; file: string };
   detail?: string;
   /** Protected files the worker changed, put back after the run. */
@@ -145,6 +174,68 @@ function machineOf(deps: WorkDeps): MachineUse {
   if (deps.machine) return deps.machine();
   const total = totalmem();
   return { cores: cpus().length, memoryTotalMb: Math.round(total / 1048576), memoryUsedMb: Math.round((total - freemem()) / 1048576) };
+}
+
+const partial = <T extends { costEstimated: boolean }>(pauses: number | undefined, u: T): T => (pauses ? { ...u, costEstimated: true } : u);
+
+/** True when no git command holds the worktree's index, so a stop loses no half written state. */
+function noGitLock(deps: WorkDeps, cwd: string): boolean {
+  const r = deps.git(cwd, ['rev-parse', '--git-path', 'index.lock']);
+  const p = r.status === 0 ? r.stdout.trim().split('\n')[0] : '';
+  return !p || !existsSync(resolve(cwd, p));
+}
+
+/**
+ * The spawn of a worker that can be paused. A pause is carried out at a safe point: no git command in progress, and either a step of
+ * the assistant just ended (its stream shows a tool result) or the grace time passed. After it, no further session is started.
+ */
+function pausable(deps: WorkDeps, cwd: string, control: WorkerControl, onPid: (pid: number) => void): { spawn: Spawn; why: () => string | null } {
+  let pausedWhy: string | null = null;
+  let askedAt: number | null = null;
+  let stepEnded = false;
+  const spawn: Spawn = async (command, args, o) => {
+    if (pausedWhy) return { code: null, timedOut: false, stopped: true };
+    const r = await deps.spawn(command, args, {
+      ...o,
+      onStart: onPid,
+      ...(o.onOutput ? { onOutput: (chunk: string) => { if (askedAt !== null && chunk.includes('"tool_result"')) stepEnded = true; return o.onOutput!(chunk); } } : {}),
+      shouldStop: () => {
+        const why = control.wanted();
+        if (!why) return false;
+        askedAt ??= deps.now();
+        if (!stepEnded && deps.now() - askedAt < PAUSE_GRACE_MS) return false;
+        if (!noGitLock(deps, cwd)) return false;
+        pausedWhy = why;
+        return true;
+      },
+    });
+    return r;
+  };
+  return { spawn, why: () => pausedWhy };
+}
+
+/** Commits what a paused worker did and writes its handoff, in the worktree and beside the leases. */
+function savePaused(o: WorkOptions, deps: WorkDeps, p: Pick, at: { branch: string; path: string; from: string; usedMs: number; pauses: number; why: string }): PausedWork {
+  deps.git(at.path, ['add', '-A', '--', '.', ':(exclude).policyascode']);
+  const staged = deps.git(at.path, ['diff', '--cached', '--name-only']).stdout.trim();
+  const committed = !staged || deps.git(at.path, ['-c', 'user.name=policyascode worker', '-c', 'user.email=worker@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', `checkpoint: ${p.task.ref} paused for machine load`]).status === 0;
+  const changed = deps.git(at.path, ['diff', '--name-only', `${at.from}...HEAD`]);
+  const text = renderHandoff({
+    task: p.task.ref,
+    done: [committed ? `Work up to the pause is committed on ${at.branch}.` : `The commit failed; the files are in the worktree of ${at.branch}, not committed.`],
+    remaining: [`Carry on with the task: ${p.task.text.slice(0, 300)}`, 'Check the last change: the session was stopped between steps.'],
+    files: changed.status === 0 ? changed.stdout.split('\n').map((s) => s.trim()).filter(Boolean) : [],
+    decisions: [],
+    reason: `paused: ${at.why}`,
+    writtenByDispatcher: true,
+  });
+  const beside = o.workersState ? join(dirname(o.workersState), 'handoff') : join(at.path, '.policyascode');
+  const handoffFile = join(beside, `${slug(p.task.ref)}.md`);
+  for (const file of [handoffFile, join(at.path, HANDOFF_FILE)]) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  return { ref: p.task.ref, repo: p.repo, branch: at.branch, path: at.path, from: at.from, usedMs: at.usedMs, pauses: at.pauses, handoffFile, committed, why: at.why };
 }
 
 /** A failure to write the record is never a failure of the run: the work is done, and the record is the second thing. */
@@ -175,6 +266,8 @@ interface RunNote {
   /** When the run was more than one session, what the sessions added up to. */
   sessions?: SessionsResult;
   lean?: boolean;
+  /** Times the run was paused. The cost of a session stopped by a pause is not reported, so the run's cost is then marked estimated. */
+  pauses?: number;
 }
 
 /** What a pick adds to the record: the outcome the task names, its place in the list and the tasks passed over for it. */
@@ -207,7 +300,7 @@ function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
   const facts: RunFacts = {
     runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, ...pickFacts(n.pick), repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
     ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr,
-    usage: n.sessions ? n.sessions.usage : applyPrices(n.adapter.parse(log), o.models?.prices ?? [], new Date(n.startedMs).toISOString().slice(0, 10), n.route.model), vendor: n.adapter.vendor, machine: machineOf(deps),
+    usage: partial(n.pauses, n.sessions ? n.sessions.usage : applyPrices(n.adapter.parse(log), o.models?.prices ?? [], new Date(n.startedMs).toISOString().slice(0, 10), n.route.model)), ...(n.pauses ? { pauses: n.pauses } : {}), vendor: n.adapter.vendor, machine: machineOf(deps),
     adapter: n.adapter.id, route: routeNote(n.route),
     ...(n.sessions ? { phases: n.sessions.phases, restarts: n.sessions.restarts, ...(n.sessions.context ? { context: n.sessions.context } : {}), ...(n.sessions.needsSplit ? { needsSplit: true } : {}) } : {}),
     ...(n.lean ? { lean: true } : {}),
@@ -245,11 +338,14 @@ function enforceGuardrails(deps: WorkDeps, cwd: string, base: string, gs: Return
   return out;
 }
 
-export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: ReadonlySet<string> = new Set()): Promise<WorkerResult> {
+export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: ReadonlySet<string> = new Set(), extra: StartExtra = {}): Promise<WorkerResult> {
   const ref = p.task.ref;
-  const branch = `worker/${slug(ref)}`;
+  const resume = extra.resume;
+  const branch = resume?.branch ?? `worker/${slug(ref)}`;
   const dir = repoDir(o, p.repo === basename(o.root) ? '' : p.repo) ?? o.root;
-  const path = join(o.workersDir, `${p.repo}-${slug(ref)}`);
+  const path = resume?.path ?? join(o.workersDir, `${p.repo}-${slug(ref)}`);
+  // a paused worker keeps what is left of its time budget, at least five minutes
+  const budgetMinutes = resume ? Math.max(5, Math.round(o.budgetMinutes - resume.usedMs / 60_000)) : o.budgetMinutes;
   const base: Omit<WorkerResult, 'outcome'> = { ref, repo: p.repo, branch, path };
   const adapter = o.adapter ?? claudeAdapter(o.claude, o.permissionMode);
   const route = chooseRoute(o.models, p.task, basename(o.root), adapter, { ...(o.learned ? { overrides: o.learned } : {}), ...(o.explore ? { random: deps.random ?? Math.random } : {}) });
@@ -264,13 +360,17 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
   const taskCap = o.models?.ceilings.task_usd ?? null;
   const store = storeOf(o);
   const got = store.acquire(ref, { holder: `worker-${deps.pid}`, pid: deps.pid, ttlMinutes: o.budgetMinutes + 20, now: deps.now });
-  if (!got.ok) return { ...base, outcome: 'lease-lost', detail: `held by ${got.holder.holder}` };
+  if (!got.ok && got.holder.holder !== `worker-${deps.pid}`) return { ...base, outcome: 'lease-lost', detail: `held by ${got.holder.holder}` };
+  let keepLease = false;
   try {
     mkdirSync(o.workersDir, { recursive: true });
-    deps.git(dir, ['fetch', 'origin']);
-    const head = deps.git(dir, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
-    const from = head.status === 0 && head.stdout.trim() ? head.stdout.trim() : 'origin/main';
-    const wt = deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
+    let from = resume?.from ?? 'origin/main';
+    if (!resume) {
+      deps.git(dir, ['fetch', 'origin']);
+      const head = deps.git(dir, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
+      if (head.status === 0 && head.stdout.trim()) from = head.stdout.trim();
+    }
+    const wt = resume ? { status: existsSync(path) ? 0 : 1, stdout: `the worktree ${path} is gone` } : deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
     if (wt.status !== 0) {
       const t = deps.now();
       appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, ...pickFacts(p), repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
@@ -279,31 +379,59 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
     const rel = insideRepo(o.root, o.leaseDir);
     const gs = guards({ ...(o.policyFile ? { policyFile: o.policyFile } : {}), ...(rel ? { leaseDirRel: rel } : {}) });
     const leaseBefore = store.mode === 'file' ? snapshotDir(o.leaseDir) : null;
-    const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today, ...(o.policyFile ? { policyFile: o.policyFile } : {}) });
+    let handoffText = '';
+    if (resume) {
+      try {
+        handoffText = readFileSync(resume.handoffFile, 'utf8');
+      } catch {
+        handoffText = `# Handoff for ${ref}\n\nThe handoff file could not be read. Read git log and git diff ${from} to see what is done.\n`;
+      }
+    }
+    const prompt = resume
+      ? restartPrompt(`Your task: ${ref}\nWhere it is written: ${p.task.file}, line ${p.task.line}\nWhat it says: ${p.task.text}`, handoffText, resume.pauses, budgetMinutes)
+      : workerPrompt(p.task, { branch, budgetMinutes, date: o.today, ...(o.policyFile ? { policyFile: o.policyFile } : {}) });
     const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
     const startedMs = deps.now();
     // the Claude adapter is started with a deny rule for each guarded path; any other adapter is held by the prompt and the check below
     const deny = [...denyRules(gs), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : [])];
     const sessionsOn = Boolean(o.models?.phases || o.models?.context || o.models?.lean?.enabled);
+    const entry: WorkerEntry = { ref, repo: p.repo, branch, path, poolPid: deps.pid, pid: null, rank: p.rank, startedAt: new Date(startedMs).toISOString(), state: 'running' };
+    if (o.workersState) writeWorker(o.workersState, entry);
+    const onPid = (pid: number) => {
+      if (o.workersState) writeWorker(o.workersState, { ...entry, pid });
+    };
+    const held = extra.control ? pausable(deps, path, extra.control, onPid) : null;
+    const spawn: Spawn = held?.spawn ?? ((c, a, so) => deps.spawn(c, a, { ...so, onStart: onPid }));
     let run: { code: number | null; timedOut: boolean };
     let sessions: SessionsResult | undefined;
     if (sessionsOn) {
       const lean = o.models?.lean ?? null;
       const brief = lean ? leanBrief(p.task, planSlice(o.allTasks ?? [p.task], p.task), namedFiles(p.task.text, path)) : null;
+      if (resume) rmSync(join(path, HANDOFF_FILE), { force: true });
       sessions = await runSessions({
         task: p.task, branch, base: from, cwd: path, logBase: join(o.workersDir, `${p.repo}-${slug(ref)}`), adapter, route, phases, context: o.models?.context ?? null, prices: o.models?.prices ?? [],
-        extraArgs: [...leanArgs(lean), ...(adapter.id === 'claude' ? ['--disallowedTools', ...deny] : [])], brief, budgetMinutes: o.budgetMinutes, taskCapUsd: taskCap, date: o.today,
-        ...(o.policyFile ? { policyFile: o.policyFile } : {}), spawn: deps.spawn, git: deps.git, now: deps.now, floorTokens: o.floorTokens ?? null,
+        extraArgs: [...leanArgs(lean), ...(adapter.id === 'claude' ? ['--disallowedTools', ...deny] : [])], brief, budgetMinutes, taskCapUsd: taskCap, date: o.today,
+        ...(resume ? { resumeHandoff: handoffText } : {}), ...(o.policyFile ? { policyFile: o.policyFile } : {}), spawn, git: deps.git, now: deps.now, floorTokens: o.floorTokens ?? null,
       });
       run = sessions.run;
     } else {
       const inv0 = invocation(adapter, { model: route.model, effort: route.effort, maxUsd: taskCap });
       const inv = adapter.id === 'claude' ? { ...inv0, args: [...inv0.args, '--disallowedTools', ...deny] } : inv0;
-      run = await deps.spawn(inv.command, inv.args, { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
+      if (resume) rmSync(join(path, HANDOFF_FILE), { force: true });
+      run = await spawn(inv.command, inv.args, { cwd: path, timeoutMs: budgetMinutes * 60_000, input: prompt, logFile });
     }
     // the guardrails: a protected file the worker changed is put back, and the run ends failed with the files named
     const violations = enforceGuardrails(deps, path, from, gs, leaseBefore ? leaseTampering(leaseBefore, `${slug(ref)}.json`, siblings) : null);
-    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, pick: p, violations, ...(sessions ? { sessions } : {}), ...(o.models?.lean?.enabled ? { lean: true } : {}) });
+    const pausedWhy = held?.why() ?? null;
+    if (pausedWhy && !violations.length && !run.timedOut) {
+      const saved = savePaused(o, deps, p, { branch, path, from, usedMs: (resume?.usedMs ?? 0) + (deps.now() - startedMs), pauses: (resume?.pauses ?? 0) + 1, why: pausedWhy });
+      if (o.workersState) writeWorker(o.workersState, { ...entry, state: 'paused', paused: saved });
+      // the task stays claimed while this pool may resume it
+      keepLease = true;
+      store.renew?.(ref, { holder: `worker-${deps.pid}`, pid: deps.pid, ttlMinutes: 24 * 60, now: deps.now });
+      return { ...base, outcome: 'paused', paused: saved, detail: `paused: ${pausedWhy}; ${saved.committed ? 'work committed' : 'the commit failed'}, handoff in ${saved.handoffFile}` };
+    }
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, pick: p, violations, ...(resume ? { pauses: resume.pauses } : {}), ...(sessions ? { sessions } : {}), ...(o.models?.lean?.enabled ? { lean: true } : {}) });
     if (violations.length && !run.timedOut) {
       note('finished', true);
       return { ...base, outcome: 'guardrail-violation', detail: `changed ${violations.join(', ')}; put back. Do not merge a pull request this worker opened until it is checked`, violations };
@@ -326,7 +454,10 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
     note('stopped-at-budget', false);
     return { ...base, outcome: 'stopped-at-budget', checkpoint: { committed, file }, ...(violations.length ? { violations, detail: `changed ${violations.join(', ')}; put back` } : {}) };
   } finally {
-    store.release(ref, { holder: `worker-${deps.pid}` });
+    if (!keepLease) {
+      store.release(ref, { holder: `worker-${deps.pid}` });
+      if (o.workersState) removeWorker(o.workersState, ref);
+    }
   }
 }
 

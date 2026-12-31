@@ -258,6 +258,7 @@ work:
   batch_size: 3
   working_hours: { start: "09:00", end: "17:00", days: [mon, tue, wed, thu, fri] }
   cost_ceiling_usd_per_day: 25
+  load: { cpu_high: 85, cpu_low: 65, min_free_mb: 4096 }
 ```
 
 | Field | Holds | Default |
@@ -271,6 +272,7 @@ work:
 | `batch_size` | Most workers one run starts, 1 to 12. A run starts the lesser of `workers` and `batch_size`. | `workers` |
 | `working_hours` | `start` and `end` (24 hour times on the machine's clock, start before end) and `days` (`mon` to `sun`, default every day). A run outside them starts nothing. | always |
 | `cost_ceiling_usd_per_day` | Dollars above zero. When the reported cost of today's runs in `openspec/factory/runs.jsonl` reaches it, a run starts nothing. | none |
+| `load` | The marks of [machine load](cli.md#machine-load), each optional: `cpu_high` (30 to 95, default 85), `cpu_low` (10 to 90, default 65, below `cpu_high`), `min_free_mb` (512 to 65536, default 2048), `start_ms_high` (200 to 10000, default 3000), `start_ms_low` (100 to 9000, default 1500, below `start_ms_high`), `pause_after_seconds` and `resume_after_seconds` (30 to 900, default 120). A flag does not change them and the tuner cannot. | the defaults |
 
 A command line flag may lower a value and never raise one: `--workers 9` against `workers: 2` runs two and says so. An unknown field is an error, so there is no field that raises a package limit or turns one off.
 

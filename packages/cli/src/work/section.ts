@@ -1,4 +1,5 @@
 import type { RunRecord } from './record.js';
+import { checkLoad } from './load.js';
 import { HARD_LIMITS, protectedReason, TUNABLE, type TunableSetting } from './limits.js';
 import type { ModelsSection } from '../route/models.js';
 import { parseClassKey, providerOf } from '../route/route.js';
@@ -75,9 +76,10 @@ function intField(out: string[], path: string, v: unknown, min: number, max: num
 export function checkWork(v: unknown, path = 'work'): string[] {
   if (!isMap(v)) return [`${path} must be a map`];
   const out: string[] = [];
-  const allowed = ['schema', 'workers', 'repos', 'risky_words', 'pr_cap', 'budget_minutes', 'batch_size', 'working_hours', 'cost_ceiling_usd_per_day'];
+  const allowed = ['schema', 'workers', 'repos', 'risky_words', 'pr_cap', 'budget_minutes', 'batch_size', 'working_hours', 'cost_ceiling_usd_per_day', 'load'];
   for (const k of Object.keys(v)) if (!allowed.includes(k)) out.push(`${path}.${k} is not a field of the work section; allowed: ${allowed.join(', ')}. The package's own limits (the pull request ceiling, the safe-task rules, the bans) cannot be set or turned off here`);
   if (v.schema !== WORK_SCHEMA) out.push(`${path}.schema must be ${WORK_SCHEMA}`);
+  if (v.load !== undefined) out.push(...checkLoad(v.load, `${path}.load`));
   intField(out, `${path}.workers`, v.workers, 1, HARD_LIMITS.maxWorkers);
   intField(out, `${path}.pr_cap`, v.pr_cap, 1, HARD_LIMITS.prCap, '; a POLICY.md can lower the cap and never raise it');
   intField(out, `${path}.budget_minutes`, v.budget_minutes, HARD_LIMITS.budgetMinutes.min, HARD_LIMITS.budgetMinutes.max);

@@ -126,6 +126,10 @@ Commands:
               a file again with the installed renderer from the data and layout inside it, with no
               repo needed. --claims adds a snapshot of the claims at build time (who is working on
               what, read from this machine with no network) to the "Being worked on now" panel.
+  work sessions
+              The assistant sessions, subagents and workers running on this machine, whoever started
+              them, with CPU, memory, age and pause order, against what the machine has, and what each
+              tool call hook costs. Reads this machine only. --json prints it all for a dashboard.
   work claims Who is working on what: the live session claims of this repo and the other repos of
               the workspace (sibling folders with a .git, or the repos named in
               ~/.policyascode/workspace.json). Reads this machine only. --json prints them.
@@ -277,6 +281,8 @@ const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
 export interface MainDeps {
+  /** Seams for doctor's hook report, so a test reads no real settings and runs no real hook. */
+  hooks?: import('./commands/doctor.js').DoctorOptions['hooks'];
   /** Seams for update and migrate, so a test never reaches the network or starts npm. */
   update?: Pick<UpdateOptions, 'fetch' | 'registry' | 'run' | 'confirm' | 'installed' | 'installKind' | 'release'>;
   github?: RolesGithub;
@@ -301,6 +307,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         file: { type: 'string' },
         'no-config': { type: 'boolean' },
         'no-target-packages': { type: 'boolean' },
+        'time-hooks': { type: 'boolean' },
         'for-push': { type: 'boolean' },
         env: { type: 'string' },
         target: { type: 'string', short: 't' },
@@ -504,6 +511,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --answers and --step work with setup');
     return 1;
   }
+  if (values['time-hooks'] && command !== 'doctor') {
+    io.err('error: --time-hooks works with doctor');
+    return 1;
+  }
   if (values['repo-only'] && command !== 'init' && command !== 'scan' && command !== 'setup') {
     io.err('error: --repo-only works with init, scan and setup');
     return 1;
@@ -665,7 +676,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'doctor': {
       const { doctorCommand } = await import('./commands/doctor.js');
-      return doctorCommand(opts);
+      return doctorCommand({ ...opts, ...(values['time-hooks'] ? { timeHooks: true } : {}), ...(deps.hooks ? { hooks: deps.hooks } : {}) });
     }
     case 'say': {
       const { sayCommand } = await import('./commands/say.js');
@@ -715,8 +726,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims') {
-        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune or claims');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions') {
+        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims or sessions');
         return 1;
       }
       if (values.model !== undefined && sub !== 'probe') {

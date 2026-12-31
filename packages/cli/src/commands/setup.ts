@@ -22,6 +22,7 @@ export interface SetupCommandOptions extends CommandOptions {
   machine?: SetupOptions['machine'];
   fetchers?: SetupOptions['fetchers'];
   work?: SetupOptions['work'];
+  hooks?: SetupOptions['hooks'];
   /** Whether stdin and stdout are a terminal. The real value is read when it is not given. */
   tty?: boolean;
 }

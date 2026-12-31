@@ -8,7 +8,9 @@ import { nextCommand } from '../commands/next.js';
 import { originRepo, PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
 import { renderTable, rolesCommand } from '../commands/roles.js';
 import { loadOrReport, POLICY_FILE, type CommandOptions, type Io } from '../commands/shared.js';
+import { gitRoot } from '../hook/claude-code.js';
 import { setSectionInPolicy } from '../migrate/index.js';
+import { hookLines, hookReports, isToolHook, listHooks, readTimings, timeHooks } from '../work/hooks.js';
 import { parsePolicy } from '../parse/index.js';
 import { readLayout } from '../plan/page/layout.js';
 import { buildData, pageOf } from '../plan/page/model.js';
@@ -352,8 +354,26 @@ async function next(c: Ctx): Promise<Outcome> {
   }
   const lvl = levelOf(c.cwd, c.file);
   c.io.out(lvl === 'orchestration' ? 'Start workers:  policyascode work up' : 'Start workers:  policyascode work plan');
+  await hookBudget(c);
   c.io.out('Want the hosted dashboard, roles managed for you, and costs that arrive on their own?  npx promptreports   (nothing was sent)');
   return 'done';
+}
+
+/**
+ * The hook budget (wp-201 42.4). The hooks of the repo and of this person are listed; after a yes, each tool call hook is run once with
+ * a sample call and timed. With no terminal the default is no, so a CI run never runs a command from a settings file.
+ */
+async function hookBudget(c: Ctx): Promise<void> {
+  const root = gitRoot(c.cwd) ?? c.cwd;
+  const seams = c.opts.hooks;
+  const hooks = listHooks(root, seams);
+  const tool = hooks.filter(isToolHook);
+  if (!tool.length || (process.env.POLICYASCODE_NO_HOOK_RUN && !seams?.run)) return;
+  c.io.out(`${tool.length} hook command${tool.length === 1 ? ' runs' : 's run'} on your tool calls:`);
+  for (const h of tool) c.io.out(`  ${h.source}  ${[h.command, ...(h.args ?? [])].join(' ').slice(0, 140)}`);
+  const yes = await c.opts.prompter.confirm('next.time_hooks', 'Time them? Each is run once with a sample call', !c.opts.nonInteractive);
+  const reports = hookReports(hooks, yes ? timeHooks(hooks, root, seams, seams?.run) : readTimings(seams));
+  for (const l of hookLines(reports)) c.io.out(`${l.state === 'warn' ? 'warn ' : ''}${l.text}`);
 }
 
 /** The level the file records, or null when it records none. */
