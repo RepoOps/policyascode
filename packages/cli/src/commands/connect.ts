@@ -51,6 +51,8 @@ export async function connectCommand(opts: ConnectOptions): Promise<number> {
   io.out('After that, when a require_approval rule holds a Claude Code call, the hook files a request in PromptCompute with:');
   io.out('  the tool name, the rule\'s action key, the call\'s arguments (for a shell command, the command text),');
   io.out('  the session id and this repo\'s owner/name from its git remote. It waits for a person there to decide.');
+  io.out('A held Factory Droid call files the same kind of request, with a hash of the call and the command, file path or URL (never file');
+  io.out('  contents). It does not wait: the call is denied, names the request, and passes once when you run it again after the approval.');
   io.out(`The key stays in ${ENV.apiKey} in the shell that starts the agent. A request not decided in time, or one PromptCompute cannot be reached for, refuses the call.`);
   io.out('');
   const given = opts.key ?? env[ENV.apiKey];

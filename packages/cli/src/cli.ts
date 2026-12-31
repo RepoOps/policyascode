@@ -878,7 +878,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       if (name === 'droid') {
         // A deny goes out twice: as JSON, and as exit code 2 with the reason on stderr, which
         // blocks even when something else wrote to stdout first.
-        const run = (await import('./hook/droid.js')).runDroidHook(stdin, hookOpts);
+        const { droidApprovalContext, runDroidHookWithApprovals } = await import('./hook/droid-approval.js');
+        const run = await runDroidHookWithApprovals(stdin, hookOpts, droidApprovalContext(process.env, `policyascode/${VERSION}`));
         if (run.out) io.out(run.out);
         if (run.err) io.err(run.err);
         return run.code ?? 0;

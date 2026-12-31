@@ -740,6 +740,8 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     protectedFiles.add(pathApi(d).join(d, 'config.toml'));
   }
   protectedFiles.add(homeApi.join(home, '.cursor', 'hooks.json'));
+  // The state of held Droid calls (droid-approval.ts): a restored file could use an approval twice.
+  protectedDirs.add(homeApi.join(home, '.policyascode', 'held'));
   for (const f of FACTORY_SETTINGS) protectedFiles.add(homeApi.join(home, '.factory', f));
   // The code of the running hook. Deleting it only stops the hook, which then blocks calls
   // ("onFailure": "block"); changing it could make the hook pass everything.
