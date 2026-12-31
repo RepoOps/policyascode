@@ -23,7 +23,7 @@ import type { TokenCounts, UsageFacts } from './record.js';
  * the handoff and the task. It does that at most `max_restarts` times. A task that still is not done is left for a person to split.
  */
 
-export type Spawn = (command: string, args: string[], o: { cwd: string; timeoutMs: number; input: string; logFile: string; onOutput?: (chunk: string) => boolean }) => Promise<{ code: number | null; timedOut: boolean; stopped?: boolean }>;
+export type Spawn = (command: string, args: string[], o: { cwd: string; timeoutMs: number; input: string; logFile: string; onOutput?: (chunk: string) => boolean; /** The process id, once it has one. */ onStart?: (pid: number) => void; /** Asked about once a second; true stops the program and its children. */ shouldStop?: () => boolean }) => Promise<{ code: number | null; timedOut: boolean; stopped?: boolean }>;
 export type Git = (cwd: string, args: string[]) => { status: number; stdout: string };
 
 export interface PhaseRun {
@@ -64,6 +64,8 @@ export interface SessionsInput {
   now: () => number;
   /** The measured fixed floor for this setup, from the floor file. */
   floorTokens?: number | null;
+  /** The handoff of a paused worker: there is no new plan phase, and the first session starts from the handoff. */
+  resumeHandoff?: string;
 }
 
 export interface SessionsResult {
@@ -217,7 +219,7 @@ export async function runSessions(i: SessionsInput): Promise<SessionsResult> {
   const exec = decided.find((p) => p.phase === 'execute') ?? decided[0]!;
 
   // 1. plan
-  const planP = decided.find((p) => p.phase === 'plan');
+  const planP = i.resumeHandoff ? undefined : decided.find((p) => p.phase === 'plan');
   let planText: string | null = null;
   if (planP) {
     const s = await session('plan', planP, planPrompt(i.task, { brief: i.brief, branch: i.branch, budgetMinutes: i.budgetMinutes }), false);
@@ -238,7 +240,7 @@ export async function runSessions(i: SessionsInput): Promise<SessionsResult> {
       ...(i.policyFile ? { policyFile: i.policyFile } : {}), ...(planText?.trim() ? { plan: planText } : {}), ...(i.brief ? { brief: i.brief } : {}),
       ...(ctx ? { handoffAt: { share: ctx.max_share, windowTokens: ctx.window_tokens } } : {}),
     };
-    let prompt = workerPrompt(i.task, opts);
+    let prompt = i.resumeHandoff ? restartPrompt(i.brief ?? `Your task: ${i.task.ref}\nWhere it is written: ${i.task.file}, line ${i.task.line}\nWhat it says: ${i.task.text}`, i.resumeHandoff, 1, i.budgetMinutes) : workerPrompt(i.task, opts);
     const reads = planText?.trim() ? ['the plan file', 'the files the plan names'] : i.brief ? ['the task brief', 'the files the task names'] : ['AGENTS.md and CLAUDE.md', 'the task line'];
     for (;;) {
       const s = await session(`execute-${restarts + 1}`, exec, prompt, true);

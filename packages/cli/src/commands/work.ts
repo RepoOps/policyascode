@@ -27,7 +27,9 @@ import { suggest, SUGGESTIONS_SCHEMA, MIN_RUNS } from '../work/suggest.js';
 import { tune, TUNING_PATH } from '../work/tuner.js';
 import { readRecords, RECORD_PATH } from '../work/record.js';
 import { unsafeReason } from '../work/select.js';
-import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../work/run.js';
+import { loadGate, LOAD_PATH, readMarks } from '../work/load.js';
+import { workersDirOf } from '../work/workers.js';
+import { probeLoad, planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOptions } from '../work/run.js';
 import { parsePolicy } from '../parse/index.js';
 import { analyze, noRoleNotice, readRoles } from '../roles/index.js';
 import { realGithub, type RolesGithub } from '../roles/github.js';
@@ -36,7 +38,7 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims';
+  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims' | 'sessions';
   /** context: a stream log to read the context measures from. */
   logFile?: string;
   /** floor: measure, or show, the floor of a lean worker (the trimmed setup). */
@@ -84,6 +86,7 @@ const realDeps = (): WorkDeps => ({
       child.stdout?.pipe(log, { end: false });
       child.stderr?.pipe(log, { end: false });
       child.stdin?.end(o.input);
+      if (child.pid) o.onStart?.(child.pid);
       let timedOut = false;
       let stopped = false;
       const kill = (): void => {
@@ -106,11 +109,19 @@ const realDeps = (): WorkDeps => ({
         timedOut = true;
         kill();
       }, o.timeoutMs);
-      child.on('close', (code) => { clearTimeout(timer); log.end(); res({ code, timedOut, ...(stopped ? { stopped } : {}) }); });
-      child.on('error', () => { clearTimeout(timer); log.end(); res({ code: null, timedOut }); });
+      const asked = o.shouldStop;
+      const poll = asked ? setInterval(() => {
+        if (!stopped && asked()) {
+          stopped = true;
+          kill();
+        }
+      }, 1000) : null;
+      child.on('close', (code) => { if (poll) clearInterval(poll); clearTimeout(timer); log.end(); res({ code, timedOut, ...(stopped ? { stopped } : {}) }); });
+      child.on('error', () => { if (poll) clearInterval(poll); clearTimeout(timer); log.end(); res({ code: null, timedOut }); });
     }),
   now: () => Date.now(),
   pid: process.pid,
+  load: probeLoad,
 });
 
 const ghChecks: GithubChecks = { openPrCount, openPrNames, greenOnMain, pullRequestFor };
@@ -133,6 +144,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const tasks = readPlan(root);
   const file = opts.file ?? 'POLICY.md';
+  if (opts.sub === 'sessions') return (await import('./sessions.js')).sessionsCommand(opts, { ...(deps.processes ? { processes: deps.processes } : {}), ...(deps.load ? { load: deps.load } : {}), now: deps.now });
   if (opts.sub === 'claims') return (await import('./claims.js')).claimsCommand(opts);
   const models = readModelsFile(root, file);
   if (typeof models === 'string') {
@@ -189,7 +201,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const o: WorkOptions = {
     ...(valueRead.present ? { value: valueRead.value } : {}),
     root, reposDir, workersDir: join(reposDir, '_policyascode-workers'), leaseDir, leases,
-    max: eff.max, allowRepos: eff.allowRepos, only: opts.tasks ?? [], cap: eff.cap, budgetMinutes: eff.budgetMinutes, extraRisky: eff.riskyWords, policyFile,
+    workersState: workersDirOf(leaseDir), max: eff.max, allowRepos: eff.allowRepos, only: opts.tasks ?? [], cap: eff.cap, budgetMinutes: eff.budgetMinutes, extraRisky: eff.riskyWords, policyFile,
     claude: opts.claude ?? 'claude', permissionMode: opts.permissionMode ?? 'auto', today: new Date(deps.now()).toISOString().slice(0, 10),
     gh: opts.noGithubChecks ? null : gh,
     models,
@@ -212,7 +224,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const history = readRecords(join(root, RECORD_PATH)).records;
   if (history.length) o.dispatch = { records: history, suggestions: suggest({ records: history, work: loaded.work, factory: loaded.factory, now: deps.now() }) };
   if (opts.sub === 'up') {
-    return upCommand({ opts, root, o, eff, work: loaded.work, factory: loaded.factory, orchestration: loaded.orchestration, models, adapter: chosen.adapter, route, deps, gh, seams });
+    return upCommand({ opts, root, o, eff, marks: loaded.marks, work: loaded.work, factory: loaded.factory, orchestration: loaded.orchestration, models, adapter: chosen.adapter, route, deps, gh, seams });
   }
   if (opts.go && opts.sub === 'run') {
     const ok = promised(chosen.adapter, join(root, PROBE_PATH));
@@ -273,6 +285,15 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     return 0;
   }
   if (sel.picks.length === 0) return 0;
+  if (deps.load) {
+    const gate = loadGate({ probe: deps.load, marks: loaded.marks, now: deps.now, logFile: join(root, LOAD_PATH), stateFile: join(dirname(leaseDir), 'load.json') });
+    const { state } = await gate.check();
+    if (state.holding) {
+      if (opts.json) io.out(JSON.stringify({ results: [], held: state.why }, null, 2));
+      else out('', `Nothing started: ${state.why}. New starts resume below the low mark; the reason is in ${LOAD_PATH}.`);
+      return 0;
+    }
+  }
   if (!opts.json) out('', `Starting ${sel.picks.length} worker${sel.picks.length === 1 ? '' : 's'}: headless ${o.claude} sessions with permission mode ${o.permissionMode}, each in its own worktree under ${o.workersDir}. A worker opens a pull request and stops; it does not merge, deploy or publish. Logs are in that folder.`);
   const results = await startWorkers(o, sel.picks, deps);
   for (const r of results) {
@@ -368,7 +389,7 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
 }
 
 /** Reads the work and factory sections of the policy file. A file that is missing or cannot be parsed has neither section, and `validate` is the place that says why. */
-function loadSections(root: string, file: string): { work: ReturnType<typeof readWork>; factory: ReturnType<typeof readFactory>; orchestration: ReturnType<typeof readOrchestration>; problems: string[] } {
+function loadSections(root: string, file: string): { work: ReturnType<typeof readWork>; factory: ReturnType<typeof readFactory>; orchestration: ReturnType<typeof readOrchestration>; marks: ReturnType<typeof readMarks>; problems: string[] } {
   const path = join(root, file);
   let fm: Record<string, unknown> = {};
   try {
@@ -377,7 +398,7 @@ function loadSections(root: string, file: string): { work: ReturnType<typeof rea
     fm = {};
   }
   const problems = [...(fm.work !== undefined ? checkWork(fm.work) : []), ...(fm.factory !== undefined ? checkFactory(fm.factory, 'factory', fm.work) : []), ...(fm.orchestration !== undefined ? checkOrchestration(fm.orchestration) : [])];
-  return { work: readWork(fm), factory: readFactory(fm), orchestration: readOrchestration(fm), problems };
+  return { work: readWork(fm), factory: readFactory(fm), orchestration: readOrchestration(fm), marks: readMarks(fm), problems };
 }
 
 const days = (v: number | null): string => (v === null ? 'no data' : `${v.toFixed(1)} days`);

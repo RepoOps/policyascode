@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gitRoot } from '../hook/claude-code.js';
+import { hookLines, hookReports, isToolHook, listHooks, readTimings, secondsPerCall, timeHooks, type HookPlaces, type HookRunner } from '../work/hooks.js';
 import { sectionNotices, sectionStatuses } from '../migrate/index.js';
 import { parsePolicy } from '../parse/index.js';
 import { parseRange, pinFixCommand, satisfies } from '../semver.js';
@@ -10,9 +12,16 @@ import { loadOrReport, POLICY_FILE, type CommandOptions } from './shared.js';
 /**
  * `doctor`: look at this repo and say what is out of step, without changing anything. It checks that the policy loads,
  * that the version in use is inside the pin in POLICY.md, that no section is behind what this package reads, and that
- * the Claude Code hook entry is there. Warnings exit 0; a policy that does not load, or a version outside the pin, exit 1.
+ * the Claude Code hook entry is there. It lists the hooks on this machine and, with `--time-hooks`, times them. Warnings exit 0; a policy that does not load, or a version outside the pin, exit 1.
  */
-export async function doctorCommand(opts: CommandOptions & { installed?: string }): Promise<number> {
+export type DoctorOptions = CommandOptions & {
+  installed?: string;
+  /** Run each tool call hook once and time it. */
+  timeHooks?: boolean;
+  hooks?: HookPlaces & { run?: HookRunner };
+};
+
+export async function doctorCommand(opts: DoctorOptions): Promise<number> {
   const io = opts.io;
   const installed = opts.installed ?? VERSION;
   let failed = false;
@@ -57,6 +66,20 @@ export async function doctorCommand(opts: CommandOptions & { installed?: string 
     if (/policyascode[^"]*\bhook\b|hook claude-code/.test(text)) line('ok', 'the Claude Code hook entry is in .claude/settings.json');
     else line('warn', '.claude/settings.json has no policyascode hook entry. Run: policyascode build');
   } else line('warn', 'no .claude/settings.json. If you use Claude Code here, run: policyascode build');
+
+  // The hook budget: every hook on the machine, what it costs per tool call, and the fix for each slow one.
+  const root = gitRoot(opts.cwd) ?? opts.cwd;
+  const hooks = listHooks(root, opts.hooks);
+  if (hooks.some(isToolHook)) {
+    io.out('');
+    io.out('hooks on this machine');
+    const timings = opts.timeHooks ? timeHooks(hooks, root, opts.hooks, opts.hooks?.run) : readTimings(opts.hooks);
+    const reports = hookReports(hooks, timings);
+    for (const l of hookLines(reports)) line(l.state, l.text);
+    const cost = secondsPerCall(reports);
+    if (cost !== null) io.out(`      about ${cost} s is added to each tool call by the timed hooks`);
+    if (reports.some((r) => r.runsPerCall && r.seconds === null)) io.out('      To time them, run: policyascode doctor --time-hooks (it runs each tool call hook once with a sample call)');
+  }
 
   // The guided setup: each step as done, skipped or not started, and each panel of the master plan page as full or empty.
   for (const l of setupLines(opts.cwd, file)) io.out(l);

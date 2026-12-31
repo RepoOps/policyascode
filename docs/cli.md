@@ -725,7 +725,7 @@ The guided setup. It has eleven steps, in this order:
 | 8 `factory` | Only at the orchestration level. Creates the empty run record `openspec/factory/runs.jsonl` and `openspec/factory/measures.json` (each measure with its current figure, `no data` until workers run, and the share of the open list a worker can take alone from the plan), and sets the tuner of the `factory` section to `suggest`. A tuner you set to `apply` is left as it is. Shows every change before writing. | yes |
 | 9 `costs` | Asks each vendor's monthly bill as typed (`Claude 400, GitHub 500`) and writes `openspec/costs.json`, marked `source: typed`, `checked: false` and `approximate: true` on the file and on every vendor. Nothing is checked against a bill. No key is asked for: text that looks like a key or a token is refused, and a blank answer leaves the costs for the hosted keys of `npx promptreports` (the step is then skipped). The master plan page reads the file into its data block. | yes |
 | 10 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
-| 11 `next` | Says what to do first and offers `npx promptreports`. Sends nothing. The setup ends here with the page written and the offer printed, and makes no network call of its own. | yes |
+| 11 `next` | Says what to do first, lists the hooks on tool calls and offers to [time them](#the-hook-budget), and offers `npx promptreports`. Sends nothing. The setup ends here with the page written and the offer printed, and makes no network call of its own. | yes |
 
 The choice of the `level` step leaves steps out: rules only skips plan, value, workers, factory, costs and page, and rules and plan skips workers and factory (naming `--step <name>` runs one anyway). Each step shows the change it will write before it writes it, and asks to go ahead. A step can be skipped and run again, and it writes only its own part. The setup keeps `.policyascode/setup.json` with each step as `done` or `skipped` (no date and no name), so a run that stops (answer `q`, or end the input) picks up at the step it stopped on, and a second run on a finished repo prints `done` for each step and changes nothing. `--step <name>` runs one step even when it is done.
 
@@ -747,10 +747,16 @@ The keys are `<step>.run` (go ahead with the step), `rules.write`, `rules.build`
 ## doctor
 
 ```
-policyascode doctor [--file <path>] [--cwd <dir>]
+policyascode doctor [--time-hooks] [--file <path>] [--cwd <dir>]
 ```
 
 Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. It then lists the [guided setup](#setup): each step as done, skipped or not started (a step the repo already shows done counts as done), and each panel of the master plan page as full or empty. An empty panel names the step that fills it and the command to run, such as `policyascode setup --step value`; the panels only the hosted dashboard fills name `npx promptreports`. An empty panel is information, not a failure, and does not change the exit code. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
+
+### The hook budget
+
+`doctor` lists every hook that runs on a tool call, from the managed settings, `~/.claude/settings.json`, the repo's `.claude/settings.json` and `settings.local.json`, and the Codex and Cursor hook files. It names each one that starts a package through `npx` (or `pnpm dlx`, `yarn dlx`, `bunx`, `npm exec`), with the fix.
+
+`doctor --time-hooks` also runs each tool call hook's command once, with a sample call (a read of a file that is not there, or `echo`), and times it. It runs commands from the settings files, including the repo's, so use it only in a repo you trust. It names a hook that takes more than 2 seconds, warns at a third of its limit (before it starts to block, for a hook that fails closed), and says which one is over its limit, what each adds to one tool call, and the fix. A hook that states no limit is measured against 60 seconds. The figures are kept in `~/.policyascode/hook-times.json` and shown by later runs of `doctor` and `work sessions`. The [setup](#setup) asks the same at its last step, showing each command first; with `--yes` or an answers file it does not run them unless the answer `next.time_hooks` is true. Plugin hooks are not listed.
 
 ## sandbox
 
@@ -1223,6 +1229,7 @@ policyascode work learn [--json]        the model learner: the cheapest model wi
 policyascode work context <log> [--json]   the context measures of one run, from its stream log
 policyascode work suggest [--days n] [--json]       the ways to raise output the record supports
 policyascode work claims [--json]                   who is working on what: live session claims of this repo and the workspace
+policyascode work sessions [--json]                 the assistant sessions and workers running on this machine, against the machine
 policyascode work tune [--json]                     one tick of the tuner: suggest, apply, keep or put back
 ```
 
@@ -1246,9 +1253,42 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 2. Sets the claims: a lease folder in the git common directory, or the coordination repo when POLICY.md or `--coordination` names one.
 3. Checks `gh`. It starts workers only when `gh auth status` passes, because the open pull request cap and green main are read through it; `--no-github-checks` skips both and says so.
 4. Reads the machine's cores and free memory and picks a worker count. A worker is counted as one core and about 1.5 GB; one core and at least 2 GB (or 15 percent of the memory) stay with the machine. The count is measured again at each refill, so memory used by something else lowers it. It is then held under a ceiling: the package limit of 12, the `work` section's `workers` and `batch_size` (3 when the file has no `work` section), the `factory` section's workers range, `orchestration.max_workers`, and `--workers`, whichever is lowest. A flag lowers the ceiling and never raises it. The output says which one held it.
-5. Runs a pool. It starts workers up to the count, starts a new one each time one ends (one per repo and change, as `work run`), and stops starting at the cost ceiling (the `work` section's `cost_ceiling_usd_per_day` and the `models` section's `ceilings.day_usd`), at the end of working hours, when no task is ready, or after 100 starts in all (a limit of the package). A worker already running finishes inside its own time budget; the pool never stops one.
+5. Runs a pool. It starts workers up to the count, starts a new one each time one ends (one per repo and change, as `work run`), and stops starting at the cost ceiling (the `work` section's `cost_ceiling_usd_per_day` and the `models` section's `ceilings.day_usd`), at the end of working hours, when no task is ready, or after 100 starts in all (a limit of the package). A worker already running finishes inside its own time budget; the pool stops one early only to [pause it for machine load](#machine-load).
 
 Without `--go`, `work up` prints this and starts nothing. It also starts when POLICY.md has `orchestration.level: orchestration`, because that is the choice to run workers ([setup](#setup), step `level`). Every guard of `work run` applies to each worker: the safe-task rules, the bans, the guardrails on POLICY.md, the hook files and the lease folder, a probe for another assistant, and one line in the factory record. `--json` prints the dry run, or the results of the pool, as data.
+
+### Machine load
+
+`work up` reads three things every 15 seconds: the share of the CPU in use, the memory a new program can use, and the milliseconds an empty Node program takes to start and end. The marks are in [`work.load`](spec.md#the-work-section), with these defaults.
+
+| Mark | Default |
+|---|---|
+| Start nothing new at or over this CPU share | 85% |
+| Start again under this CPU share | 65% |
+| Start nothing new with less memory free than this (start again with a quarter more) | 2048 MB |
+| Start nothing new when a small command takes this long to start (start again under the low mark) | 3000 ms, low 1500 ms |
+| Pause a worker after a high mark has held this long | 120 s |
+| Resume a paused worker after this long under the low marks | 120 s |
+
+- Over a high mark nothing new starts. Between the high and the low marks the last answer stands. A reading that cannot be taken also holds new starts, and pauses nothing.
+- When a high mark holds, the pool pauses its own workers, one a minute, the lowest ranked first (the furthest down the do-these-first list, then the youngest). It never pauses a session a person types in, a worker another program or another pool started, or anything it did not start.
+- A pause happens at a safe point: no git command is running, and the assistant just finished a step (its stream shows a tool result) or 60 seconds have passed. The pool then stops that process and its children, commits the work on the worker's branch, and writes a handoff (in `.git/policyascode/handoff/` and in the worktree). The task stays claimed. A step that was running after the 60 seconds is cut off, and the handoff tells the next session to check the last change.
+- Under the low marks the highest ranked paused worker is resumed first, in its own worktree, from the handoff, with what is left of its time budget (at least 5 minutes). A run with pauses is marked with `pauses` in the factory record and its cost as estimated, because a stopped session reports none.
+- With nothing running and the load still high, the pool waits up to 30 minutes and then ends. A worker still paused keeps its committed work, and the next `work up --go` resumes it.
+- `work run --go` reads the load once and starts nothing over a high mark.
+- What was held, started again, paused and resumed, and why, is written to `openspec/factory/load.jsonl`, with a reading at most every 15 minutes.
+
+There is no background service: the load is read only while `work up` or `work run` runs.
+
+### work sessions
+
+`policyascode work sessions` lists the assistant sessions (Claude Code, Codex, Cursor's agent, Gemini), subagents and workers running on this machine, whoever started them, with each one's CPU share, memory, age, pause order and state, the total against the machine, and the hooks that run on tool calls. It reads the process table (one PowerShell call on Windows, `/proc` on Linux, `ps` on macOS), the [session claims](#claims-for-your-own-sessions), the pool's worker list in the git directory and, where Claude Code writes them, `~/.claude/sessions`. Nothing is sent. On a loaded Windows machine it can take 20 seconds, most of it starting PowerShell.
+
+- Each process appears once. A session's CPU and memory include what it started, except another assistant, which is its own row (a subagent). A subagent that runs inside the assistant's own process cannot be seen apart from it.
+- A session is a person's unless it is headless (`claude -p`, `codex exec`) or a worker of the pool. Only a worker the pool started has a pause order.
+- A claim is matched to a process by its session id (from the command line or `~/.claude/sessions`). A claim that cannot be matched is counted apart, so no session is listed twice.
+
+`--json` prints format `policyascode-machine/v1`: `banner`, `load` (the reading, the marks, whether starts are held and why), `totals`, `sessions`, `unmatchedClaims`, `today` (the readings of the day), `pauses`, `hooks` and `limits`.
 
 ### Claims across machines and an organization
 

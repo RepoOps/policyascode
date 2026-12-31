@@ -26,6 +26,8 @@ export interface SetupOptions extends CommandOptions {
   fetchers?: Fetchers;
   /** workers: how the floor probe starts the assistant. Left out, the real one. */
   work?: WorkDeps;
+  /** next: where the hook settings are read and how a hook is timed. Left out, this machine. */
+  hooks?: import('../work/hooks.js').HookPlaces & { run?: import('../work/hooks.js').HookRunner };
 }
 
 export type Outcome = 'done' | 'skipped';

@@ -100,6 +100,8 @@ export interface RunRecord {
   phases?: { phase: string; model: string | null; effort: string | null; sessions: number; costUsd: number | null; turns: number | null }[];
   /** Fresh sessions started after a context limit was passed. Left out when there were none. */
   restarts?: number;
+  /** Times the worker was paused for machine load and resumed. Left out when there were none. */
+  pauses?: number;
   /** The context measures of the last execute session. Left out when no stream was read. */
   context?: { turns: number; peakContextTokens: number; cacheHitRate: number | null; floorTokens: number | null; costPerTurn: number | null; unusedShare: number | null; repeatedReads: number };
   /** True when the task was too large for the sessions it got and was left for a person to split. */
@@ -261,6 +263,7 @@ function coerce(v: unknown): RunRecord | null {
     route: coerceRoute(r.route),
     ...(Array.isArray(r.phases) ? { phases: r.phases.flatMap((p: unknown) => (p && typeof p === 'object' && str((p as Record<string, unknown>).phase) ? [{ phase: str((p as Record<string, unknown>).phase)!, model: str((p as Record<string, unknown>).model), effort: str((p as Record<string, unknown>).effort), sessions: num((p as Record<string, unknown>).sessions) ?? 0, costUsd: num((p as Record<string, unknown>).costUsd), turns: num((p as Record<string, unknown>).turns) }] : [])) } : {}),
     ...(num(r.restarts) ? { restarts: num(r.restarts)! } : {}),
+    ...(num(r.pauses) ? { pauses: num(r.pauses)! } : {}),
     ...(r.context && typeof r.context === 'object' ? { context: r.context as NonNullable<RunRecord['context']> } : {}),
     ...(r.needsSplit === true ? { needsSplit: true } : {}),
     ...(r.lean === true ? { lean: true } : {}),
@@ -303,6 +306,7 @@ export interface RunFacts {
   route?: RouteNote | null;
   phases?: RunRecord['phases'];
   restarts?: number;
+  pauses?: number;
   context?: RunRecord['context'];
   needsSplit?: boolean;
   lean?: boolean;
@@ -349,6 +353,7 @@ export function buildRecord(f: RunFacts): RunRecord {
     route: f.route ?? null,
     ...(f.phases?.length ? { phases: f.phases } : {}),
     ...(f.restarts ? { restarts: f.restarts } : {}),
+    ...(f.pauses ? { pauses: f.pauses } : {}),
     ...(f.context ? { context: f.context } : {}),
     ...(f.needsSplit ? { needsSplit: true } : {}),
     ...(f.lean ? { lean: true } : {}),
