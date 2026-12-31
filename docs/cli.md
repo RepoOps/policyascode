@@ -860,6 +860,16 @@ The choice of the `level` step leaves steps out: rules only skips plan, value, w
 
 With no command, `policyascode` starts the setup when there is no POLICY.md (or a setup stopped part way) and you are at a terminal. In any other case a bare run is `init`, as before.
 
+Before the first question, setup says what is free (PolicyasCode itself, no account), what
+needs a PromptReports plan (asking a named person, the hosted dashboard) and what needs your own
+plan or model key (your coding agent; Factory Droid on its Free plan runs on your own key). In
+your home folder, or a folder that is not in a git repository, it warns and asks before it goes
+on, and the default is no (`setup.here` in an answers file). Each change it shows names its
+scope: the folder, except the hook timings under `~/.policyascode`, which you are asked about.
+
+In a repository with `.factory/`, the `rules` step also says what Droid enforces and offers the
+droid target (`rules.droid`).
+
 **No terminal.** `--yes` takes the default for every question. `--answers <file>` is a JSON file that gives the rest and implies `--yes`; a key it leaves out takes its default. Keys are the ones the steps ask, written dotted or nested:
 
 ```json

@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `setup` says before the first question what is free, what needs a plan and what needs your own model key; asks first, with no as the default, in a home folder or outside a repository (so `setup --yes` there now stops); and names the scope of each write (wp-201 44.41).
 - A held Factory Droid call files one approval request in PromptCompute in a connected repository, the refusal names it, and the same call passes once after a person approves it (wp-201 44.33, client half).
 - `build --managed` writes Factory Droid's org managed settings (hook, `permissionRules`, and on request `allowManagedHooksOnly`, `maxAutonomyLevel` and `mcpPolicy`), shown before they are written (wp-201 44.34).
 - `init`, `scan`, `setup` and `learn` know Factory Droid (wp-201 44.35). `init` finds `.factory/` and Droid on the machine and says what Droid enforces; `setup` offers the droid target; `scan` reads Droid's MCP files and says when a repo has no Droid hook; `learn --droid-sessions` reads Droid's local sessions, and only with that flag.

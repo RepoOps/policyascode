@@ -16,7 +16,7 @@ import { checkFactory, checkWork, readFactory, readWork } from '../src/work/sect
 import { checkModels, readModels } from '../src/route/models.js';
 import type { Fetchers } from '../src/plan/build/types.js';
 import { cleanup, tempDir } from './helpers.js';
-import { fakeWork, gh, MACHINE, PLACES, pulls, recording, sink } from './setup-fixture.js';
+import { fakeWork, gh, MACHINE, PLACES, pulls, recording, sink, asRepo } from './setup-fixture.js';
 import { planFolder } from './plan-fixture.js';
 
 // The steps of the guided setup that wp-201 35.4 to 35.7 wire: roles, plan and value, workers and models, the factory record and the
@@ -43,6 +43,7 @@ const withOutcomes = (): string => {
 const PEOPLE: Record<string, Permission> = { alice: 'admin', jo: 'write', kim: 'triage' };
 
 async function setup(dir: string, extra: Partial<Parameters<typeof setupCommand>[0]> = {}) {
+  asRepo(dir);
   const s = sink();
   const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', machine: MACHINE, work: fakeWork(), places: PLACES(), ...extra });
   return { code, out: s.text(), err: s.errText() };

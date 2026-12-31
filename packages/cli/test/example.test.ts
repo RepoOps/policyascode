@@ -7,7 +7,7 @@ import { main } from '../src/cli.js';
 import { applyFeatures, EXAMPLE_TITLE, exampleFeatures, renderExample, type Feature } from '../src/commands/example.js';
 import { setupCommand } from '../src/commands/setup.js';
 import { canOpen } from '../src/shared/open.js';
-import { gh, MACHINE, pulls, recording, sink, PLACES } from './setup-fixture.js';
+import { gh, MACHINE, pulls, recording, sink, PLACES, asRepo } from './setup-fixture.js';
 import { cleanup, tempDir } from './helpers.js';
 
 const pkg = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -141,6 +141,7 @@ describe('the marks on the example, from features.json', () => {
 
 describe('the example in the guided setup', () => {
   const setup = async (dir: string, extra: Partial<Parameters<typeof setupCommand>[0]>, answers: Record<string, unknown> = {}) => {
+    asRepo(dir);
     const s = sink();
     const p = recording({ 'rules.run': false, 'level.run': false, 'roles.run': false, 'plan.run': false, 'value.run': false, 'workers.run': false, 'factory.run': false, 'costs.run': false, 'page.run': false, ...answers });
     const opened: string[] = [];

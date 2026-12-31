@@ -5,7 +5,7 @@ import { setupCommand } from '../src/commands/setup.js';
 import { doctorCommand } from '../src/commands/doctor.js';
 import { main } from '../src/cli.js';
 import { readRoles, type Permission } from '../src/roles/index.js';
-import { fakeWork, gh, MACHINE, PLACES, pulls, scripted, sink } from './setup-fixture.js';
+import { asRepo, fakeWork, gh, MACHINE, PLACES, pulls, scripted, sink } from './setup-fixture.js';
 import { parsePolicy } from '../src/parse/index.js';
 import { answersPrompter, flattenAnswers } from '../src/setup/prompter.js';
 import { readState, STATE_PATH, writeState } from '../src/setup/state.js';
@@ -18,12 +18,12 @@ afterEach(() => {
   for (const d of dirs.splice(0)) cleanup(d);
 });
 const fresh = (): string => {
-  const d = tempDir();
+  const d = asRepo(tempDir());
   dirs.push(d);
   return d;
 };
 const planned = (): string => {
-  const d = planFolder();
+  const d = asRepo(planFolder());
   dirs.push(d);
   return d;
 };
@@ -261,5 +261,36 @@ describe('answers', () => {
     expect(writeState(dir, { rules: 'done' })).toBe(true);
     expect(writeState(dir, { rules: 'done' })).toBe(false);
     expect(readFileSync(join(dir, STATE_PATH), 'utf8')).toBe('{\n  "schema": "policyascode-setup/v1",\n  "steps": {\n    "rules": "done"\n  }\n}\n');
+  });
+});
+
+describe('setup says what costs money, where it writes, and asks before a doubtful folder', () => {
+  it('stops by default outside a repository, and writes nothing', async () => {
+    const dir = tempDir();
+    dirs.push(dir);
+    const r = await run(dir);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('Free: policyascode');
+    expect(r.out).toContain('Needs a PromptReports plan');
+    expect(r.out).toContain('your own model key');
+    expect(r.out).toContain('not in a git repository');
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('stops by default in the home folder', async () => {
+    const dir = planned();
+    const r = await run(dir, { places: { ...seams.places, home: dir } });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('This is your home folder');
+    expect(existsSync(join(dir, 'POLICY.md'))).toBe(false);
+  });
+
+  it('goes on after a yes, and names the scope of a write', async () => {
+    const dir = planFolder();
+    dirs.push(dir);
+    writeFileSync(join(dir, 'answers.json'), JSON.stringify({ setup: { here: true } }));
+    const r = await run(dir, { answers: 'answers.json', step: 'rules' });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('# POLICY.md: scope is this folder only');
   });
 });
