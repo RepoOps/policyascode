@@ -310,7 +310,7 @@ export interface TunerDecision {
 export const ROUTE_SETTING = 'models.routes.';
 
 /** What the model learner may do to a route: the policy's models section and the adapter's vendor, so a provider and a floor can be checked. */
-export interface RouteBounds { models: ModelsSection | null | undefined; vendor: string }
+export interface RouteBounds { models: ModelsSection | null | undefined; vendor: string; providerFor?: ((model: string) => string | null) | undefined }
 
 export function reviewTunerChange(change: { setting: string; from?: unknown; to: unknown }, f: FactorySettings, bounds?: RouteBounds): TunerDecision {
   const refuse = (reason: string): TunerDecision => ({ action: 'refused', reason, proposal: { setting: change.setting, ...(change.from !== undefined ? { from: change.from } : {}), to: change.to, reason } });
@@ -341,8 +341,8 @@ function reviewRouteChange(change: { setting: string; from?: unknown; to: unknow
   if (typeof change.to !== 'string' || !change.to) return refuse(`${String(change.to)} is not a model name. A person decides it.`);
   const named = new Set<string>([...(m.learner?.ladder ?? []).map((x) => x.model), ...m.routes.map((x) => x.model), ...(m.default ? [m.default.model] : [])]);
   if (!named.has(change.to)) return refuse(`${change.to} is not a model the policy names (its ladder, routes or default), so the learner does not move ${key} to it. A person decides it.`);
-  const provider = providerOf(m, change.to, bounds!.vendor);
-  const allowed = m.providers ?? [bounds!.vendor];
+  const provider = providerOf(m, change.to, bounds!.vendor, bounds!.providerFor);
+  const allowed = m.providers ?? (bounds!.providerFor ? [provider] : [bounds!.vendor]);
   if (!allowed.includes(provider)) return refuse(`${change.to} is a ${provider} model, and the policy allows ${allowed.join(', ')}. A person decides it.`);
   if (f.tuner === 'off') return { action: 'none', reason: 'the tuner is off' };
   if (f.tuner === 'suggest') return { action: 'suggest', reason: `suggest only: ${key} would move to ${change.to}; nothing changes until the tuner is set to apply` };

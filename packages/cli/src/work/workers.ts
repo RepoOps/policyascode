@@ -30,6 +30,8 @@ export interface WorkerEntry {
   repo: string;
   branch: string;
   path: string;
+  /** The adapter that runs it. Left out in an entry from before there was more than one: claude. */
+  tool?: string;
   /** The process of the pool, and of the assistant it started (null until it has). */
   poolPid: number;
   pid: number | null;

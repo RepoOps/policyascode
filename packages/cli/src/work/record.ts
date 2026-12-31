@@ -86,6 +86,8 @@ export interface RunRecord {
   tokens: TokenCounts | null;
   /** Dollars, as the assistant reported them. null when it reported none. */
   costUsd: number | null;
+  /** Factory credits, as Droid reported them. Left out for any other assistant. */
+  factoryCredits?: number;
   vendor: string;
   /** True when the assistant reported no cost, so costUsd is not a reading. */
   costEstimated: boolean;
@@ -120,6 +122,8 @@ export interface UsageFacts {
   tokens: TokenCounts | null;
   costUsd: number | null;
   costEstimated: boolean;
+  /** Factory credits, when the assistant reports them. */
+  factoryCredits?: number;
 }
 
 /**
@@ -143,18 +147,24 @@ export function parseClaudeOutput(text: string): UsageFacts {
     if (r.type !== undefined && r.type !== 'result') continue;
     if (r.usage === undefined && r.total_cost_usd === undefined && r.num_turns === undefined && r.modelUsage === undefined) continue;
     const u = (r.usage && typeof r.usage === 'object' ? r.usage : {}) as Record<string, unknown>;
+    // Droid reports what its subagents used beside its own, not inside it
+    const child = (r.child_usage && typeof r.child_usage === 'object' ? r.child_usage : {}) as Record<string, unknown>;
+    const both = (k: string) => (num(u[k]) ?? 0) + (num(child[k]) ?? 0);
     const hasTokens = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'].some((k) => num(u[k]) !== null);
+    const byModel = (u.by_model && typeof u.by_model === 'object' ? u.by_model : {}) as Record<string, { factory_credits?: unknown }>;
+    const droidModel = Object.keys(byModel).sort((a, b) => (num(byModel[b]?.factory_credits) ?? 0) - (num(byModel[a]?.factory_credits) ?? 0))[0];
     const mu = (r.modelUsage && typeof r.modelUsage === 'object' ? r.modelUsage : {}) as Record<string, { costUSD?: unknown }>;
     // the model that cost the most is the worker's model; the others are helpers such as a small model for tool summaries
-    const model = Object.keys(mu).sort((a, b) => (num(mu[b]?.costUSD) ?? 0) - (num(mu[a]?.costUSD) ?? 0))[0] ?? str(r.model);
+    const model = Object.keys(mu).sort((a, b) => (num(mu[b]?.costUSD) ?? 0) - (num(mu[a]?.costUSD) ?? 0))[0] ?? droidModel ?? str(r.model);
     const cost = num(r.total_cost_usd) ?? num(r.cost_usd);
     return {
       model: model ?? null,
       effort: str(r.effort),
       turns: num(r.num_turns),
-      tokens: hasTokens ? { new: num(u.input_tokens) ?? 0, cached: num(u.cache_read_input_tokens) ?? 0, cacheWritten: num(u.cache_creation_input_tokens) ?? 0, output: num(u.output_tokens) ?? 0 } : null,
+      tokens: hasTokens ? { new: both('input_tokens'), cached: both('cache_read_input_tokens'), cacheWritten: both('cache_creation_input_tokens'), output: both('output_tokens') } : null,
       costUsd: cost,
       costEstimated: cost === null,
+      ...(num(u.factory_credits) === null ? {} : { factoryCredits: both('factory_credits') }),
     };
   }
   return empty;
@@ -254,6 +264,7 @@ function coerce(v: unknown): RunRecord | null {
     modelCalls: num(r.modelCalls),
     tokens: t ? { new: num(t.new) ?? 0, cached: num(t.cached) ?? 0, cacheWritten: num(t.cacheWritten) ?? 0, output: num(t.output) ?? 0 } : null,
     costUsd: num(r.costUsd),
+    ...(num(r.factoryCredits) === null ? {} : { factoryCredits: num(r.factoryCredits)! }),
     vendor: str(r.vendor) ?? 'unknown',
     costEstimated: r.costEstimated === true || num(r.costUsd) === null,
     machine: mach ? { cores: num(mach.cores) ?? 0, memoryTotalMb: num(mach.memoryTotalMb) ?? 0, memoryUsedMb: num(mach.memoryUsedMb) ?? 0 } : null,
@@ -345,6 +356,7 @@ export function buildRecord(f: RunFacts): RunRecord {
     modelCalls: f.usage.turns,
     tokens: f.usage.tokens,
     costUsd: f.usage.costUsd,
+    ...(f.usage.factoryCredits === undefined ? {} : { factoryCredits: f.usage.factoryCredits }),
     vendor: f.vendor,
     costEstimated: f.usage.costEstimated,
     machine: f.machine,

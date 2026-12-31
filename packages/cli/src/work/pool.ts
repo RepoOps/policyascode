@@ -19,7 +19,7 @@ import { pauseOrder } from './workers.js';
  * Everything outside is handed in, so a test runs it with a fake clock, a fake machine and a fake spawn and touches no network.
  */
 
-export type StopReason = 'no-work' | 'cost-ceiling' | 'working-hours' | 'max-starts' | 'load';
+export type StopReason = 'no-work' | 'cost-ceiling' | 'working-hours' | 'max-starts' | 'load' | 'unusable';
 
 /** How often the pool reads the load while it waits, the least time between two pauses or two resumes, and how long it waits with nothing running. */
 export const LOAD_TICK_MS = 15_000;
@@ -86,7 +86,7 @@ export interface PoolResult {
   paused: PausedWork[];
 }
 
-const kindOf = (why: string): StopReason => (why.startsWith('outside working hours') ? 'working-hours' : 'cost-ceiling');
+const kindOf = (why: string): StopReason => (why.startsWith('outside working hours') ? 'working-hours' : why.includes('cannot run:') ? 'unusable' : 'cost-ceiling');
 
 export async function runPool(o: PoolOptions): Promise<PoolResult> {
   const ceiling = Math.max(1, Math.min(o.ceiling, HARD_LIMITS.maxWorkers));

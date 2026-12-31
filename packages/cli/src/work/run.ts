@@ -16,7 +16,7 @@ import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
-import { changedAgainst, denyRules, guards, leaseTampering, restoreFromBase, snapshotDir, violationsIn } from './guard.js';
+import { changedAgainst, commandDenyRules, denyRules, guards, leaseTampering, restoreFromBase, snapshotDir, violationsIn, WORKER_BANNED_COMMANDS } from './guard.js';
 import type { ValueFile } from './value.js';
 
 export interface WorkDeps {
@@ -33,6 +33,9 @@ export interface WorkDeps {
   load?: LoadProbe;
   /** The process table, for `work sessions`. Left out, this machine's. */
   processes?: ProcessList;
+  /** The environment and home folder an assistant's preflight reads. Left out, this process's. */
+  env?: Readonly<Record<string, string | undefined>>;
+  home?: string;
 }
 
 export { probeLoad };
@@ -159,7 +162,8 @@ export interface WorkerResult {
   repo: string;
   branch: string;
   path: string;
-  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused' | 'guardrail-violation' | 'needs-split' | 'paused';
+  /** unusable: the assistant cannot run at all (no sign in, plan or model key), so no other worker would either. */
+  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused' | 'guardrail-violation' | 'needs-split' | 'paused' | 'unusable';
   /** Set when the outcome is paused. */
   paused?: PausedWork;
   checkpoint?: { committed: boolean; file: string };
@@ -318,6 +322,14 @@ function insideRepo(root: string, dir: string): string | null {
 /** The lease folder's absolute path as a claude deny rule: a path with two leading slashes is absolute. */
 const leaseDenyRule = (dir: string): string => `Edit(//${dir.replace(/\\/g, '/').replace(/^\/+/, '')}/**)`;
 
+/** Takes away the worktree and branch of a run that did nothing, so the task can be started again. Keeps them when anything is in them. */
+function dropEmptyWorktree(deps: WorkDeps, dir: string, path: string, branch: string, from: string): void {
+  const status = deps.git(path, ['status', '--porcelain', '--', '.', ':(exclude).policyascode']);
+  const ahead = deps.git(path, ['rev-list', '--count', `${from}..HEAD`]);
+  if (status.status !== 0 || status.stdout.trim() || ahead.status !== 0 || ahead.stdout.trim() !== '0') return;
+  if (deps.git(dir, ['worktree', 'remove', '--force', path]).status === 0) deps.git(dir, ['branch', '-D', branch]);
+}
+
 /** Checks a worker's worktree against its base after the run. Puts protected files back and returns what it changed, as repo paths and lease files. */
 function enforceGuardrails(deps: WorkDeps, cwd: string, base: string, gs: ReturnType<typeof guards>, lease: ReturnType<typeof leaseTampering> | null): string[] {
   const out: string[] = [];
@@ -377,6 +389,11 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
       appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, ...pickFacts(p), repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
     }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
+    const blockedBy = adapter.preflight?.({ dir: path, policyFile: o.policyFile ?? 'POLICY.md', env: deps.env, home: deps.home }) ?? null;
+    if (blockedBy) {
+      if (!resume) dropEmptyWorktree(deps, dir, path, branch, from);
+      return { ...base, outcome: 'refused', detail: blockedBy };
+    }
     const rel = insideRepo(o.root, o.leaseDir);
     const gs = guards({ ...(o.policyFile ? { policyFile: o.policyFile } : {}), ...(rel ? { leaseDirRel: rel } : {}) });
     const leaseBefore = store.mode === 'file' ? snapshotDir(o.leaseDir) : null;
@@ -394,15 +411,22 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
     const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
     const startedMs = deps.now();
     // the Claude adapter is started with a deny rule for each guarded path; any other adapter is held by the prompt and the check below
-    const deny = [...denyRules(gs), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : [])];
+    const deny = [...denyRules(gs), ...commandDenyRules(), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : [])];
+    const banned = adapter.banArgs?.(o.workersDir, WORKER_BANNED_COMMANDS) ?? [];
     const sessionsOn = Boolean(o.models?.phases || o.models?.context || o.models?.lean?.enabled);
-    const entry: WorkerEntry = { ref, repo: p.repo, branch, path, poolPid: deps.pid, pid: null, rank: p.rank, startedAt: new Date(startedMs).toISOString(), state: 'running' };
+    const entry: WorkerEntry = { ref, repo: p.repo, branch, path, tool: adapter.id, poolPid: deps.pid, pid: null, rank: p.rank, startedAt: new Date(startedMs).toISOString(), state: 'running' };
     if (o.workersState) writeWorker(o.workersState, entry);
     const onPid = (pid: number) => {
       if (o.workersState) writeWorker(o.workersState, { ...entry, pid });
     };
     const held = extra.control ? pausable(deps, path, extra.control, onPid) : null;
-    const spawn: Spawn = held?.spawn ?? ((c, a, so) => deps.spawn(c, a, { ...so, onStart: onPid }));
+    const start: Spawn = held?.spawn ?? ((c, a, so) => deps.spawn(c, a, { ...so, onStart: onPid }));
+    // the log of the last session, read for why a failed run failed
+    let lastLog = logFile;
+    const spawn: Spawn = (c, a, so) => {
+      lastLog = so.logFile;
+      return start(c, a, so);
+    };
     let run: { code: number | null; timedOut: boolean };
     let sessions: SessionsResult | undefined;
     if (sessionsOn) {
@@ -411,13 +435,14 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
       if (resume) rmSync(join(path, HANDOFF_FILE), { force: true });
       sessions = await runSessions({
         task: p.task, branch, base: from, cwd: path, logBase: join(o.workersDir, `${p.repo}-${slug(ref)}`), adapter, route, phases, context: o.models?.context ?? null, prices: o.models?.prices ?? [],
-        extraArgs: [...leanArgs(lean), ...(adapter.id === 'claude' ? ['--disallowedTools', ...deny] : [])], brief, budgetMinutes, taskCapUsd: taskCap, date: o.today,
+        // the lean flags and deny rules are Claude Code's own; another assistant is held by its hooks, the prompt and the check below
+        extraArgs: adapter.id === 'claude' ? [...leanArgs(lean), '--disallowedTools', ...deny] : adapter.builtin ? banned : leanArgs(lean), brief, budgetMinutes, taskCapUsd: taskCap, date: o.today,
         ...(resume ? { resumeHandoff: handoffText } : {}), ...(o.policyFile ? { policyFile: o.policyFile } : {}), spawn, git: deps.git, now: deps.now, floorTokens: o.floorTokens ?? null,
       });
       run = sessions.run;
     } else {
       const inv0 = invocation(adapter, { model: route.model, effort: route.effort, maxUsd: taskCap });
-      const inv = adapter.id === 'claude' ? { ...inv0, args: [...inv0.args, '--disallowedTools', ...deny] } : inv0;
+      const inv = { ...inv0, args: [...inv0.args, ...(adapter.id === 'claude' ? ['--disallowedTools', ...deny] : banned)] };
       if (resume) rmSync(join(path, HANDOFF_FILE), { force: true });
       run = await spawn(inv.command, inv.args, { cwd: path, timeoutMs: budgetMinutes * 60_000, input: prompt, logFile });
     }
@@ -440,6 +465,21 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
     if (sessions?.needsSplit && !run.timedOut) {
       note('finished', false);
       return { ...base, outcome: 'needs-split', detail: `${sessions.restartReasons.join('; ')}; what is left is in ${sessions.needsSplit.file}` };
+    }
+    if (!run.timedOut && !violations.length && adapter.failure) {
+      let log = '';
+      try {
+        log = readFileSync(lastLog, 'utf8');
+      } catch {
+        /* no log: the exit code is all there is */
+      }
+      const failed = adapter.failure(log, run.code);
+      if (failed) {
+        run = { ...run, code: run.code === 0 ? 1 : run.code };
+        note('finished', false);
+        if (failed.blocksAll && !resume) dropEmptyWorktree(deps, dir, path, branch, from);
+        return { ...base, outcome: failed.blocksAll ? 'unusable' : 'finished', detail: failed.blocksAll ? failed.message : `exit ${run.code}; ${failed.message}` };
+      }
     }
     if (!run.timedOut) {
       note('finished', true);

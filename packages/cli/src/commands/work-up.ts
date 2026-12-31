@@ -198,25 +198,33 @@ export async function upCommand(i: UpInput): Promise<number> {
       pause: (ref, why) => wanted.set(ref, why),
       resume: (p, work) => {
         wanted.delete(p.task.ref);
-        return attempt(p, () => startOne(o, p, deps, siblings, { control: control(p.task.ref), resume: work }));
+        return run(p, () => startOne(o, p, deps, siblings, { control: control(p.task.ref), resume: work }));
       },
       paused: earlier,
       waiting: (ready) => {
         const now = new Set(ready.map((p) => p.task.ref));
         for (const w of listWorkers(registry)) if (w.state === 'waiting' && !now.has(w.ref)) removeWorker(registry, w.ref);
-        for (const p of ready) writeWorker(registry, { ref: p.task.ref, repo: p.repo, branch: `worker/${slug(p.task.ref)}`, path: '', poolPid: deps.pid, pid: null, rank: p.rank, startedAt: new Date(deps.now()).toISOString(), state: 'waiting' });
+        for (const p of ready) writeWorker(registry, { ref: p.task.ref, repo: p.repo, branch: `worker/${slug(p.task.ref)}`, path: '', tool: i.adapter.id, poolPid: deps.pid, pid: null, rank: p.rank, startedAt: new Date(deps.now()).toISOString(), state: 'waiting' });
       },
       ...(i.seams.tickMs !== undefined ? { tickMs: i.seams.tickMs } : {}),
       ...(i.seams.stepMs !== undefined ? { stepMs: i.seams.stepMs } : {}),
       ...(i.seams.maxWaitMs !== undefined ? { maxWaitMs: i.seams.maxWaitMs } : {}),
     };
   }
+  // set when a worker finds that the assistant cannot run at all: the next one would fail the same way
+  let unusable: string | null = null;
+  const run = async (p: Pick, work: () => Promise<WorkerResult>): Promise<WorkerResult> => {
+    const r = await attempt(p, work);
+    if (r.outcome === 'unusable') unusable = r.detail ?? 'the assistant cannot run: no reason given';
+    return r;
+  };
   const pool = await runPool({
     ...(load ? { load } : {}),
     ceiling,
     maxStarts: Math.min(i.seams.maxStarts ?? HARD_LIMITS.maxPoolStarts, HARD_LIMITS.maxPoolStarts),
     machine,
     blocked: () => {
+      if (unusable) return unusable;
       const b = i.work.present ? blockedNow(i.work, readRecords(recordFile).records, new Date(deps.now())) : null;
       if (b) return b;
       if (dayCap !== null) {
@@ -226,7 +234,7 @@ export async function upCommand(i: UpInput): Promise<number> {
       return null;
     },
     pick: (max, skip) => planWork({ ...o, max: max + skip.size }, readPlan(i.root), useGh ? i.gh : null, deps).picks,
-    start: (p): Promise<WorkerResult> => attempt(p, () => startOne(o, p, deps, siblings, load ? { control: control(p.task.ref) } : {})),
+    start: (p): Promise<WorkerResult> => run(p, () => startOne(o, p, deps, siblings, load ? { control: control(p.task.ref) } : {})),
     onEvent: say,
   });
   // a task paused and not resumed stays in the registry for the next run, and its claim is let go
@@ -237,5 +245,6 @@ export async function upCommand(i: UpInput): Promise<number> {
   if (i.opts.json) io.out(JSON.stringify({ schema: 'policyascode-work-up/v1', go: true, workers: pool.count, peak: pool.peak, refills: pool.refills, stopped: pool.stopped, detail: pool.detail, results: pool.results, paused: pool.paused }, null, 2));
   else out('', `${pool.results.length} worker${pool.results.length === 1 ? '' : 's'} ran (${[...by].map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}); at most ${pool.peak} at once; ${pool.refills} refill${pool.refills === 1 ? '' : 's'}. Stopped: ${pool.detail}.`);
   if (!i.opts.json) for (const r of pool.results.filter((x) => x.outcome === 'paused')) out(`  ${r.ref}: ${r.detail}`);
-  return pool.results.some((r) => r.outcome === 'failed-to-start') ? 1 : 0;
+  if (!i.opts.json) for (const r of pool.results.filter((x) => x.outcome === 'refused' || x.outcome === 'unusable')) out(`  ${r.ref}: ${r.detail}`);
+  return pool.results.some((r) => r.outcome === 'failed-to-start' || r.outcome === 'unusable') ? 1 : 0;
 }

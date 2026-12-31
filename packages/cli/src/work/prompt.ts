@@ -27,6 +27,7 @@ const NEVER = (o: PromptOptions): string => `Never do these:
 - Never edit generated files: openspec/NEXT.md, openspec/next.json, any *-plan.html.
 - Never force push, never push to main, never skip a hook, never change a pull request cap.
 ${promptLines(guards(o.policyFile ? { policyFile: o.policyFile } : {})).join('\n')}
+- Never create or fork a repository, add or change a git remote, or push anywhere but origin. If origin cannot take a pull request, leave your branch pushed there, say so and stop.
 - Never merge. Leave the pull request open with its checks running.
 - Never commit anything under .policyascode/: it holds the plan and the handoff, which are not part of the work.`;
 
