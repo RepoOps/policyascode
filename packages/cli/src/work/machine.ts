@@ -40,7 +40,10 @@ const base = (path: string): string => (path.split(/[\\/]/).pop() ?? '').toLower
 /** The Claude desktop app itself is not a session; the Claude Code it starts is, and lives elsewhere. */
 const DESKTOP_APP = /[\\/]windowsapps[\\/]claude_|anthropicclaude[\\/]|claude\.app[\\/]contents[\\/]macos[\\/]claude(\s|"|$)/i;
 
-export interface Assistant { tool: 'claude' | 'codex' | 'cursor' | 'gemini'; headless: boolean; wrapper: boolean }
+/** Subcommands of `droid` that are not a session: servers, one off reports and settings. */
+const DROID_NOT_SESSIONS = ['daemon', 'search', 'rules', 'analytics', 'plugin', 'computer', 'acp'];
+
+export interface Assistant { tool: 'claude' | 'codex' | 'cursor' | 'gemini' | 'droid'; headless: boolean; wrapper: boolean }
 
 /** Whether a command line is an assistant session, and which. A hook, an MCP server or a helper of an app is not one. Pure. */
 export function assistantOf(command: string): Assistant | null {
@@ -56,6 +59,7 @@ export function assistantOf(command: string): Assistant | null {
   else if (exe === 'codex') tool = 'codex';
   else if (exe === 'cursor-agent') tool = 'cursor';
   else if (exe === 'gemini') tool = 'gemini';
+  else if (exe === 'droid') tool = 'droid';
   else if (exe === 'node' || exe === 'bun') {
     const i = t.findIndex((x, n) => n > 0 && !x.startsWith('-'));
     const script = (t[i] ?? '').replace(/\\/g, '/').toLowerCase();
@@ -65,12 +69,16 @@ export function assistantOf(command: string): Assistant | null {
     else if (/@openai\/codex\/|\/bin\/codex(\.js)?$/.test(script)) tool = 'codex';
     else if (/gemini-cli\/|\/bin\/gemini(\.js)?$/.test(script)) tool = 'gemini';
     else if (/cursor-agent/.test(script)) tool = 'cursor';
+    else if (/node_modules\/(droid|@factory\/cli)\/|\/bin\/droid(\.js)?$/.test(script)) tool = 'droid';
   }
   if (!tool) return null;
   if (DESKTOP_APP.test(command)) return null;
   const first = args.find((a) => !a.startsWith('-'));
   if (args.some((a) => a.startsWith('--type=')) || ['mcp', 'mcp-server', 'doctor', 'update', 'hook'].includes(args[0] ?? '')) return null;
-  const headless = args.includes('-p') || args.includes('--print') || (tool === 'codex' && first === 'exec');
+  if (tool === 'droid' && DROID_NOT_SESSIONS.includes(args[0] ?? '')) return null;
+  // the Factory app and daemon drive `droid exec` over JSON-RPC for a person who types there, so that is not a headless run
+  const driven = tool === 'droid' && args.includes('stream-jsonrpc');
+  const headless = args.includes('-p') || args.includes('--print') || (!driven && (tool === 'codex' || tool === 'droid') && first === 'exec');
   return { tool, headless, wrapper };
 }
 
@@ -187,7 +195,7 @@ export function inventory(i: InventoryInput): Inventory {
     drafts.push({
       found: null, parent: null, rank: w.rank, started: Date.parse(w.startedAt) || 0,
       row: {
-        tool: 'claude', kind: 'worker', task: `${w.repo}: ${w.ref}`, pid: null, cpuPercent: 0, memoryMb: 0, ageSeconds: age(Date.parse(w.startedAt) || null),
+        tool: w.tool ?? 'claude', kind: 'worker', task: `${w.repo}: ${w.ref}`, pid: null, cpuPercent: 0, memoryMb: 0, ageSeconds: age(Date.parse(w.startedAt) || null),
         pauseOrder: 'never', state: w.state === 'paused' ? 'paused' : 'waiting to start', claimRef: null, handoffFile: w.paused?.handoffFile ?? null,
         note: w.state === 'paused' ? (w.paused?.why ?? 'paused') : 'starts when the load is under the low mark',
       },

@@ -1,10 +1,11 @@
 import { parseClaudeOutput, type UsageFacts } from '../work/record.js';
+import { DROID_ID, droidAdapter } from './droid.js';
 import type { AdapterDecl, ModelsSection, OutputPaths, PriceEntry } from './models.js';
 
 /**
  * An assistant adapter: how `work` starts one assistant, the flag that sets its model, and how to read the cost and usage from what it
- * printed. Claude Code is the built in adapter; any other is declared in the `models` section of POLICY.md. The prompt always goes to the
- * assistant's standard input.
+ * printed. Claude Code and Factory Droid are built in; any other is declared in the `models` section of POLICY.md. The prompt always goes
+ * to the assistant's standard input.
  */
 export interface Adapter {
   id: string;
@@ -19,7 +20,36 @@ export interface Adapter {
   /** The arguments that make the assistant print each turn as it goes (stream-json for Claude Code), or null when it has no such form. A context limit needs it. */
   streamArgs?: string[] | null;
   parse: (output: string) => UsageFacts;
+  /** Built in, but used for a run only after a probe passed on this machine. */
+  needsProbe?: boolean;
+  /** False when the output does not name the model that ran. */
+  reportsModel?: boolean;
+  /** False when the output has no dollar figure (Droid reports Factory credits). */
+  reportsDollars?: boolean;
+  /** For an assistant that runs models of several providers: the provider of a model id, or null when the id does not say. */
+  providerFor?: (model: string) => string | null;
+  /** Why a run failed, in plain words, or null. */
+  failure?: (output: string, code: number | null) => AdapterFailure | null;
+  /** Why a worker must not start in this worktree, or null. */
+  preflight?: (i: PreflightInput) => string | null;
+  /** The arguments that stop a worker from running these commands, writing any file they need into `dir`. */
+  banArgs?: (dir: string, commands: readonly (readonly string[])[]) => string[];
 }
+
+export interface AdapterFailure {
+  message: string;
+  /** The next worker would fail the same way, so none starts. */
+  blocksAll: boolean;
+}
+
+export interface PreflightInput {
+  dir: string;
+  policyFile: string;
+  env?: Readonly<Record<string, string | undefined>> | undefined;
+  home?: string | undefined;
+}
+
+export { DROID_ID, droidAdapter };
 
 export const CLAUDE_ID = 'claude';
 
@@ -107,6 +137,7 @@ export function selectAdapter(models: ModelsSection | null | undefined, claude: 
   const builtin = claudeAdapter(claude.command, claude.permissionMode);
   const want = models?.assistant ?? CLAUDE_ID;
   if (want === CLAUDE_ID) return { adapter: builtin, error: null };
+  if (want === DROID_ID) return { adapter: droidAdapter(), error: null };
   const d = models?.adapters.find((a) => a.id === want);
   if (!d) return { adapter: builtin, error: `models.assistant names "${want}", and models.adapters declares no adapter with that id (declared: ${models?.adapters.map((a) => a.id).join(', ') || 'none'})` };
   return { adapter: declaredAdapter(d), error: null };
@@ -115,6 +146,7 @@ export function selectAdapter(models: ModelsSection | null | undefined, claude: 
 /** An adapter by id, from the built in one or the policy's declarations; null when there is none. */
 export function findAdapter(models: ModelsSection | null | undefined, id: string, claude: { command?: string; permissionMode?: string } = {}): Adapter | null {
   if (id === CLAUDE_ID) return claudeAdapter(claude.command, claude.permissionMode);
+  if (id === DROID_ID) return droidAdapter();
   const d = models?.adapters.find((a) => a.id === id);
   return d ? declaredAdapter(d) : null;
 }

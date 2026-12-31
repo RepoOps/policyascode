@@ -30,6 +30,7 @@ export interface Snapshot {
   mergeUnchanged: number | null;
   firstTimeCheckPass: number | null;
   costPerMergedTask: number | null;
+  creditsPerMergedTask?: number | null;
 }
 
 export interface AppliedChange {
@@ -93,14 +94,18 @@ export interface LearnerReport {
   changed: boolean;
 }
 
-const snap = (r: QualityRow): Snapshot => ({ model: r.model, runs: r.runs, mergeUnchanged: r.mergeUnchanged, firstTimeCheckPass: r.firstTimeCheckPass, costPerMergedTask: r.costPerMergedTask });
+const snap = (r: QualityRow): Snapshot => ({ model: r.model, runs: r.runs, mergeUnchanged: r.mergeUnchanged, firstTimeCheckPass: r.firstTimeCheckPass, costPerMergedTask: r.costPerMergedTask, creditsPerMergedTask: r.creditsPerMergedTask });
 const pts = (v: number | null): string => (v === null ? 'no data' : `${(v * 100).toFixed(0)}%`);
 
 /** Whether a measure got worse by more than the tolerance (a rate) or at all (cost). null measures are not compared. */
 function worse(before: Snapshot, now: QualityRow, tol: number): string | null {
   if (before.mergeUnchanged !== null && now.mergeUnchanged !== null && now.mergeUnchanged < before.mergeUnchanged - tol) return `merge unchanged fell from ${pts(before.mergeUnchanged)} to ${pts(now.mergeUnchanged)}`;
   if (before.firstTimeCheckPass !== null && now.firstTimeCheckPass !== null && now.firstTimeCheckPass < before.firstTimeCheckPass - tol) return `first time check pass fell from ${pts(before.firstTimeCheckPass)} to ${pts(now.firstTimeCheckPass)}`;
-  if (before.costPerMergedTask !== null && now.costPerMergedTask !== null && now.costPerMergedTask > before.costPerMergedTask) return `cost per merged task rose from $${before.costPerMergedTask.toFixed(2)} to $${now.costPerMergedTask.toFixed(2)}`;
+  if (before.costPerMergedTask !== null && now.costPerMergedTask !== null) {
+    if (now.costPerMergedTask > before.costPerMergedTask) return `cost per merged task rose from $${before.costPerMergedTask.toFixed(2)} to $${now.costPerMergedTask.toFixed(2)}`;
+  } else if (typeof before.creditsPerMergedTask === 'number' && now.creditsPerMergedTask !== null && now.creditsPerMergedTask > before.creditsPerMergedTask) {
+    return `Factory credits per merged task rose from ${Math.round(before.creditsPerMergedTask)} to ${Math.round(now.creditsPerMergedTask)}`;
+  }
   return null;
 }
 
@@ -110,6 +115,8 @@ export interface LearnInput {
   factory: FactorySettings;
   state: LearnerState;
   vendor: string;
+  /** For an assistant that runs models of several providers. */
+  providerFor?: ((model: string) => string | null) | undefined;
   nowMs: number;
 }
 
@@ -128,7 +135,7 @@ export function learn(i: LearnInput): { report: LearnerReport; state: LearnerSta
   const out: ClassReport[] = [];
   let changed = false;
 
-  const gate = (cls: string, from: string | null, to: string) => reviewTunerChange({ setting: `${ROUTE_SETTING}${cls}`, ...(from ? { from } : {}), to }, f, { models: m, vendor: i.vendor });
+  const gate = (cls: string, from: string | null, to: string) => reviewTunerChange({ setting: `${ROUTE_SETTING}${cls}`, ...(from ? { from } : {}), to }, f, { models: m, vendor: i.vendor, providerFor: i.providerFor });
 
   for (const cls of classes) {
     const c = parseClassKey(cls)!;
@@ -167,8 +174,12 @@ export function learn(i: LearnInput): { report: LearnerReport; state: LearnerSta
       continue;
     }
     const best = Math.max(...judged.map((r) => r.mergeUnchanged!));
-    const near = judged.filter((r) => r.mergeUnchanged! >= best - tol && r.costPerMergedTask !== null);
-    const cheapest = [...near].sort((a, b) => a.costPerMergedTask! - b.costPerMergedTask! || a.model.localeCompare(b.model))[0];
+    // dollars when the runs have them; else Factory credits, which is all Droid reports
+    const inBest = judged.filter((r) => r.mergeUnchanged! >= best - tol);
+    const unit = inBest.some((r) => r.costPerMergedTask !== null) ? 'dollars' : 'credits';
+    const price = (r: QualityRow): number | null => (unit === 'dollars' ? r.costPerMergedTask : r.creditsPerMergedTask);
+    const near = inBest.filter((r) => price(r) !== null);
+    const cheapest = [...near].sort((a, b) => price(a)! - price(b)! || a.model.localeCompare(b.model))[0];
     if (!cheapest || cheapest.model === current) {
       out.push({ class: cls, current, verdict: 'keep', reason: cheapest ? `${current} is already the cheapest model within ${(tol * 100).toFixed(0)} points of the best (${pts(best)} merge unchanged)` : 'no model within the tolerance has a known cost per merged task' });
       continue;
@@ -179,7 +190,7 @@ export function learn(i: LearnInput): { report: LearnerReport; state: LearnerSta
       continue;
     }
     const d = gate(cls, current, cheapest.model);
-    const why = `${cheapest.model} merges unchanged ${pts(cheapest.mergeUnchanged)} against the best ${pts(best)} and costs $${cheapest.costPerMergedTask!.toFixed(2)} per merged task`;
+    const why = `${cheapest.model} merges unchanged ${pts(cheapest.mergeUnchanged)} against the best ${pts(best)} and costs ${unit === 'dollars' ? `$${cheapest.costPerMergedTask!.toFixed(2)}` : `${Math.round(cheapest.creditsPerMergedTask!)} Factory credits`} per merged task`;
     if (d.action === 'refused') {
       out.push({ class: cls, current, verdict: 'refused', to: cheapest.model, reason: d.reason, decision: d });
       if (d.proposal) state.proposals.push({ class: cls, to: cheapest.model, reason: d.reason, at });

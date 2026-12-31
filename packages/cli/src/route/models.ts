@@ -169,7 +169,7 @@ export function checkModels(v: unknown, path = 'models'): string[] {
         if (!text(a.id, ID)) out.push(`${at}.id must be a lowercase id such as acme`);
         else if (ids.has(a.id)) out.push(`${at}.id "${a.id}" is used twice`);
         else ids.add(a.id);
-        if (a.id === 'claude') out.push(`${at}.id "claude" is the built in adapter; pick another id`);
+        if (a.id === 'claude' || a.id === 'droid') out.push(`${at}.id "${a.id}" is a built in adapter; pick another id`);
         if (!text(a.vendor, ID)) out.push(`${at}.vendor must be a lowercase name such as acme`);
         if (typeof a.command !== 'string' || a.command.trim() === '' || a.command.length > 200) out.push(`${at}.command must be the program to run`);
         if (!Array.isArray(a.args) || !a.args.every((x) => typeof x === 'string' && x.length <= 200)) out.push(`${at}.args must be a list of text arguments (it may be empty)`);

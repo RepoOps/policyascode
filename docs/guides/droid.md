@@ -68,6 +68,10 @@ Droid runs a hook from its working folder, which can be a subfolder. In a monore
 subfolder has its own `package.json`, the local form may not find the package. The hook then
 fails, and Droid blocks the call.
 
+## Droid as a worker
+
+`policyascode work` and `work up` can start Droid on a task of your plan: set `models.assistant: droid`, commit the hook `build` writes, and run `work probe droid` once. How it runs, what it refuses and what it records is in [Droid workers](../cli.md#droid-workers). `work sessions` names Droid sessions and workers; the pool pauses only the workers it started.
+
 ## Setup, scan and learn
 
 `init` counts Droid when the repository has `.factory/` or `droid` is on this machine, and says

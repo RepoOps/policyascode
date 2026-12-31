@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
 import { readHistory } from '../plan/history.js';
 import { readPlan } from '../plan/tasks.js';
-import { findAdapter, selectAdapter } from '../route/adapter.js';
+import { findAdapter, selectAdapter, type Adapter } from '../route/adapter.js';
 import { checkModels, DEFAULT_THIN_BELOW, readModels, type ModelsSection } from '../route/models.js';
 import { appendProbe, PROBE_PATH, probeAdapter, probeNote, promised, type ProbeRunner } from '../route/probe.js';
 import { choosePhases, chooseRoute } from '../route/route.js';
@@ -73,6 +73,12 @@ export interface WorkCommandOptions extends CommandOptions {
   json?: boolean;
 }
 
+/** One argument for a command line cmd.exe reads: quoted when it holds a space or a character cmd treats as its own. */
+export function quoteForCmd(arg: string): string {
+  if (!/[\s&|<>^()"]/.test(arg)) return arg;
+  return `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+}
+
 const realDeps = (): WorkDeps => ({
   git: (cwd, args) => {
     const r = spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true });
@@ -82,7 +88,9 @@ const realDeps = (): WorkDeps => ({
     new Promise((res) => {
       const log = createWriteStream(o.logFile, { flags: 'a' });
       const win = process.platform === 'win32';
-      const child = nodeSpawn(command, args, { cwd: o.cwd, shell: win, windowsHide: true, detached: !win, stdio: ['pipe', 'pipe', 'pipe'] });
+      // through the Windows shell the arguments are joined into one line, so one with a space or a bracket is quoted
+      const line = win ? args.map(quoteForCmd) : args;
+      const child = nodeSpawn(command, line, { cwd: o.cwd, shell: win, windowsHide: true, detached: !win, stdio: ['pipe', 'pipe', 'pipe'] });
       child.stdout?.pipe(log, { end: false });
       child.stderr?.pipe(log, { end: false });
       child.stdin?.end(o.input);
@@ -262,6 +270,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     for (const n of eff.notes) out(`NOTE: ${n}`);
     if (!useGh) out('WARNING: --no-github-checks is on, so open pull requests and green tests on main were not checked.');
     out(`Assistant: ${chosen.adapter.id} (${chosen.adapter.vendor}).`);
+    for (const n of adapterNotes(chosen.adapter, models)) out(`NOTE: ${n}`);
     for (const p of sel.picks) {
       const r = chooseRoute(models, p.task, basename(root), chosen.adapter, { ...(o.learned ? { overrides: o.learned } : {}) });
       const ph = choosePhases(models, r, p.task.text, chosen.adapter);
@@ -294,7 +303,8 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
       return 0;
     }
   }
-  if (!opts.json) out('', `Starting ${sel.picks.length} worker${sel.picks.length === 1 ? '' : 's'}: headless ${o.claude} sessions with permission mode ${o.permissionMode}, each in its own worktree under ${o.workersDir}. A worker opens a pull request and stops; it does not merge, deploy or publish. Logs are in that folder.`);
+  const kind = chosen.adapter.id === 'claude' ? `headless ${o.claude} sessions with permission mode ${o.permissionMode}` : `headless ${chosen.adapter.command} ${chosen.adapter.args.join(' ')} sessions`;
+  if (!opts.json) out('', `Starting ${sel.picks.length} worker${sel.picks.length === 1 ? '' : 's'}: ${kind}, each in its own worktree under ${o.workersDir}. A worker opens a pull request and stops; it does not merge, deploy or publish. Logs are in that folder.`);
   const results = await startWorkers(o, sel.picks, deps);
   for (const r of results) {
     const where = existsSync(r.path) ? basename(r.path) : r.path;
@@ -302,7 +312,16 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     out(`  ${r.ref} [${r.repo}]: ${r.outcome}${r.detail ? ` (${r.detail})` : ''}${r.checkpoint ? `; checkpoint ${r.checkpoint.committed ? 'committed' : 'had nothing to save'} on ${r.branch} in ${where}` : ''}`);
   }
   if (opts.json) io.out(JSON.stringify({ results }, null, 2));
-  return results.some((r) => r.outcome === 'failed-to-start') ? 1 : 0;
+  return results.some((r) => r.outcome === 'failed-to-start' || r.outcome === 'unusable') ? 1 : 0;
+}
+
+/** What a person should know about an assistant before its workers start. */
+function adapterNotes(a: Adapter, models: ModelsSection | null): string[] {
+  if (a.reportsDollars !== false) return [];
+  const notes: string[] = [];
+  if (models && (models.ceilings.day_usd !== null || models.ceilings.task_usd !== null) && models.prices.length === 0) notes.push(`${a.id} reports no dollar cost and models.prices is empty, so the dollar ceilings do not count its runs.`);
+  if (models?.context) notes.push(`${a.id} is not watched turn by turn, so the models.context limits do not end its sessions.`);
+  return notes;
 }
 
 /** What `work plan` says about roles: members with no role, and a role whose holder lost access, so its items wait with the sponsor. Nothing when POLICY.md has no roles section. */
@@ -347,7 +366,7 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     const pct = (v: number | null, n: number) => (v === null ? 'no data' : `${(v * 100).toFixed(0)}% of ${n}`);
     for (const r of q.rows) {
       io.out(`  ${r.class} on ${r.model}: ${r.runs} run${r.runs === 1 ? '' : 's'}, ${r.merged} merged${r.thin ? `  THIN, under ${q.thinBelow} runs` : ''}`);
-      io.out(`      merge unchanged ${pct(r.mergeUnchanged, r.mergeUnchangedN)}; first time check pass ${pct(r.firstTimeCheckPass, r.firstTimeCheckPassN)}; rework after review ${pct(r.reworkAfterReview, r.reworkAfterReviewN)}; cost per merged task ${r.costPerMergedTask === null ? 'no data' : `$${r.costPerMergedTask.toFixed(2)}`}${r.estimatedCostRuns ? ` (${r.estimatedCostRuns} of ${r.costedRuns} costs estimated)` : ''}`);
+      io.out(`      merge unchanged ${pct(r.mergeUnchanged, r.mergeUnchangedN)}; first time check pass ${pct(r.firstTimeCheckPass, r.firstTimeCheckPassN)}; rework after review ${pct(r.reworkAfterReview, r.reworkAfterReviewN)}; cost per merged task ${r.costPerMergedTask === null ? (r.creditsPerMergedTask === null ? 'no data' : `${Math.round(r.creditsPerMergedTask)} Factory credits`) : `$${r.costPerMergedTask.toFixed(2)}`}${r.estimatedCostRuns ? ` (${r.estimatedCostRuns} of ${r.costedRuns} costs estimated)` : ''}`);
     }
     return 0;
   }
@@ -362,7 +381,7 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     } else {
       io.out(`${shown.length} run${shown.length === 1 ? '' : 's'} in ${RECORD_PATH}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
       for (const r of shown.slice(-20)) {
-        const cost = r.costUsd === null ? 'cost not reported' : `$${r.costUsd.toFixed(2)} ${r.vendor}`;
+        const cost = r.costUsd === null ? (r.factoryCredits === undefined ? 'cost not reported' : `${r.factoryCredits} Factory credits`) : `$${r.costUsd.toFixed(2)} ${r.vendor}`;
         io.out(`  ${r.endedAt.slice(0, 16).replace('T', ' ')}  ${r.taskRef} [${r.repo}]  ${r.outcome}${r.pullRequest ? `  #${r.pullRequest.number}` : ''}  ${r.model ?? 'model unknown'}  ${cost}`);
       }
       if (shown.length > 20) io.out(`  ... and ${shown.length - 20} earlier; --json prints them all`);
@@ -549,7 +568,7 @@ async function probeCommand(opts: WorkCommandOptions, root: string, models: Mode
   }
   const adapter = findAdapter(models, id, { command: opts.claude, permissionMode: opts.permissionMode });
   if (!adapter) {
-    io.err(`error: no adapter "${id}"; declared: claude${models?.adapters.length ? `, ${models.adapters.map((a) => a.id).join(', ')}` : ''}`);
+    io.err(`error: no adapter "${id}"; declared: claude, droid${models?.adapters.length ? `, ${models.adapters.map((a) => a.id).join(', ')}` : ''}`);
     return 1;
   }
   if (!opts.go) {
@@ -593,7 +612,7 @@ function learnCommand(opts: WorkCommandOptions, root: string, models: ModelsSect
   const { records, skipped } = readRecords(join(root, RECORD_PATH));
   const chosen = selectAdapter(models, { command: opts.claude, permissionMode: opts.permissionMode });
   const state0 = readState(root);
-  const { report, state } = learnRoutes({ records, models, factory: loaded.factory, state: state0, vendor: chosen.adapter.vendor, nowMs: Date.now() });
+  const { report, state } = learnRoutes({ records, models, factory: loaded.factory, state: state0, vendor: chosen.adapter.vendor, providerFor: chosen.adapter.providerFor, nowMs: Date.now() });
   if (report.changed && loaded.factory.tuner === 'apply') writeState(root, state);
   else if (state.proposals.length !== state0.proposals.length && loaded.factory.tuner !== 'off') writeState(root, state);
   if (opts.json) {

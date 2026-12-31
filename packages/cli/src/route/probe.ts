@@ -44,10 +44,11 @@ export interface ProbeResult {
 export async function probeAdapter(adapter: Adapter, o: { run: ProbeRunner; date: string; model?: string | null }): Promise<ProbeResult> {
   const base = await o.run(invocation(adapter), PROBE_PROMPT).catch((e: unknown): ProbeRun => ({ code: null, timedOut: false, output: String(e instanceof Error ? e.message : e) }));
   const ran = base.code === 0 && !base.timedOut && base.output.trim().length > 0;
-  const headless: Check = ran ? { ok: true, detail: 'ran with a prompt on standard input and exited 0' } : { ok: false, detail: base.timedOut ? 'did not finish in time' : base.code === null ? 'could not be started' : base.code !== 0 ? `exited ${base.code}` : 'printed nothing' };
+  const known = !ran && !base.timedOut && base.code !== null ? (adapter.failure?.(base.output, base.code)?.message ?? null) : null;
+  const headless: Check = ran ? { ok: true, detail: 'ran with a prompt on standard input and exited 0' } : { ok: false, detail: known ?? (base.timedOut ? 'did not finish in time' : base.code === null ? 'could not be started' : base.code !== 0 ? `exited ${base.code}` : 'printed nothing') };
   const usedBase = ran ? adapter.parse(base.output) : null;
   const usage: Check = !usedBase ? { ok: false, detail: 'no run to read' } : usedBase.tokens ? { ok: true, detail: 'token counts were read from its output' } : { ok: false, detail: 'its output had no token counts the adapter could read' };
-  const cost: Check = !usedBase ? { ok: false, detail: 'no run to read' } : usedBase.costUsd !== null ? { ok: true, detail: 'a cost was read from its output' } : { ok: false, detail: 'its output had no cost; runs would be estimated from the price table' };
+  const cost: Check = !usedBase ? { ok: false, detail: 'no run to read' } : adapter.reportsDollars === false && usedBase.factoryCredits !== undefined ? { ok: true, detail: 'it reports Factory credits, not dollars; a dollar cost needs the price table' } : usedBase.costUsd !== null ? { ok: true, detail: 'a cost was read from its output' } : { ok: false, detail: 'its output had no cost; runs would be estimated from the price table' };
 
   let modelFlag: Check;
   if (!adapter.modelFlag) modelFlag = { ok: false, detail: 'the adapter declares no model flag' };
@@ -57,7 +58,10 @@ export async function probeAdapter(adapter: Adapter, o: { run: ProbeRunner; date
     const r = await o.run(invocation(adapter, { model: o.model }), PROBE_PROMPT).catch((e: unknown): ProbeRun => ({ code: null, timedOut: false, output: String(e instanceof Error ? e.message : e) }));
     const reported = r.code === 0 && !r.timedOut ? adapter.parse(r.output).model : null;
     if (r.code !== 0 || r.timedOut) modelFlag = { ok: false, detail: `the run with ${adapter.modelFlag} ${o.model} ${r.timedOut ? 'did not finish' : `exited ${r.code}`}` };
-    else if (!reported) modelFlag = { ok: false, detail: 'its output does not say which model ran, so the flag cannot be confirmed' };
+    else if (!reported && adapter.reportsModel === false) {
+      const warned = /^.*\bwarn(?:ing)?\b.*\bmodel\b.*$/im.exec(r.output);
+      modelFlag = warned ? { ok: false, detail: `it warned: ${warned[0].trim().slice(0, 160)}` } : { ok: true, detail: `${adapter.modelFlag} ${o.model} was accepted; its output does not name the model that ran` };
+    } else if (!reported) modelFlag = { ok: false, detail: 'its output does not say which model ran, so the flag cannot be confirmed' };
     else if (!reported.toLowerCase().includes(o.model.toLowerCase())) modelFlag = { ok: false, detail: `asked for ${o.model} and the output names ${reported}` };
     else modelFlag = { ok: true, detail: `${adapter.modelFlag} ${o.model} ran that model` };
   }
@@ -92,9 +96,9 @@ export function latestProbe(file: string, adapterId: string): ProbeResult | null
   return best;
 }
 
-/** Whether `work run --go` may use the adapter: the built in one always, a declared one only after a probe that passed. */
+/** Whether `work run --go` may use the adapter: Claude Code always, Droid and a declared one only after a probe that passed. */
 export function promised(adapter: Adapter, file: string): { ok: boolean; reason: string | null } {
-  if (adapter.builtin) return { ok: true, reason: null };
+  if (adapter.builtin && !adapter.needsProbe) return { ok: true, reason: null };
   const p = latestProbe(file, adapter.id);
   if (!p) return { ok: false, reason: `adapter "${adapter.id}" has not been tested; run "policyascode work probe ${adapter.id} --model <model> --go" first` };
   if (!p.passed) return { ok: false, reason: `adapter "${adapter.id}" failed its probe on ${p.date}: ${probeNote(p)}` };

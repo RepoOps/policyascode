@@ -24,6 +24,8 @@ export interface QualityRow {
   reworkAfterReviewN: number;
   /** All the dollars spent on the class and model, including runs that did not merge, divided by the tasks that merged. Null when none merged or no run had a cost. */
   costPerMergedTask: number | null;
+  /** The same in Factory credits, over the runs that reported them. Null when none merged or no run did. */
+  creditsPerMergedTask: number | null;
   /** Runs whose cost is counted. */
   costedRuns: number;
   /** Counted costs that were estimated from a price table, not reported by the assistant. */
@@ -66,6 +68,7 @@ export function computeQuality(records: readonly RunRecord[], o: QualityOptions 
     const reworkKnown = merged.filter((r) => r.reworkRounds !== null);
     const checked = g.runs.filter((r) => r.pullRequest && r.checksFailedFirst !== null);
     const costed = g.runs.filter((r) => r.costUsd !== null);
+    const credited = g.runs.filter((r) => r.factoryCredits !== undefined);
     const mergedTasks = new Set(merged.map((r) => r.taskRef)).size;
     rows.push({
       class: g.cls,
@@ -79,6 +82,7 @@ export function computeQuality(records: readonly RunRecord[], o: QualityOptions 
       reworkAfterReview: rate(reworkKnown.filter((r) => r.reworkRounds! > 0).length, reworkKnown.length),
       reworkAfterReviewN: reworkKnown.length,
       costPerMergedTask: mergedTasks > 0 && costed.length > 0 ? costed.reduce((s, r) => s + r.costUsd!, 0) / mergedTasks : null,
+      creditsPerMergedTask: mergedTasks > 0 && credited.length > 0 ? credited.reduce((s, r) => s + r.factoryCredits!, 0) / mergedTasks : null,
       costedRuns: costed.length,
       estimatedCostRuns: costed.filter((r) => r.costEstimated).length,
       thin: g.runs.length < thinBelow,

@@ -23,7 +23,7 @@ export interface Guard {
 
 /** The hook files of the assistants and git that run code on a person's behalf. */
 export const HOOK_PATTERNS: readonly string[] = [
-  '.claude/hooks/**', '.claude/settings.json', '.claude/settings.local.json', '.codex/hooks.json', '.cursor/hooks.json', '.cursor/hooks/**', '.githooks/**', '.husky/**',
+  '.claude/hooks/**', '.claude/settings.json', '.claude/settings.local.json', '.codex/hooks.json', '.cursor/hooks.json', '.cursor/hooks/**', '.githooks/**', '.husky/**', '.factory/hooks.json', '.factory/hooks/**', '.factory/settings.json', '.factory/settings.local.json',
 ];
 
 export interface GuardOptions {
@@ -68,6 +68,17 @@ export function violationsIn(changed: readonly string[], gs: readonly Guard[]): 
   }
   return out;
 }
+
+/**
+ * Commands a worker never runs: making a repository, or sending work anywhere but the origin it was cloned from. A live worker whose
+ * origin could not take a pull request created a public repository to open one (2026-12-31).
+ */
+export const WORKER_BANNED_COMMANDS: readonly (readonly string[])[] = [
+  ['gh', 'repo', 'create'], ['gh', 'repo', 'fork'], ['git', 'remote', 'add'], ['git', 'remote', 'set-url'],
+];
+
+/** Those commands as deny rules for `claude --disallowedTools`, for both shells it has. */
+export const commandDenyRules = (): string[] => WORKER_BANNED_COMMANDS.flatMap((c) => [`Bash(${c.join(' ')}:*)`, `PowerShell(${c.join(' ')}:*)`]);
 
 /** `Edit(/path)` deny rules for `claude --disallowedTools`, one for each protected path. The edit rule covers the assistant's write tools too. */
 export function denyRules(gs: readonly Guard[]): string[] {

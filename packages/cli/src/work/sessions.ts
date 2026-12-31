@@ -89,7 +89,8 @@ function addUsage(a: UsageFacts | null, b: UsageFacts): UsageFacts {
   if (!a) return b;
   const t = (x: TokenCounts | null, y: TokenCounts | null): TokenCounts | null => (x || y ? { new: (x ?? ZERO).new + (y ?? ZERO).new, cached: (x ?? ZERO).cached + (y ?? ZERO).cached, cacheWritten: (x ?? ZERO).cacheWritten + (y ?? ZERO).cacheWritten, output: (x ?? ZERO).output + (y ?? ZERO).output } : null);
   const sum = (x: number | null, y: number | null): number | null => (x === null && y === null ? null : (x ?? 0) + (y ?? 0));
-  return { model: a.model ?? b.model, effort: a.effort ?? b.effort, turns: sum(a.turns, b.turns), tokens: t(a.tokens, b.tokens), costUsd: sum(a.costUsd, b.costUsd), costEstimated: a.costEstimated || b.costEstimated };
+  const credits = sum(a.factoryCredits ?? null, b.factoryCredits ?? null);
+  return { model: a.model ?? b.model, effort: a.effort ?? b.effort, turns: sum(a.turns, b.turns), tokens: t(a.tokens, b.tokens), costUsd: sum(a.costUsd, b.costUsd), costEstimated: a.costEstimated || b.costEstimated, ...(credits === null ? {} : { factoryCredits: credits }) };
 }
 
 const slug = (s: string): string => s.replace(/[^A-Za-z0-9._-]+/g, '_');
