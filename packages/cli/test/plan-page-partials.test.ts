@@ -192,7 +192,7 @@ describe('40.9: the sample data marker and the notice of the fixed limits', () =
       expect(html.indexOf('id="sample-data"')).toBeLessThan(html.indexOf('id="panel-factory-summary"'));
       expect(renderPage(buildData(real, defaultLayout()))).not.toContain('Sample data.');
       // measures.json and costs.json say it with a top level "sample": true
-      put(dir, 'openspec/costs.json', TYPED.replace('{', '{"sample":true,'));
+      put(dir, 'openspec/costs.json', JSON.stringify({ sample: true, ...JSON.parse(TYPED) }));
       withFactory(dir, { 'measures.json': '{"sample":true,"cost per task":"3.10"}' });
       expect(sampleSources(buildData(dir, defaultLayout()).factory, buildData(dir, defaultLayout()).settings)).toEqual(['openspec/costs.json', 'openspec/factory/measures.json', 'openspec/factory/runs.jsonl']);
     } finally { cleanup(dir); cleanup(real); }
