@@ -2,9 +2,10 @@ import { spawn } from 'node:child_process';
 
 /** Opens a file with the program the system chooses for it. Never throws. */
 export function openFile(path: string): void {
-  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', path]] : process.platform === 'darwin' ? ['open', [path]] : ['xdg-open', [path]];
+  // No shell on any system, so nothing in the path is read as a command. explorer.exe opens a file as a double click does.
+  const cmd = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
   try {
-    const child = spawn(cmd!, args as string[], { detached: true, stdio: 'ignore', windowsHide: true });
+    const child = spawn(cmd, [path], { detached: true, stdio: 'ignore', windowsHide: true });
     child.on('error', () => undefined);
     child.unref();
   } catch {
