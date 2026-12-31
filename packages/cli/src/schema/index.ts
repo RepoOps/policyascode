@@ -10,6 +10,8 @@ import { packProblem, parsePackRef } from '../packs/index.js';
 import { checkSection, SETTINGS_SECTIONS, type SettingsSection } from './sections.js';
 import { checkGtm } from '../gtm/index.js';
 import { checkRoles } from '../roles/index.js';
+import { pinProblem } from '../semver.js';
+import { VERSION } from '../version.js';
 import { checkModels } from '../route/models.js';
 
 export { CRITICAL_PREFIXES, criticalClasses, criticalKeys, touchesCritical } from './critical.js';
@@ -27,7 +29,7 @@ export function loadSchema(spec: Spec = '0.2'): Record<string, unknown> {
 
 const RULE_KEYS = ['id', 'match', 'effect', 'approvers', 'required_approvals', 'timeout', 'escalate', 'on_expire', 'risk'];
 const DEFAULT_KEYS = RULE_KEYS.filter((k) => k !== 'id' && k !== 'match');
-const FRONT_MATTER_KEYS = ['policy', 'applies_to', 'extends', 'default', 'spec'];
+const FRONT_MATTER_KEYS = ['policy', 'applies_to', 'extends', 'default', 'spec', 'policyascode'];
 const TEST_KEYS = ['name', 'action', 'args', 'env', 'expect'];
 const DURATION = /^([0-9]+(s|m|h|d|w))+$/;
 const APPROVER = /^(group|role):\S+$/;
@@ -60,6 +62,8 @@ const DEFAULT_ON_LISTED_KEYS: 'warning' | 'error' = 'warning';
 export interface ValidateOptions {
   /** Report what the hub refuses at push as an error. */
   forPush?: boolean;
+  /** The version the `policyascode` pin is checked against. Default: the running package. Tests set it. */
+  installed?: string;
 }
 
 /** The spec version a file names. No `spec` is 0.1; one this package cannot read is undefined. */
@@ -126,6 +130,11 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
   }
   if (fm.extends !== undefined && (typeof fm.extends !== 'string' || fm.extends.trim() === '')) {
     err(fmLoc('extends'), 'front-matter/extends', '"extends" must be a path to a parent POLICY.md');
+  }
+  if (fm.policyascode !== undefined) {
+    const problem = pinProblem(fm.policyascode, opts.installed ?? VERSION);
+    if (problem) err(fmLoc('policyascode'), problem.code, problem.message);
+    if (opts.forPush) err(fmLoc('policyascode'), 'push/pin', 'the hub does not read the "policyascode" pin and refuses a file with a key it does not know. Remove it before a push');
   }
   for (const key of Object.keys(fm)) {
     if (FRONT_MATTER_KEYS.includes(key)) continue;

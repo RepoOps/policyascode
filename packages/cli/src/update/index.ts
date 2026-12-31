@@ -1,4 +1,7 @@
 import { gunzipSync } from 'node:zlib';
+import { compareVersions, parseVersion, VersionError } from '../semver.js';
+
+export { compareVersions, parseVersion };
 
 /** The package `update --check` looks up: the command people run with npx and install as a dev dependency. */
 export const PACKAGE_NAME = 'policyascode';
@@ -8,40 +11,7 @@ export const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_TARBALL_BYTES = 20 * 1024 * 1024;
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
-export class UpdateCheckError extends Error {}
-
-/** A version as numbers plus the pre-release text, or undefined when it is not x.y.z. */
-export function parseVersion(v: string): { nums: [number, number, number]; pre: string } | undefined {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v.trim());
-  if (!m) return undefined;
-  return { nums: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? '' };
-}
-
-/** Negative when a is older than b, 0 when equal, positive when newer. A pre-release is older than its release. */
-export function compareVersions(a: string, b: string): number {
-  const pa = parseVersion(a);
-  const pb = parseVersion(b);
-  if (!pa || !pb) throw new UpdateCheckError(`cannot compare versions "${a}" and "${b}"`);
-  for (let i = 0; i < 3; i++) if (pa.nums[i]! !== pb.nums[i]!) return pa.nums[i]! - pb.nums[i]!;
-  if (pa.pre === pb.pre) return 0;
-  if (!pa.pre) return 1;
-  if (!pb.pre) return -1;
-  const xs = pa.pre.split('.');
-  const ys = pb.pre.split('.');
-  for (let i = 0; i < Math.max(xs.length, ys.length); i++) {
-    const x = xs[i];
-    const y = ys[i];
-    if (x === undefined) return -1;
-    if (y === undefined) return 1;
-    const xn = /^\d+$/.test(x);
-    const yn = /^\d+$/.test(y);
-    if (xn && yn) {
-      if (Number(x) !== Number(y)) return Number(x) - Number(y);
-    } else if (xn !== yn) return xn ? -1 : 1;
-    else if (x !== y) return x < y ? -1 : 1;
-  }
-  return 0;
-}
+export class UpdateCheckError extends VersionError {}
 
 export interface ChangelogEntry {
   version: string;
@@ -150,7 +120,7 @@ export type UpdateCheckResult =
     };
 
 function reasonOf(e: unknown): string {
-  if (e instanceof UpdateCheckError) return e.message;
+  if (e instanceof VersionError) return e.message;
   const err = e as { name?: string; cause?: { code?: string; message?: string }; message?: string };
   if (err.name === 'TimeoutError' || err.name === 'AbortError') return 'the request timed out';
   const code = err.cause?.code;

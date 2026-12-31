@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update --check`, to the npm registry; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update`, to the npm registry and GitHub; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -32,6 +32,7 @@ downloads a single package.
 | `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts`, which runs it as code (see [The policy as code](#the-policy-as-code-policyconfigts)). |
 | `--env <word>` | The word a spec 0.2 policy reads as `env`, such as `production`. For `test` (a case's own `env` wins), `mcp` (it wins over an `env` the caller sends) and `hook`. Since 0.4.0. |
 | `--no-target-packages` | Fail when a target is not built in, and load no `policyascode-target-<name>` package. For `build`, `diff` and `watch`; use it in CI. |
+| `--yes` | `update` and `migrate`: go ahead without asking. |
 | `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
 | `-h`, `--help` | Show the help. |
@@ -534,9 +535,11 @@ Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `
 
 ```
 policyascode update --check [--cwd <dir>]
+policyascode update [--yes] [--cwd <dir>]
+policyascode update --bot [--bot-kind dependabot|renovate] [--cwd <dir>]
 ```
 
-Looks up the latest published version of `policyascode` on npm and says what changed. It installs nothing, writes nothing and reads nothing from your repo. It prints:
+`update --check` looks up the latest published version of `policyascode` on npm and says what changed. It installs nothing, writes nothing and reads nothing from your repo. It prints:
 
 - the installed version and the latest version;
 - the changelog entries after the installed version, up to the latest, as written in the `CHANGELOG.md` of the latest release;
@@ -544,7 +547,48 @@ Looks up the latest published version of `policyascode` on npm and says what cha
 
 With the same version it prints `policyascode <version> is up to date.` When the registry cannot be reached, answers with an error or takes longer than 10 seconds, it prints one plain message, changes nothing and exits 0, so a script is never stopped by being offline.
 
-How it reads the release: one `GET` to `https://registry.npmjs.org/policyascode/latest`, and, only when that version is newer, one `GET` of the package file (the tarball) the registry names, which it unpacks in memory and reads `CHANGELOG.md` and `README.md` from. It follows no redirect, takes the package file only from an `https` address, and reads nothing else from it. That is the same text npm installs, so what you read is what you would get. A release made before this command carries no `CHANGELOG.md`; the command says so and points to the changelog on GitHub. Without `--check`, `update` prints how to run it and exits 1; it never upgrades anything.
+How it reads the release: one `GET` to `https://registry.npmjs.org/policyascode/latest`, and, only when that version is newer, one `GET` of the package file (the tarball) the registry names, which it unpacks in memory and reads `CHANGELOG.md` and `README.md` from. It follows no redirect, takes the package file only from an `https` address, and reads nothing else from it. That is the same text npm installs, so what you read is what you would get. A release made before this command carries no `CHANGELOG.md`; the command says so and points to the changelog on GitHub.
+
+### Upgrading
+
+`update` with no flag upgrades the copy this repo depends on (the `policyascode` or `@policyascode/cli` entry in `package.json`). It never runs on its own. In order:
+
+1. It prints the same changelog as `--check`.
+2. It checks the release before it installs anything. The package must carry npm provenance (the attestation the registry holds for that version) that says it was built from `https://github.com/RepoOps/policyascode`, and be about that package at that version. A `v<version>` release tag must exist on GitHub, on the same commit the provenance names. If either check fails, or cannot be made, it prints why, installs nothing and exits 1. It reads the attestation; it does not check the Sigstore signature itself, which `npm audit signatures` does.
+3. It asks `Run "npm install --save-dev policyascode@<version>"?`. Nothing runs without a yes. `--yes` is the yes. With no terminal and no `--yes` it installs nothing and exits 1.
+4. It runs `npm install --save-dev policyascode@<version>`, then `policyascode test` and `policyascode doctor` from the new copy. When the install, the test or doctor fails it runs `npm install --save-dev policyascode@<old version>` and puts `package.json` and the lock file back byte for byte, and exits 1. Without a `POLICY.md` there is nothing to test and that step is skipped.
+5. It compares `POLICY.md` and the hook files (`.claude/settings.json`, `.claude/settings.local.json`, `.codex/hooks.json`, `.cursor/hooks.json`) before and after the install. A new version never changes the hook, the tuner mode, a role or a limit by itself; those change only through [`migrate`](#migrate) or your own edit. If the install touched one of those files, they are restored, the old version goes back and the update is refused.
+
+When the copy that runs is not a dependency of the repo in the folder (an `npx` run, or a global install), `update` prints the changelog and the command to run and changes nothing: `npm install --save-dev policyascode@<version>` to keep a copy in the repo, or `npm install -g policyascode@<version>` for a global one.
+
+The network calls are the two `--check` reads, one `GET` of `https://registry.npmjs.org/-/npm/v1/attestations/policyascode@<version>`, and one `GET` of `https://api.github.com/repos/RepoOps/policyascode/commits/refs/tags/v<version>`. None carries a key or a token.
+
+### Pull requests from a bot
+
+`update --bot` writes a configuration so a bot opens one pull request for each release of `policyascode`, with the release notes in it, and the update goes through review like any other change. It makes no network call. It uses Renovate when a Renovate file is already there and Dependabot otherwise; `--bot-kind` picks one.
+
+- Dependabot: `.github/dependabot.yml`, an `npm` entry for `/` that allows `policyascode` only, checked daily. If the file exists, the entry is added and the rest is left as written. If it already has an `npm` entry for `/`, the command says what to add and changes nothing, because Dependabot allows one entry for a folder.
+- Renovate: `renovate.json`, with a package rule for `policyascode` (and, in a new file, a rule that turns every other package off). In an existing JSON file the rule is added; a file with comments is left alone and the rule is printed.
+
+A second run changes nothing.
+
+Exit codes: 0 on success and on "nothing to do"; 1 when a check refuses, a step fails and is rolled back, there is nobody to ask, or a bot file needs a person.
+
+## migrate
+
+```
+policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
+```
+
+Brings each versioned section of `POLICY.md` up to the version this package reads. A section with a `schema` field (`roles/v1`, `gtm/v1`) has a version. A minor release never breaks a policy; a major release that changes a section ships a migration for it. `migrate` lists the sections that are behind, prints the diff of what it would write, and writes only after a yes or `--yes`. It changes the sections that are behind and nothing else in the file, and `git checkout -- POLICY.md` undoes it. It makes no network call. A section that is newer than the package reads is left alone with a note to run `update`, and a section that is behind with no migration between the versions is an error that says to edit it by hand. This release ships no migration, because no section has had a major change.
+
+## doctor
+
+```
+policyascode doctor [--file <path>] [--cwd <dir>]
+```
+
+Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
 
 ## sandbox
 
