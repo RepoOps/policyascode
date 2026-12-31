@@ -946,6 +946,8 @@ policyascode work run [--go]        start the workers; a dry run without --go
 policyascode work prompt --task <ref>   print the prompt one worker would get
 policyascode work record [--days n]     list the factory record of worker runs
 policyascode work measures [--days n]   compute the measures from the record
+policyascode work quality [--days n]    quality per task class and model, from the record
+policyascode work probe <adapter> [--model m] [--go]   test an assistant before its adapter is used
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -972,7 +974,8 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
-| `--days <n>` | `record` and `measures`: only runs that ended in the last n days |
+| `--days <n>` | `record`, `measures` and `quality`: only runs that ended in the last n days |
+| `--model <id>` | `probe`: the model to test the adapter's model flag with |
 | `--json` | Machine-readable plan, record or measures |
 
 Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leases are files under the git common directory, so they hold across worktrees of one clone on one machine.
@@ -991,6 +994,16 @@ The limits above can live in `POLICY.md`, where a person reviews them and a hook
 The package holds limits above the file ([the spec](spec.md#the-work-section)): 6 open pull requests, 12 workers, 240 minutes, the risky words and the bans on publishing, deploying, switching, secrets and force pushes. A file can add to them or lower them and nothing in a file or a flag, or in the tuner, raises or removes one.
 
 Guardrails: a worker never edits `POLICY.md`, a hook file or the lease folder. The prompt says so, the assistant starts with `--disallowedTools` rules for each path, and after the run the worker's diff is checked. A protected file it changed is put back (a commit on its branch says which), and the run ends `failed` with the files in `guardrailViolations` on its line in the record. `work run` prints the outcome as `guardrail-violation` and exits 0; it cannot close a pull request the worker already opened, so review that one before it merges.
+### The assistant, the routing table and the cost
+
+`work` runs the assistant through an adapter: a command, the flag that sets the model, and a reader for its cost and usage. Claude Code is the built in adapter, and `--claude-command` and `--permission-mode` still set its command and mode. Another assistant is declared in the `models` section of `POLICY.md` ([the format](spec.md#the-models-section)), selected with `models.assistant`, and run with its own flags and its own output reader. The same section holds the routing table, a dated price table you set, a floor model for high risk tasks, cost ceilings and the providers the organization allows. With no `models` section, `work` runs exactly as before and passes no model flag.
+
+For each task `work` reads a class (kind, size, repo and risk) and picks a model and an effort: the floor for a high risk class, else the first route that matches, else the default, else the assistant's own. `work plan` prints the class and the choice under each task. The choice, the class, the provider and the adapter are written to the factory record. A route to a provider the policy does not allow is refused: that worker does not start, no line is written, and the plan says why. When `ceilings.day_usd` is set, `work run --go` starts no worker once the record shows that much spent today (UTC), and a run that costs more than `ceilings.task_usd` is noted in its result. A cost the assistant reports is used as it is. Without one, and with a price entry for the model on that day, the cost is worked out from the tokens and marked estimated. With neither, it stays unknown and estimated. The package invents no price and ships none.
+
+`work quality` reads the factory record and prints, for each class and model, the runs, how many merged, the share that merged unchanged, the first time check pass rate, the share that needed rework after review, and the dollars per merged task. The cost counts every run on the class and model, including ones that did not merge, over the tasks that merged, so a cheap model that fails often does not look cheap. Each figure shows how many runs it rests on, and a row with fewer runs than `thin_below` (default 5) is marked THIN. A figure with nothing to rest on prints "no data". Lines written before routing are in the class `unclassified`. `--json` prints the rows (format `policyascode-quality/v1`).
+
+`work probe <adapter>` tests an assistant before its adapter is used: does it run headless with a prompt on standard input, does its model flag set the model it reports, and does its output give token counts and a cost. It starts the assistant once, or twice with `--model`, with a one word prompt, so it is a dry run until you add `--go`. It prints a dated note to paste into the plan and appends the result to `openspec/factory/assistant-probes.jsonl`. It exits 1 when any check fails. `work run --go` runs an adapter declared in `POLICY.md` only after its latest probe passed; Claude Code is built in and always allowed.
+
 ### The factory record and the measures
 
 Every worker that `work run --go` starts appends one line to `openspec/factory/runs.jsonl` in the plan's repo when it ends. The file is plain JSON lines, written by `work` itself, and nothing is sent anywhere. `work` runs the assistant as `claude -p --output-format json` so the cost and usage can be read from its result.
@@ -1010,6 +1023,7 @@ Every worker that `work run --go` starts appends one line to `openspec/factory/r
 | `tokens` | `new`, `cached`, `cacheWritten`, `output`. |
 | `costUsd`, `vendor`, `costEstimated` | Dollars as the assistant reported them, the vendor (`anthropic`), and true with a null `costUsd` when the output had no cost field. No price is guessed. |
 | `machine` | `cores`, `memoryTotalMb` and `memoryUsedMb` when the run ended. |
+| `adapter`, `route` | The adapter that ran the assistant, and the routing choice: `{ class, model, effort, provider, source }` where `source` is `floor`, `route`, `default` or `assistant`. Null on a line written before routing. |
 
 A failure to write the record never fails the run. A run that lost its lease did not start and writes no line.
 

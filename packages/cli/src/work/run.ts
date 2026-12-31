@@ -2,9 +2,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { cpus, freemem, totalmem } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import type { PlanTask } from '../plan/tasks.js';
+import { applyPrices, claudeAdapter, invocation, type Adapter } from '../route/adapter.js';
+import type { ModelsSection } from '../route/models.js';
+import { chooseRoute, type RouteDecision } from '../route/route.js';
 import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
-import { appendRecord, buildRecord, parseClaudeOutput, RECORD_PATH, type MachineUse, type PullRequestFacts, type RunFacts } from './record.js';
+import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
 import { changedAgainst, denyRules, guards, leaseTampering, restoreFromBase, snapshotDir, violationsIn } from './guard.js';
 
@@ -48,6 +51,10 @@ export interface WorkOptions {
   today: string;
   /** The factory record file. Left out, openspec/factory/runs.jsonl in the plan's repo. */
   recordFile?: string;
+  /** The assistant adapter. Left out, Claude Code with `claude` and `permissionMode`. */
+  adapter?: Adapter;
+  /** The models section of POLICY.md: the routing table, prices and ceilings. Left out, no model is chosen and the assistant uses its own. */
+  models?: ModelsSection | null;
   /** Where to ask GitHub for the pull request a run opened. Left out, the record has none. */
   gh?: GithubChecks | null;
   /** Words the work section adds to the risky words. */
@@ -105,7 +112,7 @@ export interface WorkerResult {
   repo: string;
   branch: string;
   path: string;
-  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'guardrail-violation';
+  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused' | 'guardrail-violation';
   checkpoint?: { committed: boolean; file: string };
   detail?: string;
   /** Protected files the worker changed, put back after the run. */
@@ -138,9 +145,19 @@ interface RunNote {
   startedMs: number;
   ran: 'finished' | 'stopped-at-budget';
   run: { code: number | null; timedOut: boolean };
+  adapter: Adapter;
+  route: RouteDecision;
   /** Ask GitHub for the pull request. A run stopped at its budget has none yet. */
   pr: boolean;
   violations?: string[];
+}
+
+const routeNote = (r: RouteDecision): RouteNote => ({ class: r.class.key, model: r.model, effort: r.effort, provider: r.provider, source: r.source });
+
+/** Dollars already spent today (UTC day) by runs in the record that reported or estimated a cost. */
+export function spentOn(o: WorkOptions, day: string): number {
+  const { records } = readRecords(o.recordFile ?? join(o.root, RECORD_PATH));
+  return records.filter((r) => r.endedAt.slice(0, 10) === day && r.costUsd !== null).reduce((s, r) => s + r.costUsd!, 0);
 }
 
 /** Writes the one line a run leaves in the factory record: what it cost, read from the assistant's JSON output, and what became of its pull request. */
@@ -159,7 +176,9 @@ function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
   }
   const facts: RunFacts = {
     runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
-    ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr, usage: parseClaudeOutput(log), vendor: 'anthropic', machine: machineOf(deps),
+    ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr,
+    usage: applyPrices(n.adapter.parse(log), o.models?.prices ?? [], new Date(n.startedMs).toISOString().slice(0, 10), n.route.model), vendor: n.adapter.vendor, machine: machineOf(deps),
+    adapter: n.adapter.id, route: routeNote(n.route),
     ...(n.violations?.length ? { violations: n.violations } : {}),
   };
   appendSafely(o, buildRecord(facts));
@@ -200,6 +219,15 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: Reado
   const dir = repoDir(o, p.repo === basename(o.root) ? '' : p.repo) ?? o.root;
   const path = join(o.workersDir, `${p.repo}-${slug(ref)}`);
   const base: Omit<WorkerResult, 'outcome'> = { ref, repo: p.repo, branch, path };
+  const adapter = o.adapter ?? claudeAdapter(o.claude, o.permissionMode);
+  const route = chooseRoute(o.models, p.task, basename(o.root), adapter);
+  if (route.refused) return { ...base, outcome: 'refused', detail: route.refused };
+  const dayCap = o.models?.ceilings.day_usd ?? null;
+  if (dayCap !== null) {
+    const spent = spentOn(o, new Date(deps.now()).toISOString().slice(0, 10));
+    if (spent >= dayCap) return { ...base, outcome: 'refused', detail: `today's spend of $${spent.toFixed(2)} has reached the daily ceiling of $${dayCap.toFixed(2)}` };
+  }
+  const taskCap = o.models?.ceilings.task_usd ?? null;
   const store = storeOf(o);
   const got = store.acquire(ref, { holder: `worker-${deps.pid}`, pid: deps.pid, ttlMinutes: o.budgetMinutes + 20, now: deps.now });
   if (!got.ok) return { ...base, outcome: 'lease-lost', detail: `held by ${got.holder.holder}` };
@@ -211,7 +239,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: Reado
     const wt = deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
     if (wt.status !== 0) {
       const t = deps.now();
-      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: parseClaudeOutput(''), vendor: 'anthropic', machine: machineOf(deps) }));
+      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
     }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
     const rel = insideRepo(o.root, o.leaseDir);
@@ -220,18 +248,21 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: Reado
     const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today, ...(o.policyFile ? { policyFile: o.policyFile } : {}) });
     const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
     const startedMs = deps.now();
+    // the Claude adapter is started with a deny rule for each guarded path; any other adapter is held by the prompt and the check below
     const deny = [...denyRules(gs), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : [])];
-    const run = await deps.spawn(o.claude, ['-p', '--output-format', 'json', '--permission-mode', o.permissionMode, '--disallowedTools', ...deny], { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
+    const inv0 = invocation(adapter, { model: route.model, effort: route.effort, maxUsd: taskCap });
+    const inv = adapter.id === 'claude' ? { ...inv0, args: [...inv0.args, '--disallowedTools', ...deny] } : inv0;
+    const run = await deps.spawn(inv.command, inv.args, { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
     // the guardrails: a protected file the worker changed is put back, and the run ends failed with the files named
     const violations = enforceGuardrails(deps, path, from, gs, leaseBefore ? leaseTampering(leaseBefore, `${slug(ref)}.json`, siblings) : null);
-    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, violations });
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, violations });
     if (violations.length && !run.timedOut) {
       note('finished', true);
       return { ...base, outcome: 'guardrail-violation', detail: `changed ${violations.join(', ')}; put back. Do not merge a pull request this worker opened until it is checked`, violations };
     }
     if (!run.timedOut) {
       note('finished', true);
-      return { ...base, outcome: 'finished', detail: `exit ${run.code}` };
+      return { ...base, outcome: 'finished', detail: `exit ${run.code}${overTaskCeiling(o, deps, logFile, adapter, route, taskCap)}` };
     }
     // stopped at its limit: save what it did, so the budget never throws work away
     deps.git(path, ['add', '-A']);
@@ -244,6 +275,17 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: Reado
     return { ...base, outcome: 'stopped-at-budget', checkpoint: { committed, file }, ...(violations.length ? { violations, detail: `changed ${violations.join(', ')}; put back` } : {}) };
   } finally {
     store.release(ref, { holder: `worker-${deps.pid}` });
+  }
+}
+
+/** A note for a finished run that cost more than the per task ceiling. The run is over, so this is a record of it, not a stop. */
+function overTaskCeiling(o: WorkOptions, deps: WorkDeps, logFile: string, adapter: Adapter, route: RouteDecision, cap: number | null): string {
+  if (cap === null) return '';
+  try {
+    const u = applyPrices(adapter.parse(readFileSync(logFile, 'utf8')), o.models?.prices ?? [], new Date(deps.now()).toISOString().slice(0, 10), route.model);
+    return u.costUsd !== null && u.costUsd > cap ? `; cost $${u.costUsd.toFixed(2)} passed the task ceiling of $${cap.toFixed(2)}` : '';
+  } catch {
+    return '';
   }
 }
 

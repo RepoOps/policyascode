@@ -40,6 +40,17 @@ export interface PullRequestFacts {
   reworkRounds: number;
 }
 
+/** How the routing table chose the model for a run. */
+export interface RouteNote {
+  /** The task class, kind/size/risk/repo. */
+  class: string;
+  model: string | null;
+  effort: string | null;
+  provider: string;
+  /** floor, route, default, or assistant (no model was chosen: the assistant used its own). */
+  source: 'floor' | 'route' | 'default' | 'assistant';
+}
+
 export interface RunRecord {
   schema: typeof RECORD_SCHEMA;
   /** One id per run. A later line with the same runId replaces an earlier one when the record is read, so a run can be updated by appending. */
@@ -73,6 +84,10 @@ export interface RunRecord {
   machine: MachineUse | null;
   /** Protected files the worker changed (POLICY.md, a hook file, the lease folder), put back after the run. Left out when there were none. */
   guardrailViolations?: string[];
+  /** The adapter that ran the assistant, or null for a line written before adapters. */
+  adapter: string | null;
+  /** The routing choice for the run, or null when none was recorded. */
+  route: RouteNote | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -215,7 +230,19 @@ function coerce(v: unknown): RunRecord | null {
     costEstimated: r.costEstimated === true || num(r.costUsd) === null,
     machine: mach ? { cores: num(mach.cores) ?? 0, memoryTotalMb: num(mach.memoryTotalMb) ?? 0, memoryUsedMb: num(mach.memoryUsedMb) ?? 0 } : null,
     ...(Array.isArray(r.guardrailViolations) && r.guardrailViolations.length ? { guardrailViolations: r.guardrailViolations.filter((x): x is string => typeof x === 'string') } : {}),
+    adapter: str(r.adapter),
+    route: coerceRoute(r.route),
   };
+}
+
+const SOURCES = ['floor', 'route', 'default', 'assistant'] as const;
+function coerceRoute(v: unknown): RouteNote | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const cls = str(r.class);
+  const source = SOURCES.find((s) => s === r.source);
+  if (!cls || !source) return null;
+  return { class: cls, model: str(r.model), effort: str(r.effort), provider: str(r.provider) ?? 'unknown', source };
 }
 
 export interface RunFacts {
@@ -236,6 +263,8 @@ export interface RunFacts {
   machine: MachineUse | null;
   /** Protected files the run changed, so it ends failed. */
   violations?: string[];
+  adapter?: string | null;
+  route?: RouteNote | null;
 }
 
 /** Turns what a run did into the one line it writes. A finished run with a merged pull request is merged, with an open one is open, with none is abandoned; a non zero exit is failed. */
@@ -271,5 +300,7 @@ export function buildRecord(f: RunFacts): RunRecord {
     costEstimated: f.usage.costEstimated,
     machine: f.machine,
     ...(f.violations?.length ? { guardrailViolations: [...f.violations] } : {}),
+    adapter: f.adapter ?? null,
+    route: f.route ?? null,
   };
 }

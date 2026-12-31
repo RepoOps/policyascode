@@ -68,6 +68,7 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `roles` | map | no | Who holds each of the six roles of a factory, and who is the team owner. See [The roles section](#the-roles-section). Any spec version. |
 | `work` | map | no | What `policyascode work` obeys: workers, repos, risky words, the pull request cap, the time budget, the batch size, working hours and a cost ceiling a day. See [The work section](#the-work-section). Any spec version. |
 | `factory` | map | no | What bounds the tuner: ranges, telemetry sources, the tuner mode and its window. See [The factory section](#the-factory-section). Any spec version. |
+| `models` | map | no | Which assistant `work` runs, a dated price table, the routing table from a kind of task to a model, a floor model, cost ceilings and the providers allowed. See [The models section](#the-models-section). Any spec version. |
 | `packs` | list of strings | no | Rule packs the CLI ships, each pinned to a major version, such as `deploys-only-through-the-deploy-workflow@1`. See [Rule packs](#rule-packs). Since 0.2. |
 
 Because `policy` is required, a file needs front matter to pass validation. A folder file must
@@ -299,6 +300,52 @@ factory:
 | `window_days` | Days of the factory record the tuner reads before it keeps or reverts a change, 1 to 90. | 7 |
 
 A tuner change goes through one gate. It may change only `work.workers`, `work.budget_minutes` and `work.batch_size`, and only to a whole number inside the range above. A change to anything else is refused and becomes a proposal for a person: the pull request cap, the safe-task rules and risky words, the bans, the value weights, the launch flags, the needed-by dates, the working hours, the cost ceiling, the repos, and the `factory` section itself.
+### The models section
+
+`models` tells `policyascode work` which assistant to run, which model each kind of task gets, and what it may cost. Nothing is built in but Claude Code as the assistant: no model name, no provider and no price comes with the package. A price is a dated entry you write. The section works in a file of either spec version. PromptCompute does not read it yet, so `validate --for-push` reports it as an error, the way it does for `roles`, `gtm` and `packs`. The commands that read it are [work](cli.md#work) and its `quality` and `probe` words.
+
+```yaml
+models:
+  schema: models/v1
+  assistant: acme
+  providers: [acme]
+  adapters:
+    - id: acme
+      vendor: acme
+      command: acme-cli
+      args: [run, --json]
+      model_flag: --use-model
+      budget_flag: --max-spend
+      format: json
+      output: { model: info.model, turns: info.turns, cost: bill.usd, tokens_new: tok.in, tokens_cached: tok.hit, tokens_cache_written: tok.write, tokens_output: tok.out }
+  prices:
+    - { model: small-1, date: "2026-12-01", per_million: { new: 1, cached: 0.1, cache_written: 1.25, output: 5 } }
+  routes:
+    - { size: small, risk: low, model: small-1, effort: low }
+    - { size: large, model: big-1, effort: high }
+  default: { model: mid-1 }
+  floor: { model: floor-1, effort: high }
+  ceilings: { task_usd: 5, day_usd: 20 }
+  thin_below: 5
+```
+
+| Field | Holds |
+|---|---|
+| `schema` | Required: `models/v1`. |
+| `assistant` | The adapter `work` uses. Left out, `claude`, the built in adapter for Claude Code. |
+| `providers` | The providers the organization allows. A route to any other provider is refused and its worker does not start. Left out, only the selected adapter's `vendor` is allowed. |
+| `adapters` | Optional list of assistants other than Claude Code. Each has an `id` (not `claude`), a `vendor`, a `command`, fixed `args` (the prompt always goes to standard input), the `model_flag` that sets the model, optionally an `effort_flag` and a `budget_flag` that caps one run in dollars, and a `format`. `claude-json` reads the result of `claude -p --output-format json`. `json` reads the last JSON object the assistant prints, at the dotted paths in `output`: `model`, `turns`, `cost`, `tokens_new`, `tokens_cached`, `tokens_cache_written` and `tokens_output`. A figure the output lacks is unknown, never zero. |
+| `prices` | Optional list of dated prices you set, each `model`, `date` and `per_million` dollars for `new`, `cached`, `cache_written` and `output` tokens. A run uses the newest entry for its model on or before the day it started. When the assistant reports a cost, that cost is used. When it reports none and a price exists, the cost is worked out from the tokens and marked `estimated`. With no price, the cost stays unknown and is marked `estimated`. |
+| `routes` | Optional list. Each names a `model`, an optional `effort` and `provider`, and any of `kind`, `size`, `risk` and `repo` to match. The first route that matches a task's class wins. |
+| `default` | The model for a class no route matches. With none, the assistant uses its own model. |
+| `floor` | The model every high risk class uses, whatever a route says. |
+| `ceilings` | `task_usd`, passed to the adapter's `budget_flag` when it has one and noted when a run passes it, and `day_usd`, after which `work run --go` starts no worker that day. |
+| `thin_below` | A class and model with fewer runs than this is marked thin in `work quality`. Default 5. |
+
+A task's class is its kind (`agent`), its size, its repo and its risk. Size comes from the length of the task text before any dated note: 300 characters or fewer is `small`, up to 700 is `medium`, longer is `large`. Risk is `high` when the text names authentication, permissions, security, enforcement, hooks, a release, a schema, a policy file, CI, workflows, billing, payments, a migration, a deletion, a secret or a credential; `low` when it names only docs, a README, a typo, wording, the changelog, comments, tests or fixtures; otherwise `medium`. The choice and the class are written to the factory record with the run.
+
+An unknown field, a repeated adapter id, a price with no date and a model with no name are errors.
+
 ## Prose
 
 Prose is guidance for agents and people. No tool enforces it.
