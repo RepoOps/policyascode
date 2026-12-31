@@ -3,6 +3,7 @@ import type { Io } from '../commands/shared.js';
 
 /** The change a step will make, shown before it is written. */
 export function showChange(io: Io, rel: string, before: string | undefined, after: string): void {
+  if (before !== after) io.out(`# ${rel}: scope is this folder only, not your user account`);
   if (before === undefined) {
     const lines = after.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
     io.out(`--- /dev/null`);

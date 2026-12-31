@@ -9,7 +9,7 @@ import { INTERVIEW_PATH } from '../src/sources/interview.js';
 import type { Reading } from '../src/sources/read.js';
 import { readSourcesFile } from '../src/sources/store.js';
 import { cleanup, read, tempDir } from './helpers.js';
-import { fakeWork, gh, MACHINE, pulls } from './setup-fixture.js';
+import { fakeWork, gh, MACHINE, pulls, asRepo } from './setup-fixture.js';
 import { fakeGit, put } from './sources-fixture.js';
 
 const made: string[] = [];
@@ -22,6 +22,7 @@ function project() {
   made.push(join(home, '..'));
   const root = join(home, 'Code', 'lantern');
   put(root, 'README.md', `# Lantern\n\n- [ ] Ship the checkout\n\n${HOSTILE}\n`);
+  asRepo(root);
   put(home, 'Documents/invoices/jan.csv', 'vendor,usd\nHost,31\n');
   const deps: MainDeps = {
     github: gh('alice', { alice: 'admin' }), pulls: pulls(),

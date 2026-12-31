@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fakeGit } from './sources-fixture.js';
@@ -64,4 +64,13 @@ export function recording(answers: Record<string, unknown> = {}): Prompter & { a
     text[k] = q;
   };
   return { asked, text, confirm: (k, q, d) => (note(k, q), inner.confirm(k, q, d)), ask: (k, q, d) => (note(k, q), inner.ask(k, q, d)) };
+}
+
+/** Makes a folder a git repository as far as setup looks, which otherwise asks before it writes outside one. */
+export function asRepo(dir: string): string {
+  if (!existsSync(join(dir, '.git'))) {
+    mkdirSync(join(dir, '.git'));
+    writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  }
+  return dir;
 }

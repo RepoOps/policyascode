@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { buildCommand } from '../commands/build.js';
 import { EXAMPLE_IS, writeExample } from '../commands/example.js';
@@ -402,7 +403,7 @@ async function hookBudget(c: Ctx): Promise<void> {
   if (!tool.length || (process.env.POLICYASCODE_NO_HOOK_RUN && !seams?.run)) return;
   c.io.out(`${tool.length} hook command${tool.length === 1 ? ' runs' : 's run'} on your tool calls:`);
   for (const h of tool) c.io.out(`  ${h.source}  ${[h.command, ...(h.args ?? [])].join(' ').slice(0, 140)}`);
-  const yes = await c.opts.prompter.confirm('next.time_hooks', 'Time them? Each is run once with a sample call', !c.opts.nonInteractive);
+  const yes = await c.opts.prompter.confirm('next.time_hooks', 'Time them? Each is run once with a sample call, and the times are saved in ~/.policyascode/hook-times.json', !c.opts.nonInteractive);
   const reports = hookReports(hooks, yes ? timeHooks(hooks, root, seams, seams?.run) : readTimings(seams));
   for (const l of hookLines(reports)) c.io.out(`${l.state === 'warn' ? 'warn ' : ''}${l.text}`);
 }
@@ -491,6 +492,21 @@ async function offerExample(opts: SetupOptions): Promise<void> {
   }
 }
 
+/** What costs money and what does not, said before the first question (wp-201 44.41). */
+export const COST_LINES: readonly string[] = [
+  'Free: policyascode, POLICY.md, the hooks and the plan page. Open source, no account.',
+  'Needs a PromptReports plan: asking a named person through PromptCompute, and the hosted dashboard.',
+  'Needs your own plan or model key: your coding agent. Factory Droid on its Free plan runs on your own model key.',
+];
+
+/** Why this folder is a doubtful place to set up, or undefined. */
+export function doubtfulFolder(cwd: string, home: string = homedir()): string | undefined {
+  const same = (a: string, b: string) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+  if (same(resolve(cwd), resolve(home))) return 'This is your home folder: the files would apply to every agent session started in it or below it.';
+  if (!gitRoot(cwd)) return 'This folder is not in a git repository, so the files are not versioned or shared with anyone.';
+  return undefined;
+}
+
 /** The guided setup. Each step is skippable and can run again, shows what it will write before it writes, and writes its own part only. */
 export async function runSetup(opts: SetupOptions): Promise<number> {
   const cwd = resolve(opts.cwd);
@@ -507,7 +523,17 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
     state[s.id] = outcome;
     writeState(cwd, state);
   };
+  for (const l of COST_LINES) opts.io.out(l);
+  opts.io.out('Setup writes in this folder. The one exception is ~/.policyascode/hook-times.json (your user account), only if you say yes to timing your hooks.');
   try {
+    const doubt = doubtfulFolder(cwd, opts.places?.home);
+    if (doubt) {
+      opts.io.out(`warning: ${doubt}`);
+      if (!(await opts.prompter.confirm('setup.here', `Set up here anyway, in ${cwd}?`, false))) {
+        opts.io.out('Nothing was written. Run policyascode setup inside your repository, or answer setup.here: true in an answers file.');
+        return opts.nonInteractive && !opts.assistant ? 1 : 0;
+      }
+    }
     if (opts.step === undefined && Object.keys(state).length === 0) await offerExample(opts);
     for (const s of STEPS) {
       if (opts.step !== undefined && opts.step !== s.id) continue;
