@@ -49,6 +49,8 @@ export interface Ctx {
   cwd: string;
   /** Output for the step: each line is indented under its label. */
   io: Io;
+  /** True when a person at a terminal answers each question: not --yes, not an answers file and not an assistant. */
+  attended: boolean;
   /** The step was named with --step, so it runs even when it is done. */
   forced: boolean;
   github: RolesGithub;

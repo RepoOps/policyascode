@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- An unattended `setup` (`--yes`, an answers file, `--assistant` or no terminal) prints the build, floor probe and worker commands for a person to run, instead of running them, says they were not run and records the step as not done. A person at a terminal is asked as before. See [unattended setup](docs/cli.md#unattended-setup).
+
 ### Fixed
 
 - The setup interview no longer writes launch tasks or value weights without asking. `setup` and `sources interview` show the exact tasks, weights and needed-by dates with the answer each came from, and write each group only after a yes (`interview.write_tasks` and `interview.write_weights`, both no by default, so `--yes` alone writes neither). A no writes nothing and the page says what is not written. A weight that is already there is still never changed.

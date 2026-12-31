@@ -60,7 +60,7 @@ describe('setup, the whole path with no terminal', () => {
     expect(r.out).toContain('npx promptreports   (nothing was sent)');
     expect(existsSync(join(dir, 'POLICY.md'))).toBe(true);
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
-    expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', roles: 'done', plan: 'done', value: 'skipped', workers: 'skipped', factory: 'skipped', costs: 'skipped', page: 'done', next: 'done' });
+    expect(readState(dir)).toMatchObject({ look: 'done', rules: 'skipped', roles: 'done', plan: 'done', value: 'skipped', workers: 'skipped', factory: 'skipped', costs: 'skipped', page: 'done', next: 'done' });
     expect(r.out).toMatch(/\[7\/11\] Workers\s+not in your choice \(rules and plan\), skipped/);
     // The diff is printed before the file is written.
     expect(r.out).toContain('+++ POLICY.md (new file');
@@ -101,7 +101,7 @@ describe('setup, the whole path with no terminal', () => {
     const r1 = await run(a);
     const s = sink();
     await setupCommand({ cwd: b, io: s.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: scripted(), tty: true, ...seams });
-    const diffLines = (t: string) => t.split('\n').filter((l) => l.startsWith('+') || l.startsWith('---')).join('\n');
+    const diffLines = (t: string) => t.split('\n').filter((l) => l.startsWith('+') || l.startsWith('--- ')).join('\n');
     expect(diffLines(s.text())).toBe(diffLines(r1.out));
   });
 
@@ -116,19 +116,70 @@ describe('setup, the whole path with no terminal', () => {
   });
 });
 
+describe('setup, unattended: the build and worker commands are printed, not run', () => {
+  const orchestrated = { rules: { write: true, build: true, droid: true }, level: { choice: '3', scope: 'machine', write: true }, workers: { probe: true, write: true } };
+  const built = (dir: string) => ['CLAUDE.md', 'AGENTS.md', '.claude/settings.json', '.factory/hooks.json', '.factory/settings.json'].filter((f) => existsSync(join(dir, f)));
+  const droidRepo = () => {
+    const dir = planned();
+    mkdirSync(join(dir, '.factory'));
+    return dir;
+  };
+
+  it.each([
+    ['--yes', {}],
+    ['an answers file', { yes: false, answers: 'answers.json' }],
+    ['a prompter and no terminal', { yes: false, tty: false, prompter: answersPrompter(orchestrated) }],
+    ['--yes at a terminal', { tty: true, prompter: answersPrompter(orchestrated) }],
+  ])('with %s', async (_name, extra) => {
+    const dir = droidRepo();
+    writeFileSync(join(dir, 'answers.json'), JSON.stringify(orchestrated));
+    const calls: string[] = [];
+    const r = await run(dir, { work: fakeWork(calls), ...extra });
+    expect(r.code, r.err).toBe(0);
+    expect(built(dir)).toEqual([]);
+    expect(calls).toEqual([]);
+    const lines = r.out.split('\n').map((l) => l.trim());
+    expect(r.out).toContain('Not run: an unattended setup writes no agent files.');
+    expect(lines).toContain(`npx policyascode build --cwd ${dir}`);
+    expect(lines.some((l) => /^npx policyascode build --target \S*\bdroid\b/.test(l))).toBe(true);
+    expect(readState(dir).rules).toBe('skipped');
+  });
+
+  it('prints the floor probe and the worker command and records the workers step as not done', async () => {
+    const dir = planned();
+    writeFileSync(join(dir, 'answers.json'), JSON.stringify(orchestrated));
+    const calls: string[] = [];
+    const r = await run(dir, { yes: false, answers: 'answers.json', work: fakeWork(calls) });
+    expect(calls).toEqual([]);
+    const lines = r.out.split('\n').map((l) => l.trim());
+    expect(lines).toContain(`npx policyascode work floor --probe --models haiku --cwd ${dir}`);
+    expect(r.out).toContain('Not run: setup started no worker.');
+    expect(lines).toContain(`npx policyascode work up --cwd ${dir}`);
+    expect(readState(dir).workers).toBe('skipped');
+  });
+
+  it('builds at a terminal when the person says yes', async () => {
+    const dir = droidRepo();
+    const s = sink();
+    await setupCommand({ cwd: dir, io: s.io, step: 'rules', repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: scripted(), tty: true, ...seams });
+    expect(built(dir)).toEqual(expect.arrayContaining(['AGENTS.md', '.factory/hooks.json']));
+    expect(s.text()).not.toContain('Not run:');
+  });
+});
+
 describe('setup, resumable and skippable', () => {
   it('stops where the person quits and resumes at that step without asking the finished ones again', async () => {
     const dir = planned();
     const first = scripted({}, 'plan.run');
     const s1 = sink();
-    const code = await setupCommand({ cwd: dir, io: s1.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: first, ...seams });
+    const code = await setupCommand({ cwd: dir, io: s1.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: first, tty: true, ...seams });
     expect(code).toBe(0);
     expect(s1.text()).toContain('Stopped.');
     expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', roles: 'done' });
     expect(readState(dir).plan).toBeUndefined();
     const second = scripted();
     const s2 = sink();
-    await setupCommand({ cwd: dir, io: s2.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: second, ...seams });
+    await setupCommand({ cwd: dir, io: s2.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: second, tty: true, ...seams });
     expect(second.asked).not.toContain('rules.write');
     expect(second.asked).not.toContain('roles.run');
     expect(second.asked).toContain('plan.run');
@@ -166,7 +217,7 @@ describe('setup, resumable and skippable', () => {
     const r = await run(dir);
     expect(r.out).toContain('No plan found yet.');
     expect(r.out).toContain('Nothing was turned on, so nothing was read');
-    expect(readState(dir)).toMatchObject({ plan: 'skipped', page: 'skipped', rules: 'done' });
+    expect(readState(dir)).toMatchObject({ plan: 'skipped', page: 'skipped', rules: 'skipped' });
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(false);
   });
 });

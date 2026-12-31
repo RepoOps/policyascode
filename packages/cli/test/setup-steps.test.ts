@@ -45,7 +45,7 @@ const PEOPLE: Record<string, Permission> = { alice: 'admin', jo: 'write', kim: '
 async function setup(dir: string, extra: Partial<Parameters<typeof setupCommand>[0]> = {}) {
   asRepo(dir);
   const s = sink();
-  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', machine: MACHINE, work: fakeWork(), places: PLACES(), ...extra });
+  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', machine: MACHINE, work: fakeWork(), places: PLACES(), ...(extra.prompter ? { tty: true } : {}), ...extra });
   return { code, out: s.text(), err: s.errText() };
 }
 
@@ -242,9 +242,10 @@ describe('workers and models in the setup (35.5)', () => {
     const calls: string[] = [];
     const r = await setup(dir, { step: 'workers', work: fakeWork(calls) });
     expect(calls).toEqual([]);
-    expect(r.out).toContain('Not measured.');
+    expect(r.out).toContain('the fixed floor was not measured.');
+    expect(r.out).toContain('npx policyascode work floor --probe --models haiku');
     expect(existsSync(join(dir, 'openspec/factory/floor.json'))).toBe(false);
-    expect(readState(dir).workers).toBe('done');
+    expect(readState(dir).workers).toBe('skipped');
   });
 
   it('refuses a model name or a provider list it cannot read and writes nothing', async () => {
@@ -344,7 +345,8 @@ describe('the page, the offer and doctor (35.7)', () => {
     expect(connect).not.toHaveBeenCalled();
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
     expect(ok.out).toContain('Want the hosted dashboard, roles managed for you, and costs that arrive on their own?  npx promptreports   (nothing was sent)');
-    expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', level: 'done', roles: 'done', plan: 'done', value: 'done', workers: 'done', factory: 'done', costs: 'done', page: 'done', next: 'done' });
+    // an answers file is unattended: the agent files and the floor probe are left to the person, so those two steps are not done
+    expect(readState(dir)).toMatchObject({ look: 'done', rules: 'skipped', level: 'done', roles: 'done', plan: 'done', value: 'done', workers: 'skipped', factory: 'done', costs: 'done', page: 'done', next: 'done' });
     // the page carries the measures, and the costs file as typed
     const page = read(dir, 'openspec/master-plan.html');
     expect(page).toContain('Share of the open list a worker can take alone');
@@ -362,7 +364,8 @@ describe('the page, the offer and doctor (35.7)', () => {
     expect(await doctorCommand({ cwd: dir, io: s.io })).toBe(0);
     const text = s.text();
     expect(text).not.toContain('not available');
-    expect(text).toMatch(/done\s+1 look, 2 rules, 3 level, 4 roles, 5 plan, 6 value, 7 workers, 8 factory record, 9 costs, 10 page, 11 next/);
+    expect(text).toMatch(/done\s+1 look, 3 level, 4 roles, 5 plan, 6 value, 8 factory record, 9 costs, 10 page, 11 next/);
+    expect(text).toMatch(/skipped\s+2 rules \(not done\), 7 workers \(not done\)/);
     expect(text).toMatch(/full   Value: set the value/);
     expect(text).toMatch(/full   Efficiency/);
     expect(text).toMatch(/full   Costs: by vendor/);
@@ -374,7 +377,7 @@ describe('the page, the offer and doctor (35.7)', () => {
     await setup(dir, { yes: false, answers: 'a.json', noPr: true });
     const s = sink();
     await doctorCommand({ cwd: dir, io: s.io });
-    expect(s.text()).toMatch(/skipped\s+6 value \(you skipped it\), 9 costs \(you skipped it\)/);
+    expect(s.text()).toMatch(/skipped\s+2 rules \(not done\), 6 value \(not done\), 7 workers \(not done\), 9 costs \(not done\)/);
     expect(s.text()).toMatch(/empty  Costs: by vendor, per task and per outcome: step 9, costs\. Run: policyascode setup --step costs/);
   });
 });

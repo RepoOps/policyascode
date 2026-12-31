@@ -71,7 +71,8 @@ fails, and Droid blocks the call.
 ## Setup, scan and learn
 
 `init` counts Droid when the repository has `.factory/` or `droid` is on this machine, and says
-what Droid enforces. `setup` offers the droid target in a repository with `.factory/`. `scan`
+what Droid enforces. `setup` offers the droid target in a repository with `.factory/`. An unattended setup prints the `build`
+command in place of running it. `scan`
 lists the servers in `.factory/mcp.json` and `~/.factory/mcp.json` and says when a repository
 has `.factory/` and a `POLICY.md` but no Droid hook.
 

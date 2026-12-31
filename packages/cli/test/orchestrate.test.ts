@@ -353,7 +353,9 @@ describe('the first run choice (29.5)', () => {
     expect(r.code).toBe(0);
     expect(section(dir).orchestration).toEqual({ schema: 'orchestration/v1', level: 'rules' });
     expect(section(dir).work).toBeUndefined();
-    expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(true);
+    // --yes is unattended: the agent files are left for the person to build
+    expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(false);
+    expect(r.out).toContain('npx policyascode build');
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(false);
     expect(readState(dir)).toMatchObject({ level: 'done', plan: 'skipped', page: 'skipped' });
     expect(r.out).toContain('not in your choice (rules only), skipped');

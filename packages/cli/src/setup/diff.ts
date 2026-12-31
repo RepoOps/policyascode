@@ -1,5 +1,25 @@
+import { resolve } from 'node:path';
 import { setSectionInPolicy, unifiedDiff } from '../migrate/index.js';
-import type { Io } from '../commands/shared.js';
+import { POLICY_FILE, type Io } from '../commands/shared.js';
+import type { Ctx } from './ctx.js';
+
+/** A command for the person to type, with the folder and policy flags this run was given. */
+export function ownCommand(c: Ctx, args: string): string {
+  const quoted = (s: string) => (/^[A-Za-z0-9_.:/\\-]+$/.test(s) ? s : `"${s}"`);
+  const flags = [
+    ...(c.file === POLICY_FILE ? [] : ['--file', quoted(c.file)]),
+    ...(resolve(c.cwd) === process.cwd() ? [] : ['--cwd', quoted(resolve(c.cwd))]),
+    ...(c.opts.noConfig ? ['--no-config'] : []),
+    ...(c.opts.noTargetPackages ? ['--no-target-packages'] : []),
+  ];
+  return ['npx policyascode', args, ...flags].join(' ');
+}
+
+/** What an unattended setup says in place of running a build or starting an assistant or a worker. */
+export function notRun(c: Ctx, why: string, args: string): void {
+  c.io.out(`Not run: ${why} To do it, run this yourself:`);
+  c.io.out(`  ${ownCommand(c, args)}`);
+}
 
 /** The change a step will make, shown before it is written. */
 export function showChange(io: Io, rel: string, before: string | undefined, after: string): void {
