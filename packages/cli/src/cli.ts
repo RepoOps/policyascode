@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -8,10 +8,12 @@ import { diffCommand } from './commands/diff.js';
 import { initCommand } from './commands/init.js';
 import type { PullRequestOpener, RolesGithub } from './roles/github.js';
 import type { UpdateOptions } from './commands/update.js';
+import type { SetupCommandOptions } from './commands/setup.js';
 import { consoleIo, type Io } from './commands/shared.js';
 import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
 import { validateCommand } from './commands/validate.js';
+import { setupPending } from './setup/state.js';
 import { CONNECTED_MCP_NEEDS_ACCOUNT, PREVIEW_NEEDS_ACCOUNT } from './paid.js';
 
 import { VERSION } from './version.js';
@@ -62,7 +64,16 @@ Commands:
   migrate     Bring each versioned section of POLICY.md (roles, gtm, models) that is behind up to the
               version this package reads. Shows the diff, writes after a yes (or --yes), and
               git undoes it.
-  doctor      Say what is out of step: the version pin, a section that is behind, the hook entry.
+  setup       The guided setup, ten steps (look, rules, roles, plan, value, workers, factory record,
+              costs, page, next). Run with no command in a repo with no POLICY.md, in a terminal. Each
+              step shows what it will write first, can be skipped and run again, and writes only its
+              own part. It remembers where it stopped in .policyascode/setup.json. A step whose code
+              is not in this version says so and is skipped. --step <name> runs one step. --yes takes
+              every default and --answers <file> (JSON, keys such as rules.write) gives the rest, with
+              no terminal. Offline: it sends nothing.
+  doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
+              also lists each setup step as done, skipped or not started, and each panel of the master
+              plan page as full or empty with the command that fills it.
               Changes nothing.
   say "<sentence>"
               Draft a rule and tests from one sentence with your own model key
@@ -188,7 +199,7 @@ Options:
   --managed-node-windows <path>
                      build --managed: the same on Windows (default
                      C:\\Program Files\\nodejs\\node.exe)
-  --repo-only        init and scan: look only in the repo, not at the tools and settings
+  --repo-only        init, scan and setup: look only in the repo, not at the tools and settings
                      on this machine
   --include-personal init: also turn the deny and ask entries in your personal settings
                      (.claude/settings.local.json, ~/.claude/settings.json) into rules.
@@ -216,7 +227,9 @@ Options:
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
-  --yes              update and migrate: go ahead without asking
+  --yes              update and migrate: go ahead without asking. setup: take every default
+  --answers <file>   setup: a JSON file of answers by key, with no terminal (implies --yes)
+  --step <name>      setup: run only this step, even when it is done
   --bot              update: write a Dependabot or Renovate configuration instead of updating
   --bot-kind <name>  update --bot: dependabot or renovate (default: the one the repo already uses)
   --module <path>    conformance: also check the target this module exports
@@ -231,7 +244,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -240,6 +253,8 @@ export interface MainDeps {
   update?: Pick<UpdateOptions, 'fetch' | 'registry' | 'run' | 'confirm' | 'installed' | 'installKind' | 'release'>;
   github?: RolesGithub;
   pulls?: PullRequestOpener;
+  /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
+  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'today'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
   onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
 }
@@ -313,6 +328,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         go: { type: 'boolean' },
         check: { type: 'boolean' },
         yes: { type: 'boolean' },
+        answers: { type: 'string' },
+        step: { type: 'string' },
         bot: { type: 'boolean' },
         'bot-kind': { type: 'string' },
         task: { type: 'string', multiple: true },
@@ -338,7 +355,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.out(VERSION);
     return 0;
   }
-  const command = positionals[0] ?? 'init';
+  // With no command, an unconfigured repo (or a setup that stopped part way) gets the guided setup when someone is at a
+  // terminal or asked for the no terminal form; every other case is init, as before.
+  const interactive = deps.setup?.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const cwdForSetup = resolve(values.cwd ?? process.cwd());
+  const wantsSetup =
+    positionals.length === 0 && !values.file && !values['from-org'] && !values['include-personal'] && !values.quiet &&
+    (interactive || values.yes || values.answers !== undefined || deps.setup?.prompter !== undefined) &&
+    (!existsSync(resolve(cwdForSetup, 'POLICY.md')) || setupPending(cwdForSetup));
+  const command = positionals[0] ?? (wantsSetup ? 'setup' : 'init');
   if (values.help || command === 'help') {
     io.out(HELP);
     return 0;
@@ -369,8 +394,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --check works with update');
     return 1;
   }
-  if (values.yes && command !== 'update' && command !== 'migrate') {
-    io.err('error: --yes works with update and migrate');
+  if (values.yes && command !== 'update' && command !== 'migrate' && command !== 'setup') {
+    io.err('error: --yes works with update and migrate, and with setup');
     return 1;
   }
   if ((values.bot || values['bot-kind'] !== undefined) && command !== 'update') {
@@ -422,8 +447,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: build --managed writes the Claude Code and Codex managed files only; --target, --hook-command, --hook-fail-open and --cursor-hook do not apply');
     return 1;
   }
-  if (values['repo-only'] && command !== 'init' && command !== 'scan') {
-    io.err('error: --repo-only works with init and scan');
+  if ((values.answers !== undefined || values.step !== undefined) && command !== 'setup') {
+    io.err('error: --answers and --step work with setup');
+    return 1;
+  }
+  if (values['repo-only'] && command !== 'init' && command !== 'scan' && command !== 'setup') {
+    io.err('error: --repo-only works with init, scan and setup');
     return 1;
   }
   if (values['include-personal'] && (command !== 'init' || values['from-org'])) {
@@ -608,6 +637,14 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     case 'sandbox': {
       const { sandboxCommand } = await import('./commands/sandbox.js');
       return sandboxCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write) });
+    }
+    case 'setup': {
+      const { setupCommand } = await import('./commands/setup.js');
+      return setupCommand({
+        ...opts, yes: Boolean(values.yes), repoOnly: Boolean(values['repo-only']), 
+        ...(values['no-pr'] ? { noPr: true } : {}), ...(values.answers !== undefined ? { answers: values.answers } : {}), ...(values.step !== undefined ? { step: values.step } : {}),
+        ...(deps.github ? { github: deps.github } : {}), ...(deps.pulls ? { pulls: deps.pulls } : {}), ...(deps.setup ?? {}),
+      });
     }
     case 'roles': {
       const sub = positionals[1] ?? 'list';

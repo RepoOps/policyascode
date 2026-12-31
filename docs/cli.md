@@ -640,13 +640,52 @@ policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
 
 Brings each versioned section of `POLICY.md` up to the version this package reads. A section with a `schema` field (`roles/v1`, `gtm/v1`) has a version. A minor release never breaks a policy; a major release that changes a section ships a migration for it. `migrate` lists the sections that are behind, prints the diff of what it would write, and writes only after a yes or `--yes`. It changes the sections that are behind and nothing else in the file, and `git checkout -- POLICY.md` undoes it. It makes no network call. A section that is newer than the package reads is left alone with a note to run `update`, and a section that is behind with no migration between the versions is an error that says to edit it by hand. This release ships no migration, because no section has had a major change.
 
+## setup
+
+```
+policyascode setup [--step <name>] [--yes] [--answers <file>] [--no-pr] [--repo-only] [--cwd <dir>]
+npx policyascode            (in a repo with no POLICY.md, at a terminal)
+```
+
+The guided setup. It has ten steps, in this order:
+
+| Step | What it does | Built |
+|---|---|---|
+| 1 `look` | Finds the repo, the GitHub sign in and permission, any POLICY.md and `openspec/`. Writes nothing. | yes |
+| 2 `rules` | Writes POLICY.md from the repo (the code of `init`), then the agent files (the code of `build`). An existing POLICY.md is left as it is. | yes |
+| 3 `roles` | Prints who holds each role and offers a role to each member of the repo who has none, through `roles assign`. | yes |
+| 4 `plan` | Reads the plan in `openspec/changes`. Building a plan from repos and issues is not in this version. | reads only |
+| 5 `value` | Names the outcomes and sets weights. | not in this version |
+| 6 `workers` | Sizes the workers, the time budget, the models and the context limits. | not in this version |
+| 7 `factory` | Turns on the run record, the measures and the tuner. | not in this version |
+| 8 `costs` | Enters each vendor bill. | not in this version |
+| 9 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
+| 10 `next` | Says what to do first and offers `npx promptreports`. Sends nothing. | yes |
+
+Each step shows the change it will write before it writes it, and asks to go ahead. A step can be skipped and run again, and it writes only its own part. The setup keeps `.policyascode/setup.json` with each step as `done` or `skipped` (no date and no name), so a run that stops (answer `q`, or end the input) picks up at the step it stopped on, and a second run on a finished repo prints `done` for each step and changes nothing. A step that depends on code that is not in this version says so, is recorded as skipped, and is offered again once the version has it. `--step <name>` runs one step even when it is done.
+
+With no command, `policyascode` starts the setup when there is no POLICY.md (or a setup stopped part way) and you are at a terminal. In any other case a bare run is `init`, as before.
+
+**No terminal.** `--yes` takes the default for every question. `--answers <file>` is a JSON file that gives the rest and implies `--yes`; a key it leaves out takes its default. Keys are the ones the steps ask, written dotted or nested:
+
+```json
+{
+  "rules": { "write": true, "build": true },
+  "roles": { "assign": { "jo": "approver" }, "pull_request": false },
+  "page": { "open": false },
+  "costs": { "run": false }
+}
+```
+
+The keys are `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own; the GitHub reads are the ones `roles` already makes through `gh`.
+
 ## doctor
 
 ```
 policyascode doctor [--file <path>] [--cwd <dir>]
 ```
 
-Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
+Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. It then lists the [guided setup](#setup): each step as done, skipped or not started (a step the repo already shows done counts as done), and each panel of the master plan page as full or empty. An empty panel names the step that fills it and the command to run, such as `policyascode setup --step value`; a step whose code is not in this version says so, and the panels only the hosted dashboard fills name `npx promptreports`. An empty panel is information, not a failure, and does not change the exit code. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
 
 ## sandbox
 
