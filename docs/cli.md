@@ -704,6 +704,38 @@ Brings each versioned section of `POLICY.md` up to the version this package read
 
 `migrate` also carries the master plan layout, `openspec/master-plan.layout.json`, forward to the renderer this package has, when the file exists. A layout file is made for one renderer version (its `rendererVersion`). For each panel that arrived in a later version, `migrate` adds it at the end of the layout, marked `"new": true` (the page shows a New mark beside its title), hidden unless you pass `--new-panels visible` or answer yes when it asks whether to show them; `--yes` alone adds them hidden. A panel held under a former id is renamed to its current id, in the same place, with its title and options. It never moves, hides, shows or removes a panel, and never changes a title, an option, a note or the look. A panel you removed from the layout earlier is not added again, because it arrived before your file was made; the footer of the page still offers it. It prints the diff of the file and writes after a yes, like the sections of `POLICY.md`, and `git checkout` undoes it. `plan layout seen <panel>` clears the New mark.
 
+## sources
+
+```sh
+policyascode sources                      # list what is there and choose, in a terminal
+policyascode sources list
+policyascode sources add bookly.example   # a path, owner/name, web address or connector:ci
+policyascode sources on 2 Downloads/client-feedback.csv
+policyascode sources off 2
+policyascode sources remove 3
+policyascode sources --answers answers.json
+```
+
+What your plan is built from. `sources` lists names only and opens no file, page or record: the
+project, the folders and repos beside it, its docs, package and deploy files, the GitHub remote,
+and, in your user folder, the entries of `Documents`, `Downloads`, `Design`, `Desktop`, `Code` and
+`Projects` whose names look like notes, invoices, designs, strategy or data exports. It also offers
+the Claude Code and Codex session logs and connectors. Everything is off until you say yes.
+
+In the terminal, type numbers to turn sources on or off, `add <path or address>`,
+`remove <number>`, `product <number> <name>`, `why <number>` or `done`. An answers file holds
+`{ "sources": { "add": [], "on": [], "off": [], "remove": [] } }`; a source is named by its number,
+its name or its stored place, and a name two sources share turns neither on.
+
+The answers are kept in `openspec/sources.json`. It holds places and yes or no, never a
+credential: a web address keeps no user name, query or fragment. A second run changes nothing, a
+new item is added as off, and a removed one is not offered again.
+
+Never listed or added: `.env` files, keys, certificates, password stores, files and folders named
+like a secret, what git ignores, links, network paths, and anything outside your user folder, the
+project and the folder beside it. A website named inside a file is not found here, because no file
+is opened.
+
 ## setup
 
 ```

@@ -35,6 +35,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `update --bot` | Existing Dependabot or Renovate files | `.github/dependabot.yml` or `renovate.json` | Nothing |
 | `migrate` | `POLICY.md` | `POLICY.md`, only after a yes or `--yes` | Nothing |
 | `doctor` | `POLICY.md`, `.claude/settings.json` | Nothing | Nothing |
+| `sources` | Names of files and folders in the project, beside it and in the usual folders of your user folder, `git remote` and `git check-ignore`, and `openspec/sources.json`. It opens no other file. | `openspec/sources.json` | Nothing |
 | `say` | Your sentence, and `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | `POLICY.md`, only with `--write` | The sentence and the rule field definitions, to the provider whose key you set |
 | `hook claude-code`, `hook codex`, `hook cursor` | One tool call from Claude Code, Codex or Cursor on standard input, `POLICY.md` and its `extends` chain, `.git/HEAD`, the folders on the way to a path, a folder's contents when a command deletes it, and a patch file named to `git apply`. It runs git to check commands that could change a protected file. With refusal reporting on, at the end of a turn: the last 20 MB of the session transcript and `~/.policyascode/config.json`. | Nothing | Nothing; its answer goes back to the tool. With `POLICYASCODE_REPORT_REFUSALS=1`, `hook claude-code` also sends each refusal's action key, rule id and policy digest to PromptCompute |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
