@@ -346,7 +346,7 @@ async function plan(c: Ctx): Promise<Outcome> {
         // written after the last question, so a run that stops part way asks again
         applyKept(root, kept, c.io);
       }
-      applyInterview(root, answers, c.io.out);
+      await applyInterview(root, answers, c.opts.prompter, c.io.out);
       tasks = readPlan(root);
       if (tasks.length === 0) {
         c.io.out('The plan has no accepted task yet, so the value and the ranking wait. Review the proposals, or add a source, then: policyascode setup --step plan');

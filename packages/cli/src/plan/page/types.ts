@@ -244,6 +244,8 @@ export interface PlanData {
   sources?: SourceRow[];
   /** The setup interview, by question. Present only when the plan has an openspec/interview.json. */
   interview?: { label: string; answer: string | null }[];
+  /** Launch tasks and weights or dates the answers hold that are not written into the plan. */
+  interviewPending?: { tasks: number; weights: number };
   /** The strategy and owner parts a person kept from a draft. */
   strategy?: { title: string; lines: string[]; horizons: string[]; from: string }[];
   /** Who is working on what at build time. Present only when the build took a snapshot (`plan page --claims`). */
