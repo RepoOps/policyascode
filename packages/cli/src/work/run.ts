@@ -360,7 +360,8 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
   const taskCap = o.models?.ceilings.task_usd ?? null;
   const store = storeOf(o);
   const got = store.acquire(ref, { holder: `worker-${deps.pid}`, pid: deps.pid, ttlMinutes: o.budgetMinutes + 20, now: deps.now });
-  if (!got.ok && got.holder.holder !== `worker-${deps.pid}`) return { ...base, outcome: 'lease-lost', detail: `held by ${got.holder.holder}` };
+  // a paused worker comes back to the task it still holds
+  if (!got.ok && !(resume && got.holder.holder === `worker-${deps.pid}`)) return { ...base, outcome: 'lease-lost', detail: `held by ${got.holder.holder}` };
   let keepLease = false;
   try {
     mkdirSync(o.workersDir, { recursive: true });
