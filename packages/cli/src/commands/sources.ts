@@ -104,7 +104,7 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
     try {
       if (opts.sub === 'interview') applyInterview(root, await interview(root, prompter), io.out);
       else {
-        const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources);
+        const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources, file.removed);
         if (!readings.length) { io.out('No source is on, so there is nothing to draft from. Run: policyascode sources'); return 0; }
         applyKept(root, await draftFlow({ root, prompter, io, readings, answers: readInterview(root) ?? {}, assistant: false, again: 'policyascode sources draft' }), io);
       }
@@ -123,7 +123,7 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
     return 0;
   }
   if (opts.sub === 'read') {
-    const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources);
+    const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources, file.removed);
     if (!readings.length) io.out('No source is on, so nothing was read. Run: policyascode sources');
     for (const r of readings) {
       io.out(`${sourceName(r.source)}: ${r.figures.map((f) => `${f.name} ${f.value}`).join('; ') || 'nothing read'}`);

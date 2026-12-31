@@ -41,7 +41,7 @@ export { showChange } from './diff.js';
 
 export type { SetupOptions } from './ctx.js';
 
-const indent = (io: Io, pad: string): Io => ({ out: (l) => io.out(l === '' ? '' : pad + l), err: (l) => io.err(pad + l) });
+const indent = (io: Io, pad: string, whole: boolean): Io => ({ whole, out: (l) => io.out(l === '' ? '' : pad + l), err: (l) => io.err(pad + l) });
 
 async function look(c: Ctx): Promise<Outcome> {
   const login = c.github.currentLogin(c.cwd);
@@ -71,6 +71,11 @@ async function rules(c: Ctx): Promise<Outcome> {
     if (initCommand(base) !== 0) return 'skipped';
   }
   // The agent files: show what would change, then write them. A second run finds nothing to write.
+  // An assistant's setup runs this step once for each later answer, so a no is said in one line and the files are not shown again.
+  if (/^(n|no|false)$/i.test(prompter.said?.('rules.build')?.trim() ?? '')) {
+    c.io.out('You said no to the agent files, so none is written. To write them yourself: policyascode build');
+    return 'skipped';
+  }
   const quiet = { ...c.opts, io: c.io, exitCode: false };
   const probe: string[] = [];
   const diffOpts = { ...quiet, io: { out: (l: string) => probe.push(l), err: c.io.err } };
@@ -306,7 +311,8 @@ async function plan(c: Ctx): Promise<Outcome> {
         for (const l of buildLines(built)) c.io.out(l);
         const kept = await draftFlow({ root, prompter: c.opts.prompter, io: c.io, readings: built.readings, answers, assistant: c.opts.assistant ?? false, again: 'policyascode setup --step plan' });
         const fresh = built.proposed;
-        for (const f of built.files.filter((x) => fresh.includes(x))) showChange(c.io, f, undefined, readFileSync(join(root, f), 'utf8'));
+        // an assistant is shown every proposal it is about to ask about, also one written on an earlier answer
+        for (const f of c.opts.assistant ? fresh : built.files.filter((x) => fresh.includes(x))) showChange(c.io, f, undefined, readFileSync(join(root, f), 'utf8'));
         if (fresh.length && (await c.opts.prompter.confirm('plan.accept', 'Accept all of them as the plan now? Say no to review them first.', false))) {
           for (const f of fresh) {
             const file = join(root, f);
@@ -492,7 +498,7 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
       if (opts.step !== undefined && opts.step !== s.id) continue;
       const label = `[${s.n}/${total}] ${s.label.padEnd(14)}`;
       const line = (text: string) => opts.io.out(`${label} ${text}`);
-      const io = indent(opts.io, ' '.repeat(label.length + 1));
+      const io = indent(opts.io, ' '.repeat(label.length + 1), opts.assistant ?? false);
       const forced = opts.step === s.id;
       if (!forced && state[s.id] === 'done') {
         line('done');

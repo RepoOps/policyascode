@@ -10,6 +10,8 @@ import type { MergedPolicy } from '../types.js';
 export const POLICY_FILE = 'POLICY.md';
 
 export interface Io {
+  /** A change is shown whole: an assistant has to show the person all of it before the write. */
+  whole?: boolean;
   out: (line: string) => void;
   err: (line: string) => void;
 }

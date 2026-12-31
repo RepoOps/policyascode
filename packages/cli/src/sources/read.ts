@@ -4,14 +4,15 @@ import { readTelemetry } from '../plan/build/connectors/index.js';
 import { realGh } from '../plan/build/gh.js';
 import type { Env, Fetchers, GhApi, IntakeLine, Proposal } from '../plan/build/types.js';
 import { textOf } from '../plan/page/source.js';
+import { PROPOSAL_MARK } from '../plan/tasks.js';
 import { redact } from '../redact.js';
 import type { Behavior, Bill, SiteFacts } from '../plan/page/types.js';
 import { behaviorOf, LOG_DAYS, siteFacts } from './details.js';
 import type { FactorySource } from '../work/section.js';
 import { parseCsv } from './csv.js';
-import { checkPath, list, type Entry, type Places } from './places.js';
+import { checkPath, inside, list, type Entry, type Places } from './places.js';
 import { publicUrl } from './safe.js';
-import { sourceName, type Source } from './types.js';
+import { sourceId, sourceName, type Source } from './types.js';
 import { crawl, PAGE_LIMIT, type WebProvider } from './web.js';
 
 // The readers (wp-201 43.4). Only a source that is on is read, and no call is made for one that is off. What a reader returns is data:
@@ -60,13 +61,42 @@ const LOCKS = /^(package-lock\.json|.*\.lock|pnpm-lock\.yaml)$/i;
 
 const empty = (source: Source): Reading => ({ source, docs: [], items: [], figures: [], proposals: [], lines: [], websites: [], notes: [] });
 
-function walk(p: Places, dir: string, depth: number, out: Entry[]): void {
+/** True for an entry a walk passes over. */
+type Skip = (e: Entry) => boolean;
+
+function walk(p: Places, dir: string, depth: number, out: Entry[], skip: Skip): void {
   if (depth > MAX_DEPTH) return;
   for (const e of list(p, dir)) {
     if (out.length >= MAX_FILES) return;
-    if (e.dir) walk(p, e.path, depth + 1, out);
+    if (skip(e)) continue;
+    if (e.dir) walk(p, e.path, depth + 1, out, skip);
     else out.push(e);
   }
+}
+
+/** What the package writes under openspec: the record of the setup, never something to build the plan from. */
+const OWN_FILES = /(^|\/)openspec\/((sources|sources-read|interview|strategy|value|costs|master-plan\.layout)\.json$|factory(\/|$))/;
+
+/**
+ * What a folder or repo source passes over: a file or folder that is listed as a source of its own (so a no to it holds), the files
+ * the package writes, and the plan of this project, which is already in the plan.
+ */
+function passOver(p: Places, apart: ReadonlySet<string>): Skip {
+  const plan = checkPath(p, './openspec/changes');
+  return (e) => apart.has(e.path) || OWN_FILES.test(e.path.split(sep).join('/')) || (!e.dir && e.name === 'tasks.md' && 'path' in plan && inside(plan.path, e.path));
+}
+
+/** The real paths of the sources that name a file or folder, on, off or removed. */
+function ownPaths(p: Places, ids: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  for (const id of ids) {
+    const kind = id.slice(0, id.indexOf(':'));
+    const at = id.slice(kind.length + 1);
+    if (kind === 'website' || kind === 'connector' || kind === 'logs' || at.startsWith('github:')) continue;
+    const checked = checkPath(p, at);
+    if ('path' in checked) out.add(checked.path);
+  }
+  return out;
 }
 
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -75,7 +105,8 @@ function addDoc(r: Reading, ref: string, path: string, size: number): void {
   if (size > MAX_SIZE) { r.notes.push(`${ref}: larger than 200 KB, not read`); return; }
   let text: string | null;
   try { text = textOf(readFileSync(path)); } catch { text = null; }
-  if (text === null) return;
+  // a proposal of an earlier run, here or in another project, is not a source of new ones
+  if (text === null || text.startsWith(PROPOSAL_MARK)) return;
   r.docs.push({ ref, text: redact(text) });
   const site = (v: unknown) => {
     const u = typeof v === 'string' && v.trim() ? publicUrl(v.trim()) : null;
@@ -137,7 +168,7 @@ export function exportItems(ref: string, text: string): { items: Item[]; rows: n
   return { items, rows: rows.length };
 }
 
-function readPath(d: ReadDeps, s: Source, r: Reading): void {
+function readPath(d: ReadDeps, s: Source, r: Reading, skip: Skip): void {
   const checked = checkPath(d.places, s.at);
   if ('problem' in checked) { r.notes.push(`${sourceName(s)}: ${checked.problem}, so it was not read`); return; }
   const root = checked.path;
@@ -152,10 +183,11 @@ function readPath(d: ReadDeps, s: Source, r: Reading): void {
     const files: Entry[] = [];
     if (s.kind === 'repo') {
       for (const e of list(d.places, root)) {
+        if (skip(e)) continue;
         if (!e.dir && REPO_FILES.test(e.name)) files.push(e);
-        else if (e.dir && REPO_PARTS.includes(e.name.toLowerCase())) walk(d.places, e.path, 1, files);
+        else if (e.dir && REPO_PARTS.includes(e.name.toLowerCase())) walk(d.places, e.path, 1, files, skip);
       }
-    } else walk(d.places, root, 1, files);
+    } else walk(d.places, root, 1, files, skip);
     if (s.kind === 'designs') {
       // names and dates only: a screen is never opened
       for (const f of files) r.docs.push({ ref: ref(f.path), text: `changed ${day(f.mtimeMs)}` });
@@ -236,8 +268,13 @@ function readLogs(d: ReadDeps, s: Source, r: Reading): void {
   r.figures.push({ name: 'Sessions read', value: String(got.sessions) }, { name: 'Tool calls', value: String(got.calls) }, { name: 'Ran without asking', value: String(got.own) }, { name: 'You said yes', value: String(got.approved) }, { name: 'You said no', value: String(got.rejected) });
 }
 
-/** Reads every source that is on. A source that is off is not touched: no file, no process, no request. */
-export async function readSources(d: ReadDeps, sources: readonly Source[]): Promise<Reading[]> {
+/**
+ * Reads every source that is on. A source that is off is not touched: no file, no process, no request, not even through a folder or
+ * repo that holds it. `removed` are the ids a person took off the list, which are passed over the same way.
+ */
+export async function readSources(d: ReadDeps, sources: readonly Source[], removed: readonly string[] = []): Promise<Reading[]> {
+  const apart = ownPaths(d.places, [...sources.map(sourceId), ...removed]);
+  const skip = passOver(d.places, apart);
   const on = sources.filter((s) => s.on);
   const repos = on.filter((s) => s.at.startsWith('github:')).map((s) => s.at.slice(7));
   const out: Reading[] = [];
@@ -248,7 +285,7 @@ export async function readSources(d: ReadDeps, sources: readonly Source[]): Prom
       else if (s.kind === 'connector') await readConnector(d, s, r, repos);
       else if (s.at.startsWith('github:')) readGitHub(d, s, r);
       else if (s.kind === 'logs') readLogs(d, s, r);
-      else readPath(d, s, r);
+      else readPath(d, s, r, skip);
     } catch (e) {
       r.notes.push(`${sourceName(s)}: ${(e as Error).message.slice(0, 120)}`);
     }

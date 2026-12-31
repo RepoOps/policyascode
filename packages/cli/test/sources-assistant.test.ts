@@ -100,6 +100,12 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(existsSync(join(x.root, '.claude/settings.json'))).toBe(true);
     expect(read(x.root, REQUEST_PATH)).toContain(HOSTILE);
     expect(read(x.root, '.policyascode/draft/.gitignore')).toBe('*\n');
+    // one more run reads what is on again and offers nothing twice, its own proposals and task files included
+    const tasks = () => readdirSync(join(x.root, 'openspec/changes')).sort().map((c) => read(x.root, `openspec/changes/${c}/tasks.md`)).join('');
+    const before = tasks();
+    expect((await x.run('setup', '--assistant', '--repo-only', '--step', 'plan')).code).toBe(0);
+    expect(tasks()).toBe(before);
+    expect(before).not.toContain('this project/openspec/changes');
     // no worker without a yes
     expect((await x.run('work', 'up')).text).toContain('nobody has said yes to starting workers');
     expect((await x.run('work', 'run', '--go')).code).toBe(1);
@@ -108,7 +114,7 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
   it('refuses an answer that was not asked for, and writes nothing without a yes', async () => {
     const x = project();
     const first = await x.setup();
-    expect(first.text).toContain('Claude Code: the flow is tested with a scripted stand-in');
+    expect(first.text).toContain('Claude Code: tested with the model itself');
     expect(existsSync(join(x.root, 'POLICY.md'))).toBe(false);
     for (const early of ['rules.build=yes', 'plan.accept=yes', 'sources.review=1']) {
       const r = await x.setup(early);
@@ -117,6 +123,20 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect((await x.setup('rules.write=maybe')).text).toContain('takes yes or no');
     expect((await x.run('setup', '--assistant', '--yes')).code).toBe(1);
     expect((await x.run('setup', '--answer', 'a=b')).code).toBe(1);
+  });
+
+  it('shows each new file whole, and after a no to the agent files does not show them again', async () => {
+    const x = project();
+    let r = await x.setup();
+    expect(r.text).toContain('Once they have answered this question, run:');
+    expect(r.text).not.toContain('more lines');
+    expect(r.text).toContain('+## Git and shell');
+    r = await x.setup('rules.write=yes');
+    expect(r.text).toContain('+++ b/CLAUDE.md');
+    r = await x.setup('rules.build=no');
+    r = await x.setup('level.choice=2');
+    expect(r.text).toContain('You said no to the agent files');
+    expect(r.text).not.toContain('CLAUDE.md\n');
   });
 
   it('refuses a source, a task or a hook that appeared outside the questions', async () => {

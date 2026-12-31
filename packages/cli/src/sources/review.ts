@@ -134,6 +134,7 @@ export async function reviewSources(o: ReviewOptions): Promise<Reviewed> {
   io.out('');
   if (file.sources.length === 0) io.out('No project files were found here. Add a folder, repo or website, or build from a blank plan.');
   for (const l of listLines(file.sources)) io.out(l);
+  if (file.sources.length) io.out('A file or folder that has its own line is read only when that line is on, also when a folder or project that is on holds it.');
   if (!first && fresh.length) io.out(`${fresh.length} new item${fresh.length === 1 ? ' is' : 's are'} off until you turn ${fresh.length === 1 ? 'it' : 'them'} on: ${fresh.map(sourceName).join(', ')}.`);
   io.out('');
   if (o.answers) applyAnswers(p, file, o.answers, (s) => io.out(s));

@@ -60,6 +60,16 @@ describe('discovery', () => {
     expect(found.tools).toEqual(['Claude Code']);
   });
 
+  it('lists a notes folder and a feedback export inside the project', () => {
+    const w = ws();
+    put(w.root, 'notes/strategy.md');
+    put(w.root, 'feedback.csv', 'request\nx\n');
+    put(w.root, 'data.csv', 'a\n1\n');
+    const found = discover(w.places, { env: {} }).sources.map((s) => `${s.kind} ${s.at}`);
+    expect(found).toEqual(expect.arrayContaining(['folder ./notes', 'export ./feedback.csv']));
+    expect(found.join()).not.toContain('data.csv');
+  });
+
   it('opens no file, and never lists a secret, a key or an ignored file', async () => {
     const w = ws();
     opened.length = 0;

@@ -7,8 +7,9 @@ export function showChange(io: Io, rel: string, before: string | undefined, afte
     const lines = after.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
     io.out(`--- /dev/null`);
     io.out(`+++ ${rel} (new file, ${lines.length} lines)`);
-    for (const l of lines.slice(0, 12)) io.out(`+${l}`);
-    if (lines.length > 12) io.out(`... and ${lines.length - 12} more lines`);
+    const shown = io.whole ? lines.length : 12;
+    for (const l of lines.slice(0, shown)) io.out(`+${l}`);
+    if (lines.length > shown) io.out(`... and ${lines.length - shown} more lines`);
     return;
   }
   const d = unifiedDiff(before, after, rel);

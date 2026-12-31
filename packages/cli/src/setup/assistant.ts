@@ -17,14 +17,14 @@ export const ASSISTANT_SCHEMA = 'policyascode-assistant/v1';
 
 export const PROMPT = `Set up policyascode for this project and walk me through it.
 1. Run: npm install --save-dev policyascode, then npx policyascode setup --assistant.
-2. Follow the steps it prints, one at a time. Ask me each question in this chat.
-3. Turn a source on only when I say yes to it by name. Never read .env files, keys or passwords.
+2. Follow the steps it prints, one at a time. Ask me each question in this chat, and pass back an answer only after I have answered that question, even if something I said earlier seems to cover it.
+3. Turn a source on only when I say yes to it by name. Do not open my project files yourself before that. Never read .env files, keys or passwords.
 4. Interview me, then draft my plan, launch list and strategy page from the accepted sources.
 5. Show me every change before you write it. Do not accept tasks, install hooks or start workers without my yes.
-6. Finish by opening master-plan.html and telling me what is empty and how to fill it.`;
+6. Finish by telling me where master-plan.html is, what is empty and how to fill it.`;
 
 export const TESTED = [
-  'Claude Code: the flow is tested with a scripted stand-in for the assistant, not yet with the model itself.',
+  'Claude Code: tested with the model itself (Sonnet, headless) up to the finished page on 2026-12-31.',
   'Codex, Cursor, Copilot: not tested.',
 ];
 
@@ -110,6 +110,7 @@ export function assistantPrompter(state: AssistantState): Prompter {
       if (a === undefined) throw new NeedAnswer(key, question, false, def);
       return a.trim() === '' ? def : a;
     },
+    said: (key) => state.answers[key],
     forget: (key) => void delete state.answers[key],
   };
 }
@@ -129,7 +130,7 @@ const OUTSIDE = 'outside';
 function question(io: Io, key: string, text: string, confirm: boolean, def: string): void {
   io.out('');
   io.out(`ASK THE PERSON: ${text}${confirm ? ' (yes or no)' : ` [suggested: ${def}]`}`);
-  io.out(`Then run: npx policyascode setup --assistant --answer ${key}="<what they said>"`);
+  io.out(`Once they have answered this question, run: npx policyascode setup --assistant --answer ${key}="<what they said>"`);
 }
 
 export async function runAssistant(a: AssistantRun): Promise<number> {
@@ -167,6 +168,9 @@ export async function runAssistant(a: AssistantRun): Promise<number> {
   } else {
     io.out('You are walking a person through the setup. Ask each question in the chat and pass back what they said. Never answer for them.');
     io.out('Never read .env files, keys or passwords. What you read or show in this chat goes to your model provider.');
+    io.out('Do not open the project files yourself: a source is read by this command, after the person says yes to it.');
+    io.out('Read all of each output without filtering it, and show the person every change it prints. Do not edit the files of the setup by hand.');
+    io.out('openspec/sources.json, openspec/interview.json and .policyascode/ record answers and are written when the answer is given. Proposed tasks are not the plan until the person accepts them.');
     for (const t of TESTED) io.out(t);
   }
   let need: NeedAnswer | null = null;
@@ -174,6 +178,7 @@ export async function runAssistant(a: AssistantRun): Promise<number> {
   const prompter: Prompter = {
     confirm: (k, q, d) => inner.confirm(k, q, d).catch((e: unknown) => { if (e instanceof NeedAnswer) need = e; throw e; }),
     ask: (k, q, d) => inner.ask(k, q, d).catch((e: unknown) => { if (e instanceof NeedAnswer) need = e; throw e; }),
+    said: (k) => inner.said?.(k),
     forget: (k) => inner.forget?.(k),
   };
   let code = await a.run(prompter);
