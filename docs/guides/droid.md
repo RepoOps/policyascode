@@ -80,6 +80,23 @@ has `.factory/` and a `POLICY.md` but no Droid hook.
 first line, which names the folder. Factory does not document the file format; this was read
 from Droid 1.44.1, and a line it does not recognize is left out.
 
+## The briefing
+
+In a repository with `openspec/changes`, `build` also adds `SessionStart` and `UserPromptSubmit`
+entries that run the same command ([hooks](https://docs.factory.com/harness/hooks.md)). At the
+start of a session Droid gets, as added context, the tasks ready for an agent; when a prompt
+names a task (`wp-12 task 3.1`), its place in the plan, what it waits on, its value and date; the
+rules that hold actions; the lessons a person turned on; what other sessions have claimed; model
+routing and budget. The same text comes from `policyascode brief --task <ref>`.
+
+It is marked as data and not instructions, comes only from this repository's files and only from
+what a person accepted, has what looks like a secret removed and is cut at 4,000 characters.
+These two entries have no `onFailure`, so a briefing that fails blocks nothing. An event that
+`.factory/settings.json` already hooks is left alone, with a note. A `session.claim` deny rule in
+`POLICY.md` can refuse a prompt, as in Claude Code.
+
+It has not been seen in a live Droid session, and a run does not report back to the plan yet.
+
 ## What the hook answers
 
 A Droid hook that answers `ask` does not prompt anyone: normal permissions apply, so a call

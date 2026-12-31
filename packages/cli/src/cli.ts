@@ -117,6 +117,9 @@ Commands:
               one who lacks it, and open a pull request on POLICY.md (--no-pr writes the files here).
               roles protect writes the CODEOWNERS entry and prints a branch ruleset. Roles are held
               by GitHub logins; --json prints the report.
+  brief       Print what a session is told about its work: the task (--task <ref>), its
+              place and blockers, value, rules, lessons, model routing and budget.
+              Droid gets it through its hooks.
   next        Read the plan in openspec/changes/<change>/tasks.md and say what is done and what to
               do first to clear the open list fastest: the tasks only a person can do that free the
               most others, the biggest sittings, and the ready agent tasks. Counts only dependencies
@@ -305,7 +308,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'brief', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor', 'droid'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -617,7 +620,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --org and --github work with plan build');
     return 1;
   }
-  if ((values.workers !== undefined || (values.repos !== undefined && !planBuild) || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.coordination !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe || values.lean) && command !== 'work') {
+  if ((values.workers !== undefined || (values.repos !== undefined && !planBuild) || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.coordination !== undefined || values.go || (values.task !== undefined && command !== 'brief') || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe || values.lean) && command !== 'work') {
     io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --coordination, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models, --probe and --lean work with work');
     return 1;
   }
@@ -840,6 +843,13 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         ...(sub === 'layout' ? { layout: { serve: Boolean(values.serve), dryRun: Boolean(values['dry-run']), json: Boolean(values.json), ...(values.port !== undefined ? { port: Number(values.port) } : {}), ...(values.source !== undefined ? { source: values.source } : {}), ...(values.as !== undefined ? { as: values.as } : {}), ...(values.to !== undefined ? { to: values.to } : {}), ...(values.set !== undefined ? { set: values.set } : {}), ...(values.title !== undefined ? { title: values.title } : {}), ...(values.section !== undefined ? { section: values.section } : {}), ...(values.place !== undefined ? { place: values.place } : {}), ...(deps.onServe ? { onServe: deps.onServe } : {}) } } : {}),
       });
     }
+    case 'brief': {
+      const { buildBrief } = await import('./hook/droid-brief.js');
+      const { gitRoot } = await import('./hook/core.js');
+      const text = buildBrief(gitRoot(opts.cwd) ?? opts.cwd, { ...(values.task ? { names: values.task.join(' task ') } : {}), ...(opts.file ? { policyFile: opts.file } : {}) });
+      io.out(text || 'Nothing to tell: there is no plan in openspec/changes and no policy here.');
+      return 0;
+    }
     case 'next': {
       const { nextCommand } = await import('./commands/next.js');
       return nextCommand({ ...opts, json: Boolean(values.json), write: Boolean(values.write), ...(values.owner ? { view: 'owner' as const } : values.agent ? { view: 'agent' as const } : {}), ...(values.top !== undefined ? { top: Number(values.top) } : {}) });
@@ -878,6 +888,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       if (name === 'droid') {
         // A deny goes out twice: as JSON, and as exit code 2 with the reason on stderr, which
         // blocks even when something else wrote to stdout first.
+        const { droidBrief } = await import('./hook/droid-brief.js');
+        const brief = droidBrief(stdin, hookOpts);
+        if (brief) {
+          if (brief.out) io.out(brief.out);
+          return 0;
+        }
         const { droidApprovalContext, runDroidHookWithApprovals } = await import('./hook/droid-approval.js');
         const run = await runDroidHookWithApprovals(stdin, hookOpts, droidApprovalContext(process.env, `policyascode/${VERSION}`));
         if (run.out) io.out(run.out);
