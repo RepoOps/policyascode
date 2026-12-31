@@ -48,7 +48,7 @@ export interface RouteNote {
   effort: string | null;
   provider: string;
   /** floor, route, default, or assistant (no model was chosen: the assistant used its own). */
-  source: 'floor' | 'route' | 'default' | 'assistant';
+  source: 'floor' | 'route' | 'default' | 'assistant' | 'learned' | 'explore';
 }
 
 export interface RunRecord {
@@ -94,6 +94,16 @@ export interface RunRecord {
   adapter: string | null;
   /** The routing choice for the run, or null when none was recorded. */
   route: RouteNote | null;
+  /** The phases the task ran in (plan, execute, verify), each with its model and cost. Left out for a run of one session. */
+  phases?: { phase: string; model: string | null; effort: string | null; sessions: number; costUsd: number | null; turns: number | null }[];
+  /** Fresh sessions started after a context limit was passed. Left out when there were none. */
+  restarts?: number;
+  /** The context measures of the last execute session. Left out when no stream was read. */
+  context?: { turns: number; peakContextTokens: number; cacheHitRate: number | null; floorTokens: number | null; costPerTurn: number | null; unusedShare: number | null; repeatedReads: number };
+  /** True when the task was too large for the sessions it got and was left for a person to split. */
+  needsSplit?: boolean;
+  /** True when the worker started with the lean flags. */
+  lean?: boolean;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -246,10 +256,15 @@ function coerce(v: unknown): RunRecord | null {
     ...(Array.isArray(r.guardrailViolations) && r.guardrailViolations.length ? { guardrailViolations: r.guardrailViolations.filter((x): x is string => typeof x === 'string') } : {}),
     adapter: str(r.adapter),
     route: coerceRoute(r.route),
+    ...(Array.isArray(r.phases) ? { phases: r.phases.flatMap((p: unknown) => (p && typeof p === 'object' && str((p as Record<string, unknown>).phase) ? [{ phase: str((p as Record<string, unknown>).phase)!, model: str((p as Record<string, unknown>).model), effort: str((p as Record<string, unknown>).effort), sessions: num((p as Record<string, unknown>).sessions) ?? 0, costUsd: num((p as Record<string, unknown>).costUsd), turns: num((p as Record<string, unknown>).turns) }] : [])) } : {}),
+    ...(num(r.restarts) ? { restarts: num(r.restarts)! } : {}),
+    ...(r.context && typeof r.context === 'object' ? { context: r.context as NonNullable<RunRecord['context']> } : {}),
+    ...(r.needsSplit === true ? { needsSplit: true } : {}),
+    ...(r.lean === true ? { lean: true } : {}),
   };
 }
 
-const SOURCES = ['floor', 'route', 'default', 'assistant'] as const;
+const SOURCES = ['floor', 'route', 'default', 'assistant', 'learned', 'explore'] as const;
 function coerceRoute(v: unknown): RouteNote | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
@@ -282,6 +297,11 @@ export interface RunFacts {
   violations?: string[];
   adapter?: string | null;
   route?: RouteNote | null;
+  phases?: RunRecord['phases'];
+  restarts?: number;
+  context?: RunRecord['context'];
+  needsSplit?: boolean;
+  lean?: boolean;
 }
 
 /** Turns what a run did into the one line it writes. A finished run with a merged pull request is merged, with an open one is open, with none is abandoned; a non zero exit is failed. */
@@ -322,5 +342,10 @@ export function buildRecord(f: RunFacts): RunRecord {
     ...(f.violations?.length ? { guardrailViolations: [...f.violations] } : {}),
     adapter: f.adapter ?? null,
     route: f.route ?? null,
+    ...(f.phases?.length ? { phases: f.phases } : {}),
+    ...(f.restarts ? { restarts: f.restarts } : {}),
+    ...(f.context ? { context: f.context } : {}),
+    ...(f.needsSplit ? { needsSplit: true } : {}),
+    ...(f.lean ? { lean: true } : {}),
   };
 }

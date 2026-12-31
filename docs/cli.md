@@ -1052,7 +1052,9 @@ policyascode work quality [--days n]    quality per task class and model, from t
 policyascode work probe <adapter> [--model m] [--go]   test an assistant before its adapter is used
 policyascode work outcomes [--days n]   the cost of the runs behind each outcome
 policyascode work focus [--days n] [--author who]   are the workers on the right work
-policyascode work floor [--probe] [--models a,b]    the tokens a session uses before its task
+policyascode work floor [--probe] [--lean] [--models a,b]    the tokens a session uses before its task
+policyascode work learn [--json]        the model learner: the cheapest model within the tolerance, for each class
+policyascode work context <log> [--json]   the context measures of one run, from its stream log
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -1210,6 +1212,29 @@ The weights live in `openspec/value.json`, which a person edits (the dashboard c
 - With no value file the order is the one before this release.
 
 `next`, `work plan` and `work run` read it, and `work run` records each pick's rank and the tasks passed over. A bad entry is reported as a warning and left out; the rest still counts. `plan value` fills `proposals` with every outcome an open task names that `outcomes` does not weigh, and never touches `outcomes`, `neededBy` or any weight a person set. The tuner may not change a weight, a launch flag or a date: a tuner change that touches one is refused, and becomes a proposal for a person.
+
+### Phases, the learner, context limits and lean workers
+
+These come from optional parts of the `models` section ([the models section](spec.md#the-models-section)). A repo without them runs `work` as before: one session for each task.
+
+**Three phases.** With `phases`, a task runs as a plan session (the model in `phases.plan`, a small context, writes `.policyascode/plan.md` with Goal, Files, Steps and Checks and changes no code), an execute session (the model in `phases.execute`, which gets the plan and the files it names and is told not to explore beyond them), and a verify session (the model in `phases.verify`, a fresh context that runs the checks, reads `git diff` against the base and ends with `VERDICT: pass` or `VERDICT: fail`). The plan file is the handoff between phases; it lives in `.policyascode/` in the worktree, and the worker is told never to commit that folder and a checkpoint commit leaves it out. A task of `skip_plan_up_to` size (default small) that says when it is done skips the plan. A high risk task uses the floor model in every phase and never skips the plan. A phase with no model of its own uses the one the routing table chose. The record keeps each phase with its model and cost, and the run's model is the execute phase's, so `work quality` compares the model that wrote the code. `work plan` prints the phases of each task.
+
+**The learner.** `work learn` reads the factory record and, for each class, picks the cheapest model whose merge unchanged rate is within `learner.tolerance_points` of the best, among models with at least `thin_below` runs, by cost per merged task. Every change goes through the tuner's gate: with `factory.tuner: suggest` (the default) it prints the change and writes nothing, with `apply` it records the move in `openspec/factory/learner.json` with how the old model was doing, and `work run` then uses the new model for that class. On a later run it looks at the runs since the move and reverts it if merge unchanged or first time check pass fell by more than the tolerance, or the cost per merged task rose. It never tries again a model it took back. It refuses, and records a proposal for a person, a high risk class (the floor model serves it), a model the policy does not name in its ladder, routes or default, and a model of a provider the policy does not allow. It cannot change `models.floor`, `models.ceilings`, `models.providers`, or the context, phase, learner, adapter and price settings. With `learner.explore_share` above 0 and the tuner not off, that share of low risk tasks goes to the next cheaper model on the ladder to find out how it does; the record shows `explore` as the source of the route. With the tuner off, nothing is explored and no override is used.
+
+**Context limits and the restart.** With `context`, a worker runs with `--output-format stream-json --verbose` and `work` reads the stream as it arrives. When the last turn's context reaches `max_share` of `window_tokens`, or a turn costs `cost_per_turn_multiple` times what the second turn cost (it needs a price for the model and four turns), `work` stops the session, commits a checkpoint, and starts a fresh session whose prompt is the task and the handoff only. The handoff is `.policyascode/handoff.md` with the sections Done, Remaining, Files and Decisions. The worker is told to write it when its context grows large; when it was stopped before it could, `work` writes one from the git state and the worker's last words and says so at the top. A copy of each handoff is kept beside the worker's logs. A task gets at most `max_restarts` fresh sessions (never more than 5) and its total time stays the `--budget-minutes` it started with. A task still not done after them is reported as `needs-split` with the remaining work in a `.split.md` file, and no fresh session starts once the cost ceiling of the task is reached.
+
+**The context measures.** `work context <log>` reads the stream log of one session and prints the context size on each turn, the cache hit rate, the cost of each turn (from the price table, when it has the model), the largest contributors (the fixed floor, taken from the measured floor file when there is one; the biggest tool outputs; files read more than once) and the share of the tokens the run carried that were never used again. A tool output's size is not in the stream, so it is estimated at one token for every four characters. "Never used again" is judged for file reads only, a read whose path no later message mentions and the earlier copies of a file read again, so the share is a floor. `--json` prints `policyascode-context/v1`. The record of a run keeps a short form: turns, peak context, cache hit rate, floor, cost per turn, the unused share and the number of repeated reads.
+
+**Lean workers.** With `lean: { enabled: true }` a worker gets the task, the slice of the plan it needs (its own line and the lines of the tasks it names) and the files its text names that exist, and starts with a trimmed floor. The flags and where each was confirmed are in the table; all four are from `claude --help` of Claude Code 2.1.358, on 2026-12-30.
+
+| Flag | What it drops |
+|---|---|
+| `--strict-mcp-config` | every MCP server except those in `--mcp-config`, so their tool lists are not loaded |
+| `--mcp-config <file>` | adds back the servers the task needs, from `lean.mcp_config` |
+| `--disable-slash-commands` | all skills and commands (unless `lean.keep_skills` is true) |
+| `--setting-sources project,local` | the user settings, and the plugins and hooks they turn on |
+
+`--bare` is not used: the help says it reads no OAuth or keychain login (authentication is strictly `ANTHROPIC_API_KEY`) and skips CLAUDE.md discovery, so a worker on a subscription login would not start. `work floor --probe --lean` measures the lean setup (its id differs from the default one, because the flags are part of the setup) and `work floor --lean` prints it beside the default floor of the same model. Measured on 2026-12-30 on the machine this was built on, in this repo, with a one word prompt to the smallest model: 72,004 tokens before any work with the assistant's own setup, and 35,059 with the lean flags, 49% fewer. It is one setup on one machine, not a general figure; measure yours.
 
 ### The fixed floor
 
