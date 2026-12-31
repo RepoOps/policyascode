@@ -22,6 +22,23 @@ export interface PlanTask {
   line: number;
   /** The change is a launch list. */
   launch: boolean;
+  /** The outcome the task line names, for example "(outcome: switch-on-x)", or null. See parseOutcome. */
+  outcome?: string | null;
+  /** software for an outcome, knowledge for "(knowledge outcome: ...)". null when the task names none. */
+  outcomeKind?: 'software' | 'knowledge' | null;
+}
+
+export type OutcomeKind = 'software' | 'knowledge';
+
+// A task line may name the outcome it serves: a capability shipped, a switch on, an incident closed, a figure moved
+// "(outcome: name)"; or a doc, a decision record or a research note "(knowledge outcome: name)". The name is one word of letters,
+// digits, dots, dashes and underscores, so the factory record can join on it. The first mention in the text wins.
+const OUTCOME = /\((knowledge )?outcome:\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*\)/i;
+
+/** The outcome a task line names and whether it is a software or a knowledge outcome, or null. Pure. */
+export function parseOutcome(text: string): { outcome: string; kind: OutcomeKind } | null {
+  const m = OUTCOME.exec(text);
+  return m?.[2] ? { outcome: m[2], kind: m[1] ? 'knowledge' : 'software' } : null;
 }
 
 const KIND = /^(Agent|Operator|Owner only|Owner review|Owner):\s*/;
@@ -63,6 +80,7 @@ export function readPlan(root: string): PlanTask[] {
       if (!m?.[2]) return;
       const t = parseTaskLine(m[2]);
       if (!t) return;
+      const oc = parseOutcome(t.text);
       out.push({
         ref: `${shortChange(change)} ${t.num}`,
         change,
@@ -74,6 +92,8 @@ export function readPlan(root: string): PlanTask[] {
         file: `openspec/changes/${change}/tasks.md`,
         line: i + 1,
         launch: /(^|-)launch(-|$)/.test(change),
+        outcome: oc?.outcome ?? null,
+        outcomeKind: oc?.kind ?? null,
       });
     });
   }

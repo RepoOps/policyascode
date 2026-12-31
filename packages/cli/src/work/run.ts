@@ -9,6 +9,7 @@ import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
+import type { ValueFile } from './value.js';
 
 export interface WorkDeps {
   git: (cwd: string, args: string[]) => { status: number; stdout: string };
@@ -56,6 +57,8 @@ export interface WorkOptions {
   models?: ModelsSection | null;
   /** Where to ask GitHub for the pull request a run opened. Left out, the record has none. */
   gh?: GithubChecks | null;
+  /** The value weights, launch flags and dates the ranking uses (openspec/value.json). Left out, every task has weight 1. */
+  value?: ValueFile;
 }
 
 const storeOf = (o: Pick2<WorkOptions, 'leaseDir' | 'leases'>): LeaseStore => o.leases ?? fileLeases(o.leaseDir);
@@ -98,6 +101,8 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     green: (r) => (gh ? gh.greenOnMain(repoDir(o, r === planRepo ? '' : r) ?? o.root) : true),
     allowRepos: o.allowRepos,
     only: o.only,
+    ...(o.value ? { value: o.value } : {}),
+    today: o.today,
   });
 }
 
@@ -141,6 +146,13 @@ interface RunNote {
   route: RouteDecision;
   /** Ask GitHub for the pull request. A run stopped at its budget has none yet. */
   pr: boolean;
+  /** The task the run did: its outcome, and its place in the list with the tasks passed over. */
+  pick: Pick;
+}
+
+/** What a pick adds to the record: the outcome the task names, its place in the list and the tasks passed over for it. */
+function pickFacts(p: Pick): Pick2<RunFacts, 'outcomeRef' | 'outcomeKind' | 'rankAtStart' | 'passedOver'> {
+  return { outcomeRef: p.task.outcome ?? null, outcomeKind: p.task.outcomeKind ?? null, rankAtStart: p.rank || null, passedOver: p.passedOver ?? [] };
 }
 
 const routeNote = (r: RouteDecision): RouteNote => ({ class: r.class.key, model: r.model, effort: r.effort, provider: r.provider, source: r.source });
@@ -166,7 +178,7 @@ function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
     pr = null;
   }
   const facts: RunFacts = {
-    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
+    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, ...pickFacts(n.pick), repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
     ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr,
     usage: applyPrices(n.adapter.parse(log), o.models?.prices ?? [], new Date(n.startedMs).toISOString().slice(0, 10), n.route.model), vendor: n.adapter.vendor, machine: machineOf(deps),
     adapter: n.adapter.id, route: routeNote(n.route),
@@ -200,7 +212,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     const wt = deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
     if (wt.status !== 0) {
       const t = deps.now();
-      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
+      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, ...pickFacts(p), repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
     }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
     const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today });
@@ -208,7 +220,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     const startedMs = deps.now();
     const inv = invocation(adapter, { model: route.model, effort: route.effort, maxUsd: taskCap });
     const run = await deps.spawn(inv.command, inv.args, { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
-    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route });
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, pick: p });
     if (!run.timedOut) {
       note('finished', true);
       return { ...base, outcome: 'finished', detail: `exit ${run.code}${overTaskCeiling(o, deps, logFile, adapter, route, taskCap)}` };

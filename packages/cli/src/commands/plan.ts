@@ -4,11 +4,12 @@ import { gitRoot } from '../hook/claude-code.js';
 import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layout.js';
 import { buildData, pageOf } from '../plan/page/model.js';
 import { readPlan } from '../plan/tasks.js';
+import { loadValue, writeProposals } from '../work/value.js';
 import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
-  sub: 'page' | 'verify' | 'restore';
+  sub: 'page' | 'verify' | 'restore' | 'value';
   /** page: where to write. Default openspec/master-plan.html. */
   out?: string;
   /** verify and restore: the file and, for restore, the folder. */
@@ -46,6 +47,7 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   const io = opts.io;
   if (opts.sub === 'verify' || opts.sub === 'restore') return verifyOrRestore(opts);
   const root = planRoot(opts.cwd);
+  if (opts.sub === 'value') return valueProposals(opts, root);
   if (readPlan(root).length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
     return 1;
@@ -95,6 +97,26 @@ function verifyOrRestore(opts: PlanOptions): number {
     const r = restoreFiles(d, resolve(opts.cwd, folder as string));
     io.out(`restored ${r.written.length} file(s) into ${folder}${r.unchanged.length ? ` (${r.unchanged.length} already identical)` : ''} from snapshot ${d.snapshot}.`);
     if (d.omitted.length) io.out(`${d.omitted.length} file(s) were too large or not text and are not in the record: ${d.omitted.map((o) => o.path).slice(0, 5).join(', ')}`);
+    return 0;
+  } catch (e) {
+    io.err(`error: ${(e as Error).message}`);
+    return 1;
+  }
+}
+
+/** plan value: writes `proposals` in the value file for the outcomes open tasks name and the file does not weigh. Never changes a weight, a launch flag or a date. */
+function valueProposals(opts: PlanOptions, root: string): number {
+  const io = opts.io;
+  const tasks = readPlan(root);
+  if (tasks.length === 0) {
+    io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md.');
+    return 1;
+  }
+  const read = loadValue(root, opts.file ?? 'POLICY.md');
+  for (const e of read.errors) io.err(`warning: ${e}`);
+  try {
+    const n = writeProposals(root, tasks, read.path);
+    io.out(`${n} proposal${n === 1 ? '' : 's'} in ${read.path}. Weights, launch flags and dates are yours to set; nothing in the file but the proposals was changed.`);
     return 0;
   } catch (e) {
     io.err(`error: ${(e as Error).message}`);

@@ -1,5 +1,6 @@
 import { priority } from '../plan/rank.js';
 import type { PlanTask } from '../plan/tasks.js';
+import type { ValueFile } from './value.js';
 
 // Which tasks a worker may take alone. The rule is the owner's of 2026-12-30 (PromptReports wp-201 28.1): a task a worker takes alone is
 //   - ready (nothing written holds it back),
@@ -50,12 +51,28 @@ export interface SelectInput {
   allowRepos?: readonly string[];
   /** Only these tasks, in this order, when the person names them. */
   only?: readonly string[];
+  /** The value weights, launch flags and dates (openspec/value.json). Left out, every task has weight 1. */
+  value?: ValueFile;
+  /** Today, YYYY-MM-DD, for the rise of a needed-by date. */
+  today?: string;
+}
+
+/** A higher ranked task a worker went past, and why. */
+export interface PassedOver {
+  ref: string;
+  /** Its place in the do-these-first list (1 is first). */
+  rank: number;
+  reason: string;
 }
 
 export interface Pick {
   task: PlanTask;
   repo: string;
   frees: number;
+  /** The task's place in the do-these-first list when it was picked (1 is first). */
+  rank: number;
+  /** The tasks ranked above it that were passed over, with the reason for each. */
+  passedOver: PassedOver[];
 }
 
 export interface Selection {
@@ -65,17 +82,25 @@ export interface Selection {
   candidates: number;
 }
 
+/** How many passed over tasks a pick carries into the record. */
+const PASSED_KEPT = 10;
+
 /** Chooses up to `max` tasks, ranked by what they free, one per repo and one per change. Pure given the inputs. */
 export function selectWork(input: SelectInput): Selection {
-  const ranked = priority(input.tasks, { top: 1000, startTop: 100000 }).startNext;
+  const ranked = priority(input.tasks, { top: 1000, startTop: 100000, ...(input.value ? { value: input.value } : {}), ...(input.today ? { today: input.today } : {}) }).startNext;
   const byRef = new Map(input.tasks.map((t) => [t.ref, t]));
+  const rankOf = new Map(ranked.map((r, i) => [r.ref, i + 1]));
   let order = ranked.map((r) => ({ task: byRef.get(r.ref), frees: r.frees })).filter((x): x is { task: PlanTask; frees: number } => !!x.task);
   if (input.only?.length) {
     const want = new Map(input.only.map((r, i) => [r, i]));
     order = order.filter((x) => want.has(x.task.ref)).sort((a, b) => (want.get(a.task.ref) ?? 0) - (want.get(b.task.ref) ?? 0));
   }
   const skips = new Map<string, string[]>();
-  const skip = (reason: string, ref: string) => skips.set(reason, [...(skips.get(reason) ?? []), ref]);
+  const passed: PassedOver[] = [];
+  const skip = (reason: string, ref: string) => {
+    skips.set(reason, [...(skips.get(reason) ?? []), ref]);
+    passed.push({ ref, rank: rankOf.get(ref) ?? 0, reason });
+  };
   const picks: Pick[] = [];
   const repos = new Set<string>();
   const changes = new Set<string>();
@@ -102,7 +127,8 @@ export function selectWork(input: SelectInput): Selection {
     const named = input.openPrNames(task, repo);
     if (named === null) { skip('could not read whether a pull request names it', task.ref); continue; }
     if (named) { skip('an open pull request already names it', task.ref); continue; }
-    picks.push({ task, repo, frees });
+    const rank = rankOf.get(task.ref) ?? 0;
+    picks.push({ task, repo, frees, rank, passedOver: passed.filter((p) => p.rank < rank).slice(0, PASSED_KEPT) });
     repos.add(repo);
     changes.add(task.change);
   }

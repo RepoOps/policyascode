@@ -93,6 +93,14 @@ brain and the code disagree, the code and its tests win, and the brain page is s
   approvers: [role:maintainer]
 ```
 
+## Value of work
+
+The plan weighs each outcome from 1 to 5, marks the launch critical ones and gives some tasks a needed-by date. Those
+are a person's call: a worker, the tuner or an agent never changes a weight, a launch flag or a date, and a
+suggestion that touches one becomes a proposal for a person to accept.
+
+Value file: `openspec/value.json`
+
 ## Secrets
 
 Agents never create, read or rotate credentials. Ask a person.

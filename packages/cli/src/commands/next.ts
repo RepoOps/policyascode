@@ -5,6 +5,7 @@ import { headCommit, pace, readHistory } from '../plan/history.js';
 import { priority, type Ranked } from '../plan/rank.js';
 import { NEXT_MARKER, renderNextJson, renderNextMd, type NextModel } from '../plan/render.js';
 import { readPlan } from '../plan/tasks.js';
+import { loadValue } from '../work/value.js';
 import type { CommandOptions } from './shared.js';
 
 export interface NextOptions extends CommandOptions {
@@ -53,12 +54,13 @@ export async function nextCommand(opts: NextOptions): Promise<number> {
   }
   const root = gitRoot(opts.cwd) ?? opts.cwd;
   const tasks = readPlan(root);
+  const vr = loadValue(root, opts.file ?? 'POLICY.md');
   if (tasks.length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
     return 1;
   }
   const history = readHistory(root);
-  const model: NextModel = { tasks, priority: priority(tasks, { top }), history, pace: history ? pace(history) : null, commit: headCommit(root) };
+  const model: NextModel = { tasks, priority: priority(tasks, { top, ...(vr.present ? { value: vr.value } : {}) }), history, pace: history ? pace(history) : null, commit: headCommit(root) };
 
   if (opts.write) {
     const ok = save(root, NEXT_MD_PATH, renderNextMd(model), true, io) && save(root, NEXT_JSON_PATH, renderNextJson(model), false, io);

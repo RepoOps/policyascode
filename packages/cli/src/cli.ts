@@ -100,6 +100,8 @@ Commands:
               tasks ready to start, the pace and a timeline from git history, and the factory
               record if openspec/factory has one. Offline, no account, no network. A second run on
               the same inputs changes nothing. --out <file> sets where it is written.
+  plan value  Write proposals into openspec/value.json for each outcome an open task names and the
+              file does not weigh. It never changes a weight, a launch flag or a date.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
               shell commands), and which rules stay with the hook. --write saves them to
               .claude/sandbox.settings.json.
@@ -201,7 +203,7 @@ Options:
   --provider <name>  say: anthropic or openai (default: whichever key is set)
   --model <id>       say: the model to ask (default: POLICYASCODE_MODEL, else claude-opus-5-5
                      for Anthropic; OpenAI needs --model); work probe: the model to test the model flag with
-  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures and quality: runs from the last n days
+  --days <n>         learn and coverage: read sessions from the last n days (default 14); work record, measures, outcomes and quality: runs from the last n days; work focus: tasks added in the last n days (default 30)
   --write            learn, say and scan: add the rules to POLICY.md
   --allow            learn: also suggest allow rules for commands a person approved 5 or more times
   --check            update: look up the latest version and print what changed; installs nothing
@@ -294,6 +296,9 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         task: { type: 'string', multiple: true },
         'no-github-checks': { type: 'boolean' },
         'no-pr': { type: 'boolean' },
+        author: { type: 'string' },
+        models: { type: 'string' },
+        probe: { type: 'boolean' },
         'claude-command': { type: 'string' },
         'permission-mode': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
@@ -426,8 +431,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --key works with init --from-org and mcp --connect, and with connect');
     return 1;
   }
-  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined) && command !== 'work') {
-    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --go, --task, --no-github-checks, --claude-command and --permission-mode work with work');
+  if ((values.workers !== undefined || values.repos !== undefined || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.go || values.task !== undefined || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe) && command !== 'work') {
+    io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models and --probe work with work');
     return 1;
   }
   if ((values.owner || values.agent || values.top !== undefined) && command !== 'next') {
@@ -584,8 +589,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe') {
-        io.err('error: work takes plan, run, prompt, record, measures, quality or probe');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor') {
+        io.err('error: work takes plan, run, prompt, record, measures, quality, probe, outcomes, focus or floor');
         return 1;
       }
       if (values.model !== undefined && sub !== 'probe') {
@@ -593,12 +598,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         return 1;
       }
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore') {
-        io.err('error: plan takes page, verify or restore');
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'value') {
+        io.err('error: plan takes page, verify, restore or value');
         return 1;
       }
       const { planCommand } = await import('./commands/plan.js');

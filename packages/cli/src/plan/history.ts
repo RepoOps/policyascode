@@ -15,44 +15,71 @@ export interface History {
   added: Record<string, string>;
   /** The commit that ticked the task, by task ref. A task reopened loses its finish until it is ticked again. */
   finished: Record<string, Finish>;
+  /** The author of the commit that added each task, by task ref. Empty when the log carried no author. */
+  addedBy: Record<string, string>;
+  /** Tasks whose line was taken out of the plan without being put back in the same commit, by task ref. A renumbering reads as a removal. */
+  removed: Record<string, Removal>;
+}
+
+export interface Removal {
+  at: string;
+  by: string;
+  /** Whether the task was already done when its line went. */
+  wasDone: boolean;
+  /** The kind the removed line had. */
+  kind: 'agent' | 'operator' | 'owner';
 }
 
 /**
- * Parses `git log --reverse -p -U0 --format=@@@%H<TAB>%cI<TAB>%s` over openspec/changes/<change>/tasks.md. Oldest commits come
+ * Parses `git log --reverse -p -U0 --format=@@@%H<TAB>%cI<TAB>%s<TAB>^A%an` over openspec/changes/<change>/tasks.md. Oldest commits come
  * first, so the last event for a task is the one that stays. A text change while ticked is not a finish. Pure.
  */
 export function parseHistory(log: string): History {
   const added: Record<string, string> = {};
   const finished: Record<string, Finish> = {};
-  let cur: { sha: string; at: string; subject: string } | null = null;
+  const addedBy: Record<string, string> = {};
+  const gone: Record<string, Removal> = {};
+  let cur: { sha: string; at: string; subject: string; by: string } | null = null;
   let change: string | null = null;
-  let removed = new Map<string, 'open' | 'done'>();
+  let removed = new Map<string, { was: 'open' | 'done'; kind: Removal['kind'] }>();
+  let back = new Set<string>();
+  // a line taken out and not put back in the same file of the same commit is a removed task
+  const flush = () => {
+    if (cur) for (const [k, v] of removed) if (!back.has(k)) gone[k] = { at: cur.at, by: cur.by, wasDone: v.was === 'done', kind: v.kind };
+    removed = new Map();
+    back = new Set();
+  };
   for (const raw of log.split('\n')) {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
     if (line.startsWith('@@@')) {
-      const [sha = '', iso = '', ...subject] = line.slice(3).split('\t');
+      flush();
+      // the author follows the subject after a tab and a \x01; a log without it has no author
+      const [head = '', by = ''] = line.slice(3).split('\t\x01');
+      const [sha = '', iso = '', ...subject] = head.split('\t');
       const t = Date.parse(iso);
-      cur = Number.isNaN(t) ? null : { sha: sha.slice(0, 10), at: new Date(t).toISOString(), subject: subject.join('\t').slice(0, 200) };
+      cur = Number.isNaN(t) ? null : { sha: sha.slice(0, 10), at: new Date(t).toISOString(), subject: subject.join('\t').slice(0, 200), by: by.trim() };
       change = null;
-      removed = new Map();
       continue;
     }
     if (!cur) continue;
     const f = /^\+\+\+ b\/openspec\/changes\/([^/]+)\/tasks\.md$/.exec(line);
     if (f?.[1]) {
+      flush();
       change = f[1];
-      removed = new Map();
       continue;
     }
     if (line.startsWith('+++ ') || line.startsWith('--- ')) {
-      if (line.startsWith('+++ ')) change = null;
+      if (line.startsWith('+++ ')) {
+        flush();
+        change = null;
+      }
       continue;
     }
     if (!change) continue;
-    const gone = /^-- \[( |x|X)\] (.*)$/.exec(line);
-    if (gone?.[2]) {
-      const n = parseTaskLine(gone[2])?.num;
-      if (n) removed.set(`${shortChange(change)} ${n}`, gone[1] === ' ' ? 'open' : 'done');
+    const gn = /^-- \[( |x|X)\] (.*)$/.exec(line);
+    if (gn?.[2]) {
+      const pl = parseTaskLine(gn[2]);
+      if (pl?.num) removed.set(`${shortChange(change)} ${pl.num}`, { was: gn[1] === ' ' ? 'open' : 'done', kind: pl.kind });
       continue;
     }
     const m = /^\+- \[( |x|X)\] (.*)$/.exec(line);
@@ -60,8 +87,13 @@ export function parseHistory(log: string): History {
     const num = parseTaskLine(m[2])?.num;
     if (!num) continue;
     const key = `${shortChange(change)} ${num}`;
-    const was = removed.get(key);
-    if (was === undefined && m[1] === ' ' && !added[key]) added[key] = cur.at;
+    const was = removed.get(key)?.was;
+    if (removed.has(key)) back.add(key);
+    else delete gone[key];
+    if (was === undefined && m[1] === ' ' && !added[key]) {
+      added[key] = cur.at;
+      addedBy[key] = cur.by;
+    }
     if (m[1] === ' ') {
       if (was === 'done') delete finished[key];
       continue;
@@ -69,7 +101,8 @@ export function parseHistory(log: string): History {
     if (was === 'done') continue;
     finished[key] = { at: cur.at, sha: cur.sha, subject: cur.subject };
   }
-  return { added, finished };
+  flush();
+  return { added, finished, addedBy, removed: gone };
 }
 
 const git = (root: string, args: string[]): string | null => {
@@ -85,7 +118,7 @@ const git = (root: string, args: string[]): string | null => {
 export function readHistory(root: string, sinceDays = 8): History | null {
   if (git(root, ['rev-parse', '--git-dir']) === null) return null;
   if (git(root, ['rev-parse', '--is-shallow-repository'])?.trim() === 'true') return null;
-  const log = git(root, ['log', '--reverse', '-p', '-U0', '--no-color', '--no-renames', `--since=${sinceDays}.days.ago`, '--format=@@@%H%x09%cI%x09%s', '--', ':(glob)openspec/changes/*/tasks.md']);
+  const log = git(root, ['log', '--reverse', '-p', '-U0', '--no-color', '--no-renames', `--since=${sinceDays}.days.ago`, '--format=@@@%H%x09%cI%x09%s%x09%x01%an', '--', ':(glob)openspec/changes/*/tasks.md']);
   return log === null ? null : parseHistory(log);
 }
 
