@@ -124,7 +124,7 @@ describe('plan layout', () => {
       expect((await run(dir, 'hide')).err).toContain('name the panel');
       expect((await run(dir, 'frobnicate', 'summary')).err).toContain('plan layout takes');
       expect((await run(dir, 'move', 'summary')).err).toContain('--to');
-      expect((await run(dir, 'move', 'summary', '--to', '99')).err).toContain('from 1 to 11');
+      expect((await run(dir, 'move', 'summary', '--to', '99')).err).toContain('from 1 to 12');
       expect((await run(dir, 'move', 'summary', '--to', 'x')).err).toContain('whole number');
       expect((await run(dir, 'set', 'summary', '--place', 'wide')).err).toContain('full or half');
       const w = await cli(['plan', 'page', '--to', '2', '--cwd', dir]);
@@ -176,7 +176,7 @@ describe('plan layout --serve', () => {
       expect(st.layout.panels[0].id).toBe('summary');
       expect(st.registry.map((d: { id: string }) => d.id)).toContain('burndown');
       const layout = st.layout;
-      const [moved] = layout.panels.splice(10, 1);
+      const [moved] = layout.panels.splice(11, 1);
       layout.panels.splice(1, 0, moved);
       layout.panels[3].options.top = 4;
       const post = (path: string) => call(e.port, 'POST', path, { 'x-editor-token': e.token, 'content-type': 'application/json' }, JSON.stringify(layout));
@@ -229,7 +229,7 @@ describe('plan layout --serve', () => {
       expect(code).toBe(0);
       expect(out[0]).toMatch(/^Layout editor: http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+$/);
       expect(out[1]).toContain('127.0.0.1 only, sends nothing out');
-      expect(JSON.parse(seen).layout.panels.length).toBe(11);
+      expect(JSON.parse(seen).layout.panels.length).toBe(12);
       expect((await cli(['plan', 'layout', 'hide', 'x', '--serve', '--cwd', dir])).err).toContain('--serve takes no action');
     } finally { cleanup(dir); }
   });

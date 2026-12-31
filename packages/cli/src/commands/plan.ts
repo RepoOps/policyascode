@@ -222,5 +222,24 @@ async function buildCommand(opts: PlanOptions): Promise<number> {
   else io.out('no new proposals.');
   if (result.alreadyInPlan) io.out(`${result.alreadyInPlan} already in the plan, left alone.`);
   if (w.intake !== 'none') io.out(`${w.intake === 'wrote' ? 'wrote' : 'kept'} openspec/factory/intake.json: ${result.lines.length} line${result.lines.length === 1 ? '' : 's'} for the factory dashboards.`);
+  valueProposalsFromBuild(root, file, io);
   return 0;
+}
+
+/**
+ * plan build also writes the value proposals (the `proposals` list of the value file) for the outcomes the plan names and the file does
+ * not weigh. It never changes a weight, a launch flag or a date, and it writes no file when there is nothing to propose and no file yet.
+ */
+function valueProposalsFromBuild(root: string, policyFile: string, io: PlanOptions['io']): void {
+  const tasks = readPlan(root);
+  if (!tasks.length) return;
+  const read = loadValue(root, policyFile);
+  for (const e of read.errors) io.err(`warning: ${e}`);
+  if (!read.present && !tasks.some((t) => !t.done && t.outcome)) return;
+  try {
+    const n = writeProposals(root, tasks, read.path);
+    io.out(`${n} value proposal${n === 1 ? '' : 's'} in ${read.path}. Weights, launch flags and dates are yours to set.`);
+  } catch (e) {
+    io.err(`warning: ${(e as Error).message}`);
+  }
 }

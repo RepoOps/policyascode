@@ -301,6 +301,8 @@ factory:
 | `tuner` | `off`, `suggest` or `apply`. `off` does nothing. `suggest` records what it would change and changes nothing. `apply` changes a setting only inside its range. | `suggest` |
 | `window_days` | Days of the factory record the tuner reads before it keeps or reverts a change, 1 to 90. | 7 |
 
+A figure on the master plan page is sample data when the file it comes from says so: a run line in `runs.jsonl` with `"sample": true`, or a top level `"sample": true` in `measures.json`, `intake.json` or `costs.json`. A page that holds one carries the sample data marker, and a layout cannot hide it.
+
 A tuner change goes through one gate. It may change only `work.workers`, `work.budget_minutes` and `work.batch_size`, and only to a whole number inside the range above. A tuner step that changes a setting is one of `work.workers`, `work.budget_minutes` or `work.batch_size` and moves to a whole number inside its range; `work.workers` and `work.batch_size` move together when more workers need a larger batch to start. A change to anything else is refused and becomes a proposal for a person: the pull request cap, the safe-task rules and risky words, the bans, the value weights, the launch flags, the needed-by dates, the working hours, the cost ceiling, the repos, and the `factory` section itself.
 ### The orchestration section
 

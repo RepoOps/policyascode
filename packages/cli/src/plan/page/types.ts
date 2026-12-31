@@ -4,7 +4,7 @@ import type { PlanTask } from '../tasks.js';
 // same object, embedded in the file, reproduces every figure on the page without the repo.
 
 /** Bumped when the page drawing changes in a way a reader of an old file should know about. */
-export const RENDERER_VERSION = 1;
+export const RENDERER_VERSION = 2;
 export const DATA_SCHEMA = 'policyascode-master-plan/v1';
 
 /** A panel a user adds without code: any plan field or factory measure shown as a table, a tile or a chart. */
@@ -72,6 +72,24 @@ export interface FactoryRun {
   outcome: 'finished' | 'stopped' | 'failed';
   minutes: number;
   costUsd: number;
+  /** True when the line says it is example data (`"sample": true`). The page then carries the sample data marker. */
+  sample?: true;
+}
+
+/**
+ * One move of the model learner (work/learner.ts), read from openspec/factory/learner.json. A move is a change of the model a class of
+ * task uses, never a number, so it shows as a model change beside the tuner's own steps.
+ */
+export interface LearnerMove {
+  at: string;
+  /** The task class the move is about. */
+  class: string;
+  /** The model before and after; from is empty for a proposal. */
+  from: string;
+  to: string;
+  /** applied, reverted or proposed (a change the gate refused, left for a person). */
+  step: 'applied' | 'reverted' | 'proposed';
+  note: string;
 }
 
 export interface TuningEntry {
@@ -91,6 +109,15 @@ export interface FactoryData {
   skipped: number;
   measures: Record<string, string> | null;
   tuning: TuningEntry[];
+  /** The learner's moves, newest last. */
+  learner: LearnerMove[];
+  /**
+   * True when the tuner is on: the policy has a factory section whose tuner is not off, or the record holds a tuning line or a
+   * learner move. The notice of the fixed limits is then required on the page.
+   */
+  tunerOn: boolean;
+  /** The files that say their figures are sample data, by path. Empty when every figure is real. */
+  sample: string[];
 }
 
 export interface IndexEntry {

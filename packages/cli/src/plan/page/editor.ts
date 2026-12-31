@@ -7,6 +7,7 @@ import { guardLayout } from './guard.js';
 import { LAYOUT_PATH, layoutText, parseLayout, readLayout } from './layout.js';
 import { diffText } from './layoutops.js';
 import { REGISTRY } from './registry.js';
+import { readSettings } from './source.js';
 import { editorPage } from './editor-page.js';
 import type { Layout } from './types.js';
 
@@ -66,7 +67,7 @@ function state(root: string): { layout: Layout; source: string; errors: string[]
 function check(root: string, body: string): { layout: Layout | null; errors: string[] } {
   const r = parseLayout(body);
   if (!r.layout) return { layout: null, errors: r.errors };
-  const refused = guardLayout(r.layout, { factory: readFactory(root) });
+  const refused = guardLayout(r.layout, { factory: readFactory(root), settings: readSettings(root) });
   return refused.length ? { layout: null, errors: refused } : { layout: r.layout, errors: [] };
 }
 

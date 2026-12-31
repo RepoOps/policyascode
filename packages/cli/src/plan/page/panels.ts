@@ -1,5 +1,7 @@
 import { burnDown, priority, type Ranked } from '../rank.js';
-import { summarize } from './factory.js';
+import { BANNED_ACTIONS, HARD_LIMITS, TUNABLE } from '../../work/limits.js';
+import { costsOf, summarize } from './factory.js';
+import { sampleSources, tunerIsOn } from './guard.js';
 import { barsSvg, paceOf, series } from './flow.js';
 import { empty, esc, inline, n0, n1, table as rawTable, tile, usd, when, type Col } from './html.js';
 import type { PanelSetting, PlanData } from './types.js';
@@ -29,7 +31,19 @@ const rankedRows = (rows: readonly Ranked[]): Col[][] => rows.map((r, i) => [
 ]);
 const RANK_HEADS = ['#', 'Task', 'Repo', 'What', 'Frees', 'Source'];
 
-const summary: Render = (d) => {
+/**
+ * The sample data marker: a line shown whenever any figure on the page comes from a file that says it is sample data (see
+ * sampleSources in guard.ts). It is a line of the summary panel, which the guard keeps on the page, and it takes no option.
+ */
+export function sampleMarker(d: PlanData): string {
+  const from = sampleSources(d.factory, d.settings);
+  if (!from.length) return '';
+  return `<p class="meta" id="sample-data"><b>Sample data.</b> Some figures on this page come from example data, not from real runs or bills: ${from.map((f) => `<code>${esc(f)}</code>`).join(', ')}. Do not read them as results.</p>`;
+}
+
+const summary: Render = (d, s) => `${sampleMarker(d)}${summaryBody(d, s)}`;
+
+const summaryBody: Render = (d) => {
   const p = priority(d.tasks);
   if (!p.total) return empty('The plan has no tasks yet.');
   const pct = Math.round((p.done / p.total) * 100);
@@ -118,12 +132,47 @@ const factoryMeasures: Render = (d, s) => {
   return tbl(s, ['Measure', 'Value'], Object.entries(d.factory.measures).map(([k, v]) => [{ head: 'm', html: esc(k) }, { head: 'v', html: esc(v) }] as Col[]), 'factory-measures');
 };
 
+/**
+ * The notice of the fixed limits of the tuner, built from the package's own limits so it can never say a number the code does not hold.
+ * It is part of the tuning log panel and takes no option, so a layout cannot turn it off; the guard keeps the panel on the page whenever
+ * the tuner is on.
+ */
+export function limitsNotice(): string {
+  const h = HARD_LIMITS;
+  const bans = BANNED_ACTIONS.map((b) => b.text).join(', ');
+  return `<p class="meta" id="tuner-limits"><b>Fixed limits.</b> The tuner cannot change these, and neither can a policy file: at most ${h.prCap} open pull requests per author, at most ${h.maxWorkers} workers at once, ${h.budgetMinutes.min} to ${h.budgetMinutes.max} minutes for one worker, at most ${h.maxBatch} tasks in a batch. A worker never does these: ${esc(bans)}. The tuner may change only ${TUNABLE.map((t) => `<code>${esc(t)}</code>`).join(', ')}, inside the ranges of the factory section. Value weights, launch flags, needed-by dates, working hours and the cost ceiling are a person's call; a tuner suggestion that touches one becomes a proposal.</p>`;
+}
+
 const factoryTuning: Render = (d, s) => {
-  if (!d.factory.tuning.length) return empty('No tuning log yet. Changes a tuner suggests go in <code>openspec/factory/tuning.jsonl</code>.');
-  const rows = d.factory.tuning.slice(-opt(s, 'top', 10)).reverse().map((t) => [
+  const learner = d.factory.learner ?? [];
+  const notice = tunerIsOn(d.factory) ? limitsNotice() : '';
+  if (!d.factory.tuning.length && !learner.length) return `${notice}${empty('No tuning log yet. Changes a tuner suggests go in <code>openspec/factory/tuning.jsonl</code>.')}`;
+  type Row = { at: string; cells: Col[]; key: string };
+  const steps: Row[] = d.factory.tuning.map((t) => ({ at: t.at, key: t.change, cells: [
     { head: 'when', v: Date.parse(t.at), html: when(t.at) }, { head: 'change', html: inline(t.change) }, { head: 'kept', html: t.step ?? (t.kept ? 'kept' : 'reverted') }, { head: 'note', html: inline(t.note) },
+  ] }));
+  // A learner move is a change of model for a class of task, so its row says "model" and names the models; it is never a number.
+  const moves: Row[] = learner.map((m) => ({ at: m.at, key: `${m.class} ${m.step}`, cells: [
+    { head: 'when', v: Date.parse(m.at), html: when(m.at) },
+    { head: 'change', html: `<span class="chip">model</span> ${m.step === 'reverted' ? 'back to' : 'for'} <code>${esc(m.class)}</code>: ${m.from ? `<code>${esc(m.from)}</code> to ` : ''}<code>${esc(m.to)}</code>` },
+    { head: 'kept', html: m.step }, { head: 'note', html: inline(m.note) },
+  ] }));
+  const rows = [...steps, ...moves].sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key)).slice(-opt(s, 'top', 10)).reverse().map((r) => r.cells);
+  return `${notice}${tbl(s, ['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning')}`;
+};
+
+const factoryCosts: Render = (d, s) => {
+  const c = costsOf(d.settings.costs);
+  if (!c) return empty('No costs file yet. Run `policyascode setup --step costs` to type each vendor\'s monthly bill into `openspec/costs.json`. Typed bills are marked approximate; nothing here is read from a vendor.');
+  if (!c.vendors.length) return empty('`openspec/costs.json` is there but holds no vendor with a monthly bill, so there is nothing to show. The step above writes the shape this panel reads.');
+  const rows = c.vendors.map((v) => [
+    { head: 'vendor', html: esc(v.vendor) },
+    { head: 'bill', v: v.usd, html: usd(v.usd) },
+    { head: 'source', html: 'typed by a person' },
+    { head: 'label', html: '<span class="chip">typed</span> <span class="chip">approximate</span>' },
   ] as Col[]);
-  return tbl(s, ['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning');
+  const total = c.vendors.reduce((n, v) => n + v.usd, 0);
+  return `<p class="meta"><b>${usd(total)} a month across ${c.vendors.length} vendor${c.vendors.length === 1 ? '' : 's'}</b>, all typed and approximate. Nothing here is verified against a bill or a key.</p>${tbl(s, ['Vendor', 'Bill a month', 'Source', 'Label'], rows.slice(0, opt(s, 'top', 20)), 'factory-costs')}${c.claimsMore ? '<p class="meta">The file says some figures were checked or came from another source. This page cannot check a bill, so it shows every figure as typed.</p>' : ''}${c.vendors.length > opt(s, 'top', 20) ? `<p class="meta">${c.vendors.length - opt(s, 'top', 20)} more vendor(s) not shown.</p>` : ''}`;
 };
 
 const changes: Render = (d, s) => {
@@ -140,5 +189,5 @@ const changes: Render = (d, s) => {
 export const PANELS: Readonly<Record<string, Render>> = {
   summary, burndown: burndownPanel, timeline, 'start-next': startNext, 'for-a-person': forAPerson,
   'factory-summary': factorySummary, 'factory-hours': factoryHours, 'factory-runs': factoryRuns,
-  'factory-measures': factoryMeasures, 'factory-tuning': factoryTuning, changes,
+  'factory-measures': factoryMeasures, 'factory-tuning': factoryTuning, 'factory-costs': factoryCosts, changes,
 };
