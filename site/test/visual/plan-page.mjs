@@ -114,6 +114,8 @@ async function main() {
       await b.addStyleTag({ content: '[data-built]{display:none}' });
       for (const [name, selector] of SHOTS) {
         await b.evaluate((s) => s && document.querySelectorAll(`${s} details.fold`).forEach((d) => { d.open = true; }), selector);
+        // the phone bar sticks to the top and would cover a section taller than the screen
+        if (selector) await b.addStyleTag({ content: '.topbar{display:none!important}' });
         const shot = selector ? await b.locator(selector).screenshot({ animations: 'disabled' }) : await b.screenshot({ animations: 'disabled' });
         const file = `plan-page-${name}-${width}-${colorScheme}.png`;
         if (UPDATE) { writeFileSync(join(BASELINE, file), shot); continue; }

@@ -97,7 +97,7 @@ const forAPerson: Render = (d, s) => {
 <h3>Biggest sittings</h3>${rawTable(['Where', 'Kind', 'Open tasks', 'Frees'], sit, 'sittings')}`;
 };
 
-const NO_FACTORY = 'No factory record yet. Workers write <code>openspec/factory/runs.jsonl</code>, one line per run; until a worker has run, this panel has nothing to show.';
+const NO_FACTORY = 'No factory record yet. Workers write `openspec/factory/runs.jsonl`, one line per run; until a worker has run, this panel has nothing to show.';
 
 const factorySummary: Render = (d, s) => {
   const f = summarize(d.factory.runs, opt(s, 'window', 7));
@@ -134,7 +134,7 @@ const factoryRuns: Render = (d, s) => {
 };
 
 const factoryMeasures: Render = (d, s) => {
-  if (!d.factory.measures) return empty('No measures yet. Put named figures in <code>openspec/factory/measures.json</code> and they show here.');
+  if (!d.factory.measures) return empty('No measures yet. Put named figures in `openspec/factory/measures.json` and they show here.');
   return tbl(s, ['Measure', 'Value'], Object.entries(d.factory.measures).map(([k, v]) => [{ head: 'm', html: esc(k) }, { head: 'v', html: esc(v) }] as Col[]), 'factory-measures');
 };
 
@@ -152,7 +152,7 @@ export function limitsNotice(): string {
 const factoryTuning: Render = (d, s) => {
   const learner = d.factory.learner ?? [];
   const notice = tunerIsOn(d.factory) ? limitsNotice() : '';
-  if (!d.factory.tuning.length && !learner.length) return `${notice}${empty('No tuning log yet. Changes a tuner suggests go in <code>openspec/factory/tuning.jsonl</code>.')}`;
+  if (!d.factory.tuning.length && !learner.length) return `${notice}${empty('No tuning log yet. Changes a tuner suggests go in `openspec/factory/tuning.jsonl`.')}`;
   type Row = { at: string; cells: Col[]; key: string };
   const steps: Row[] = d.factory.tuning.map((t) => ({ at: t.at, key: t.change, cells: [
     { head: 'when', v: Date.parse(t.at), html: when(t.at) }, { head: 'change', html: inline(t.change) }, { head: 'kept', html: t.step ?? (t.kept ? 'kept' : 'reverted') }, { head: 'note', html: inline(t.note) },
@@ -182,7 +182,7 @@ const factoryCosts: Render = (d, s) => {
 };
 
 const workingNow: Render = (d, s) => {
-  if (!d.claims) return empty('This build took no snapshot of the claims. Build with <code>policyascode plan page --claims</code> to list what is being worked on now.');
+  if (!d.claims) return empty('This build took no snapshot of the claims. Build with `policyascode plan page --claims` to list what is being worked on now.');
   const c = d.claims;
   const head = `<p class="meta">Snapshot of the claims at ${when(c.at)} (${esc(c.source)}). It is a picture from build time and goes stale; the claims are never committed as files.</p>`;
   if (!c.rows.length) return `${head}${empty('No session held a claim at that time.')}`;
@@ -194,7 +194,7 @@ const workingNow: Render = (d, s) => {
 };
 
 const changes: Render = (d, s) => {
-  if (!d.changes.length) return empty('No change folder holds a task list. Expected <code>openspec/changes/&lt;change&gt;/tasks.md</code>.');
+  if (!d.changes.length) return empty('No change folder holds a task list. Expected `openspec/changes/<change>/tasks.md`.');
   const openOnly = s.options.openOnly === true;
   const tools = '<div class="tools"><label for="q" class="sr">Filter changes</label><input id="q" type="search" placeholder="Filter by id, title or task text"><label><input id="openOnly" type="checkbox"> Open tasks only</label><button type="button" id="expand">Open all</button><button type="button" id="collapse">Close all</button></div>';
   return tools + d.changes.map((c) => {
