@@ -337,6 +337,10 @@ A range of `policyascode` versions that may read this file. It takes comparisons
 
 A settings section that has a `schema` field, today `roles` (`roles/v1`), `gtm` (`gtm/v1`), `models` (`models/v1`), `work` (`work/v1`) and `factory` (`factory/v1`), names its version there. A minor release of the package never changes what a section means, so a file written for an older minor release keeps working. A major release that changes a section ships a migration, and `policyascode migrate` applies it after showing its diff. `doctor` and the hook say when a section is behind what the package reads.
 
+### Reading these sections from a program
+
+The package exports one reader for POLICY.md and the plan folder, `readFolder(folder)`, so a program that is not this CLI reads the file as this CLI does. It returns the roles section, the value weights (`openspec/value.json`, or the file POLICY.md names), the `work`, `factory`, `orchestration` and `models` settings with every default filled in, a count of the plan's changes and tasks, and the plan's JSON files (`roles.json`, `value.json`, `costs.json`, `routing.json`) as parsed. A section that has a problem is read as if it were absent, and the problem is listed. `canonicalReading` turns the result into one text with the keys in order, and `readingHash` is its sha256, so two programs can compare what they read. The CLI tests keep a golden reading of a fixture folder, and the `promptreports` package must produce the same text for the same folder. Reading only: it writes nothing and makes no network call.
+
 ### The models section
 
 `models` tells `policyascode work` which assistant to run, which model each kind of task gets, and what it may cost. Nothing is built in but Claude Code as the assistant: no model name, no provider and no price comes with the package. A price is a dated entry you write. The section works in a file of either spec version. PromptCompute does not read it yet, so `validate --for-push` reports it as an error, the way it does for `roles`, `gtm` and `packs`. The commands that read it are [work](cli.md#work) and its `quality` and `probe` words.

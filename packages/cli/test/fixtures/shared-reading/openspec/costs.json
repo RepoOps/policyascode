@@ -1,0 +1,7 @@
+{
+  "schema": "policyascode-costs/v1",
+  "source": "typed",
+  "checked": false,
+  "approximate": true,
+  "vendors": [{ "vendor": "Claude", "usd": 400, "source": "typed", "approximate": true }]
+}

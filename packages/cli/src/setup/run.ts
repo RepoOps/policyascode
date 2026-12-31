@@ -5,54 +5,32 @@ import { buildCommand } from '../commands/build.js';
 import { diffCommand } from '../commands/diff.js';
 import { initCommand } from '../commands/init.js';
 import { nextCommand } from '../commands/next.js';
-import { PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
+import { originRepo, PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
 import { renderTable, rolesCommand } from '../commands/roles.js';
 import { loadOrReport, POLICY_FILE, type CommandOptions, type Io } from '../commands/shared.js';
-import { setSectionInPolicy, unifiedDiff } from '../migrate/index.js';
+import { setSectionInPolicy } from '../migrate/index.js';
 import { parsePolicy } from '../parse/index.js';
 import { readLayout } from '../plan/page/layout.js';
 import { buildData, pageOf } from '../plan/page/model.js';
-import { readPlan } from '../plan/tasks.js';
-import { analyze, isRoleName, readRoles } from '../roles/index.js';
-import { realGithub, type PullRequestOpener, type RolesGithub } from '../roles/github.js';
-import { COORDINATION_REPO, measureWorkers, orchestrationSection, parseLevel, readMachine, readOrchestration, SCOPES, type Level, type MachineSnapshot, type OrchestrationSettings, type Scope } from '../work/orchestration.js';
-import { WORK_SCHEMA } from '../work/section.js';
+import { PROPOSAL_MARK, readPlan } from '../plan/tasks.js';
+import { analyze, assign, atLeast, canHold, isRoleName, readRoles, ROLE_IDS, roleInfo, setRolesInPolicy, startingRoles, TEAM_OWNER, type Permission, type RolesSection } from '../roles/index.js';
+import { realGithub } from '../roles/github.js';
+import { COORDINATION_REPO, measureWorkers, orchestrationSection, parseLevel, readMachine, readOrchestration, SCOPES, type Level, type OrchestrationSettings, type Scope } from '../work/orchestration.js';
+import { FACTORY_SCHEMA, FACTORY_SOURCES, readFactory, WORK_SCHEMA, type FactorySource } from '../work/section.js';
+import { buildProposals, renderProposals, writeBuild } from '../plan/build/build.js';
+import { readValue, VALUE_PATH } from '../work/value.js';
 import { VERSION } from '../version.js';
-import { SetupStopped, type Prompter } from './prompter.js';
+import { frontMatterOf } from '../shared/reader.js';
+import { showChange } from './diff.js';
+import type { Ctx, Outcome, SetupOptions } from './ctx.js';
+import { costsStep, COSTS_PATH, factoryStep, MEASURES_PATH, valueStep, workersStep } from './later.js';
+import { SetupStopped } from './prompter.js';
 import { readState, writeState, type SetupState } from './state.js';
 import { NOT_AVAILABLE, STEPS, isStepId, type StepId, type StepInfo } from './steps.js';
 
-export interface SetupOptions extends CommandOptions {
-  prompter: Prompter;
-  /** True when no person is at a terminal (--yes or an answers file): nothing is opened and every prompt takes its answer. */
-  nonInteractive?: boolean;
-  /** Run only this step, even when it is done. */
-  step?: string;
-  /** Look only in the repo for AI tools (init's --repo-only). */
-  repoOnly?: boolean;
-  /** roles: write the changed files here instead of opening a pull request. */
-  noPr?: boolean;
-  /** Seams so a test touches no network and opens no browser. */
-  github?: RolesGithub;
-  pulls?: PullRequestOpener;
-  open?: (path: string) => void;
-  today?: string;
-  /** The machine the level step sizes the workers for. Left out, this one. */
-  machine?: () => MachineSnapshot;
-}
+export { showChange } from './diff.js';
 
-type Outcome = 'done' | 'skipped';
-
-interface Ctx {
-  opts: SetupOptions;
-  cwd: string;
-  /** Output for the step: each line is indented under its label. */
-  io: Io;
-  /** The step was named with --step, so it runs even when it is done. */
-  forced: boolean;
-  github: RolesGithub;
-  file: string;
-}
+export type { SetupOptions } from './ctx.js';
 
 /** Opens a file with the program the system chooses for it. Never throws. */
 export function openFile(path: string): void {
@@ -64,20 +42,6 @@ export function openFile(path: string): void {
   } catch {
     // no program to open it: the path was printed
   }
-}
-
-/** The change a step will make, shown before it is written. */
-export function showChange(io: Io, rel: string, before: string | undefined, after: string): void {
-  if (before === undefined) {
-    const lines = after.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
-    io.out(`--- /dev/null`);
-    io.out(`+++ ${rel} (new file, ${lines.length} lines)`);
-    for (const l of lines.slice(0, 12)) io.out(`+${l}`);
-    if (lines.length > 12) io.out(`... and ${lines.length - 12} more lines`);
-    return;
-  }
-  const d = unifiedDiff(before, after, rel);
-  if (d) io.out(d);
 }
 
 const indent = (io: Io, pad: string): Io => ({ out: (l) => io.out(l === '' ? '' : pad + l), err: (l) => io.err(pad + l) });
@@ -200,24 +164,74 @@ async function level(c: Ctx): Promise<Outcome> {
   return 'done';
 }
 
+/** The roles a person with this permission can hold, in the order of the table. */
+const rolesFor = (p: Permission): string[] => [...(canHold(p, TEAM_OWNER) ? [TEAM_OWNER] : []), ...ROLE_IDS.filter((r) => canHold(p, r))];
+
+/**
+ * Step roles (wp-201 34.19 to 34.22 and 34.27): the founder becomes the team owner and holds the six roles, each member is offered a role
+ * by the GitHub permission the member has, and the signed-in user's permission is checked before anything is written. The team owner
+ * needs admin on the repo. A change for a member goes through `roles assign`, which checks the permission again.
+ */
 async function roles(c: Ctx): Promise<Outcome> {
   const path = join(c.cwd, c.file);
-  const section = existsSync(path) ? readRoles(parsePolicy(readFileSync(path, 'utf8'), c.file).frontMatter) : undefined;
-  if (!section) {
-    c.io.out(`${c.file} has no roles section. Run policyascode setup for a repo with no ${c.file}, or add one: policyascode roles.`);
+  if (!existsSync(path)) {
+    c.io.out(`No ${c.file} yet. Run the rules step first: policyascode setup --step rules`);
     return 'skipped';
   }
+  let text = readFileSync(path, 'utf8');
+  const got = frontMatterOf(text, c.file);
+  if (!('fm' in got)) {
+    c.io.out(`${c.file} does not load (${got.problem}), so no role is read or written. Fix it, then run policyascode setup --step roles.`);
+    return 'skipped';
+  }
+  let section: RolesSection | undefined = readRoles(got.fm);
+  const login = c.github.currentLogin(c.cwd);
   const people = c.github.collaborators(c.cwd);
+  const mine = login ? people?.find((p) => p.login.toLowerCase() === login.toLowerCase())?.permission : undefined;
+  // the founder: team owner, and holder of the six roles until a handoff
+  if (!section || section.team_owners.length === 0) {
+    if (!login) {
+      c.io.out('No GitHub sign in was found (run "gh auth login"), so no team owner can be named. Then: policyascode setup --step roles');
+      return 'skipped';
+    }
+    if (mine !== undefined && !atLeast(mine, 'admin')) {
+      c.io.out(`@${login} has ${mine} access to this repo and the team owner needs admin, so nothing is written. Ask an admin to run the setup, or to run: policyascode roles assign ${login} team-owner`);
+      return 'skipped';
+    }
+    if (!people) c.io.out('GitHub could not be read, so the admin permission of the team owner was not checked.');
+    const start = startingRoles(login);
+    const next: RolesSection = section ? assign(section, login, TEAM_OWNER) : start;
+    let after: string;
+    try {
+      after = setRolesInPolicy(text, next);
+    } catch (e) {
+      c.io.out(`Could not write the roles section: ${(e as Error).message}`);
+      return 'skipped';
+    }
+    c.io.out(section ? `${c.file} has a roles section with no team owner. @${login} would be the team owner.` : `${c.file} has no roles section. @${login}, who ran this, would be the team owner and hold all six roles.`);
+    showChange(c.io, c.file, text, after);
+    if (!(await c.opts.prompter.confirm('roles.owner', `Make @${login} the team owner?`, true))) return 'skipped';
+    writeFileSync(path, after);
+    text = after;
+    section = next;
+    c.io.out(`@${login} is the team owner${section.holders.approver.includes(login) ? ' and holds all six roles' : ''}. To add a holder: policyascode roles assign <github-login> <role>`);
+  }
   const report = analyze(section, people);
   for (const l of renderTable(report)) c.io.out(l);
   if (!report.checked) c.io.out('GitHub could not be read (gh is missing or not signed in), so no permission was checked.');
-  if (section.team_owners.length === 0) c.io.out('No team owner. Run: policyascode roles assign <github-login> team-owner');
+  const low = (people ?? []).filter((p) => !atLeast(p.permission, 'write') && p.login.toLowerCase() !== login?.toLowerCase());
+  for (const p of low) c.io.out(`@${p.login} has ${p.permission} access and can hold no role until the repo gives write access.`);
   let failed = false;
   for (const m of report.noRole) {
-    const answer = (await c.opts.prompter.ask(`roles.assign.${m.login}`, `Give @${m.login} (${m.permission}) a role now? Name a role, or skip`, 'skip')).trim().toLowerCase();
+    const can = rolesFor(m.permission);
+    const answer = (await c.opts.prompter.ask(`roles.assign.${m.login}`, `Give @${m.login} (${m.permission}) a role now? A ${m.permission} member can hold: ${can.join(', ')}. Name one, or skip`, 'skip')).trim().toLowerCase();
     if (answer === 'skip' || answer === '') continue;
     if (!isRoleName(answer)) {
       c.io.out(`"${answer}" is not a role. Left @${m.login} without one.`);
+      continue;
+    }
+    if (!canHold(m.permission, answer)) {
+      c.io.out(`@${m.login} has ${m.permission} access and ${roleInfo(answer).label} needs ${roleInfo(answer).needs}. Left @${m.login} without it.`);
       continue;
     }
     const noPr = c.opts.noPr ?? !(await c.opts.prompter.confirm('roles.pull_request', 'Open a pull request for the change? (no writes it here)', true));
@@ -230,12 +244,75 @@ async function roles(c: Ctx): Promise<Outcome> {
   return failed ? 'skipped' : 'done';
 }
 
+/** The telemetry sources written into the factory section, so `plan build` reads only what the person turned on. */
+async function chooseSources(c: Ctx): Promise<FactorySource[]> {
+  const path = join(c.cwd, c.file);
+  if (!existsSync(path)) return [];
+  const text = readFileSync(path, 'utf8');
+  const got = frontMatterOf(text, c.file);
+  if (!('fm' in got)) return [];
+  const fm = got.fm;
+  const have = readFactory(fm);
+  c.io.out('Telemetry to read, all off until you turn one on. Each source is read only by plan build, only when listed in the factory section.');
+  const on: FactorySource[] = [];
+  for (const s of FACTORY_SOURCES) if (await c.opts.prompter.confirm(`plan.telemetry.${s}`, `Read ${s}?`, have.sources.includes(s))) on.push(s);
+  if (on.join() === have.sources.join()) return on;
+  const factory0 = typeof fm.factory === 'object' && fm.factory !== null && !Array.isArray(fm.factory) ? (fm.factory as Record<string, unknown>) : {};
+  const next = { ...factory0, schema: FACTORY_SCHEMA, sources: on };
+  if (on.length === 0) delete (next as Record<string, unknown>).sources;
+  let after: string;
+  try {
+    after = setSectionInPolicy(text, 'factory', next);
+  } catch {
+    return have.sources;
+  }
+  showChange(c.io, c.file, text, after);
+  if (!(await c.opts.prompter.confirm('plan.sources.write', `Write the sources to ${c.file}?`, true))) return have.sources;
+  writeFileSync(path, after);
+  return on;
+}
+
+/**
+ * Step plan (wp-201 29.2): adopt the plan in openspec/changes, or build one as proposals from the README, the docs, the decision records,
+ * GitHub issues and pull requests when asked, and the telemetry sources the person turned on. Every line carries its source and is a
+ * proposal for a person to review, never accepted work.
+ */
 async function plan(c: Ctx): Promise<Outcome> {
-  const tasks = readPlan(planRoot(c.cwd));
+  const root = planRoot(c.cwd);
+  let tasks = readPlan(root);
   if (tasks.length === 0) {
-    c.io.out('No plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
-    c.io.out('Building a plan from your repos and issues is not available in this version. Write the file, then run: policyascode setup --step plan');
-    return 'skipped';
+    c.io.out('No plan found yet. A plan is openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
+    if (!(await c.opts.prompter.confirm('plan.build', 'Build one from your README, docs and decision records, as proposals you review?', true))) {
+      c.io.out('Skipped. Write the file, or run: policyascode plan build. Then: policyascode setup --step plan');
+      return 'skipped';
+    }
+    const sources = await chooseSources(c);
+    const origin = originRepo(root);
+    const github = origin !== null && (await c.opts.prompter.confirm('plan.github', `Read the open issues and pull requests of ${origin} with gh?`, !c.opts.nonInteractive));
+    const result = await buildProposals({
+      root, repos: github && origin ? [origin] : [], sources, fetchers: c.opts.fetchers ?? {}, env: process.env, today: c.opts.today ?? new Date().toISOString().slice(0, 10), repoName: basename(root),
+    });
+    for (const n of result.notes) c.io.out(`note: ${n}`);
+    if (result.proposals.length === 0) {
+      c.io.out('Nothing to build a plan from: no README tasks, no docs with open items, no decision records, no issues read. Write openspec/changes/<change>/tasks.md, then: policyascode setup --step plan');
+      return 'skipped';
+    }
+    c.io.out(`${result.proposals.length} proposal${result.proposals.length === 1 ? '' : 's'}, each with the source it came from:`);
+    showChange(c.io, 'openspec/changes/proposed-plan/tasks.md', undefined, renderProposals(result.proposals));
+    if (!(await c.opts.prompter.confirm('plan.write', 'Write these as proposals?', true))) return 'skipped';
+    const w = writeBuild(root, result);
+    c.io.out(`Wrote ${w.folder}/tasks.md. They are proposals, not accepted work: review them, and delete the first line of the file to accept it.`);
+    if (w.folder && (await c.opts.prompter.confirm('plan.accept', 'Accept all of them as the plan now? Say no to review them first.', false))) {
+      const file = join(root, w.folder, 'tasks.md');
+      const text = readFileSync(file, 'utf8');
+      if (text.startsWith(PROPOSAL_MARK)) writeFileSync(file, text.slice(PROPOSAL_MARK.length).replace(/^\r?\n/, ''));
+      c.io.out(`Accepted: the marker line is gone from ${w.folder}/tasks.md.`);
+    }
+    tasks = readPlan(root);
+    if (tasks.length === 0) {
+      c.io.out('The plan has no accepted task yet, so the value, the ranking and the page wait. Review the proposals, then: policyascode setup --step plan');
+      return 'skipped';
+    }
   }
   const changes = new Set(tasks.map((t) => t.change)).size;
   c.io.out(`Found the plan: ${changes} change${changes === 1 ? '' : 's'}, ${tasks.length} task${tasks.length === 1 ? '' : 's'}, ${tasks.filter((t) => t.done).length} done.`);
@@ -291,11 +368,26 @@ function levelOf(cwd: string, file: string): Level | null {
 }
 
 const RUN: Record<StepId, ((c: Ctx) => Promise<Outcome>) | undefined> = {
-  look, rules, level, roles, plan, value: undefined, workers: undefined, factory: undefined, costs: undefined, page, next,
+  look, rules, level, roles, plan, value: valueStep, workers: workersStep, factory: factoryStep, costs: costsStep, page, next,
 };
+
+/** Steps the first run choice leaves out. The workers and the factory record are for the workers, which only orchestration starts. */
+const LEFT_OUT_OF_PLAN: StepId[] = ['workers', 'factory'];
+const LEFT_OUT_OF_RULES: StepId[] = ['plan', 'value', 'workers', 'factory', 'costs', 'page'];
 
 /** Steps with no question of their own: they read or print, so there is nothing to skip. */
 const ALWAYS: StepId[] = ['look', 'next'];
+
+/** The front matter of the policy file, or null when it is missing or does not load. */
+function frontOf(cwd: string, file: string): Record<string, unknown> | null {
+  const p = join(cwd, file);
+  if (!existsSync(p)) return null;
+  try {
+    return parsePolicy(readFileSync(p, 'utf8'), file).frontMatter;
+  } catch {
+    return null;
+  }
+}
 
 /** Whether the repo already shows the step done, for a repo set up by hand. Doctor reads it when the setup never ran. */
 export function detectDone(cwd: string, id: StepId, file = POLICY_FILE): boolean {
@@ -310,6 +402,18 @@ export function detectDone(cwd: string, id: StepId, file = POLICY_FILE): boolean
     }
     case 'plan':
       return readPlan(planRoot(cwd)).length > 0;
+    case 'value':
+      return Object.keys(readValue(planRoot(cwd), VALUE_PATH).value.outcomes).length > 0;
+    case 'workers': {
+      const fm = frontOf(cwd, file);
+      return fm !== null && fm.work !== undefined && typeof fm.models === 'object' && fm.models !== null && (fm.models as Record<string, unknown>).context !== undefined;
+    }
+    case 'factory': {
+      const fm = frontOf(cwd, file);
+      return fm !== null && fm.factory !== undefined && existsSync(join(planRoot(cwd), MEASURES_PATH));
+    }
+    case 'costs':
+      return existsSync(join(planRoot(cwd), COSTS_PATH));
     case 'page':
       return existsSync(join(planRoot(cwd), PAGE_PATH));
     default:
@@ -344,9 +448,11 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
         line('done');
         continue;
       }
-      // rules only leaves the plan and its page out
-      if (!forced && (s.id === 'plan' || s.id === 'page') && levelOf(cwd, file) === 'rules') {
-        line('not in your choice (rules only), skipped');
+      // the first run choice leaves steps out: rules only has no plan, no value, no costs and no page, and rules and plan has no workers
+      const chosen = levelOf(cwd, file);
+      const left = chosen === 'rules' ? LEFT_OUT_OF_RULES : chosen === 'plan' ? LEFT_OUT_OF_PLAN : [];
+      if (!forced && left.includes(s.id)) {
+        line(`not in your choice (${chosen === 'rules' ? 'rules only' : 'rules and plan'}), skipped`);
         mark(s, 'skipped');
         continue;
       }

@@ -1,0 +1,6 @@
+{
+  "schema": "policyascode-value/v1",
+  "outcomes": { "launch-ready": { "weight": 5, "launchCritical": true }, "free-on-ramp": { "weight": 3 } },
+  "neededBy": { "wp-1 1.2": "2027-01-15" },
+  "proposals": {}
+}

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { answersPrompter, consolePrompter, type Prompter } from '../setup/prompter.js';
-import { runSetup, type SetupOptions } from '../setup/run.js';
+import type { SetupOptions } from '../setup/ctx.js';
+import { runSetup } from '../setup/run.js';
 import type { CommandOptions } from './shared.js';
 
 export interface SetupCommandOptions extends CommandOptions {
@@ -18,6 +19,9 @@ export interface SetupCommandOptions extends CommandOptions {
   pulls?: SetupOptions['pulls'];
   open?: SetupOptions['open'];
   today?: string;
+  machine?: SetupOptions['machine'];
+  fetchers?: SetupOptions['fetchers'];
+  work?: SetupOptions['work'];
   /** Whether stdin and stdout are a terminal. The real value is read when it is not given. */
   tty?: boolean;
 }

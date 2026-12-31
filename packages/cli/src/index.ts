@@ -9,6 +9,8 @@ export { pageChanges, pageManifest, migrateLayout, describeChanges } from './pla
 export { mergePlanText, splitBlocks, addIds, idOfLine, renderCard } from './plan/merge.js';
 export type { ConflictCard, MergeResult } from './plan/merge.js';
 export { adviseSession } from './hook/advice.js';
+export { readFolder, canonicalReading, readingHash, READING_SCHEMA } from './shared/reader.js';
+export type { FolderReading } from './shared/reader.js';
 export { parsePolicy, parsePolicyFile } from './parse/index.js';
 export { validateParsed, formatDiagnostic, loadSchema, schemaPath, specOf, HUB_ROLES, criticalClasses, criticalKeys, CRITICAL_PREFIXES, TARGET_NAMES, touchesCritical } from './schema/index.js';
 export { evaluate, matchAction, canonicalAction, OLD_ACTION_KEYS, ruleMatches, checkActionPattern, patternsOverlap, HOSTED_NAMES, parseExpr, checkExpr, evaluateExpr, ExprError, globToRegExp } from './eval/index.js';

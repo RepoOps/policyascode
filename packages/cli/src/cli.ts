@@ -72,10 +72,10 @@ Commands:
               plan, or rules, plan and orchestration (this machine or this GitHub organization), written
               to the orchestration section of POLICY.md. Run with no command in a repo with no POLICY.md, in a terminal. Each
               step shows what it will write first, can be skipped and run again, and writes only its
-              own part. It remembers where it stopped in .policyascode/setup.json. A step whose code
-              is not in this version says so and is skipped. --step <name> runs one step. --yes takes
-              every default and --answers <file> (JSON, keys such as rules.write) gives the rest, with
-              no terminal. Offline: it sends nothing.
+              own part. It remembers where it stopped in .policyascode/setup.json. --step <name> runs
+              one step. --yes takes every default and --answers <file> (JSON, keys such as
+              rules.write) gives the rest, with no terminal. Offline: it sends nothing, and the one
+              word floor probe in the workers step starts the assistant only when you say yes.
   doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
               also lists each setup step as done, skipped or not started, and each panel of the master
               plan page as full or empty with the command that fills it.
@@ -280,7 +280,7 @@ export interface MainDeps {
   /** plan build: fetchers, environment and date a test passes in place of the real ones. */
   planBuild?: { fetchers: import('./plan/build/types.js').Fetchers; env?: Record<string, string | undefined>; today?: string };
   /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
-  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'today'>;
+  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'today' | 'machine' | 'fetchers' | 'work'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
   onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
 }

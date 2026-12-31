@@ -1,0 +1,178 @@
+{
+  "file": "POLICY.md",
+  "files": {
+    "costs": {
+      "approximate": true,
+      "checked": false,
+      "schema": "policyascode-costs/v1",
+      "source": "typed",
+      "vendors": [
+        {
+          "approximate": true,
+          "source": "typed",
+          "usd": 400,
+          "vendor": "Claude"
+        }
+      ]
+    },
+    "roles": null,
+    "routing": null,
+    "valueWeights": {
+      "neededBy": {
+        "wp-1 1.2": "2027-01-15"
+      },
+      "outcomes": {
+        "free-on-ramp": {
+          "weight": 3
+        },
+        "launch-ready": {
+          "launchCritical": true,
+          "weight": 5
+        }
+      },
+      "proposals": {},
+      "schema": "policyascode-value/v1"
+    }
+  },
+  "plan": {
+    "changes": 1,
+    "done": 1,
+    "open": 2,
+    "tasks": 3
+  },
+  "policy": {
+    "loads": true,
+    "present": true,
+    "problems": []
+  },
+  "roles": {
+    "holders": {
+      "approver": [
+        "dana",
+        "jo"
+      ],
+      "context-steward": [
+        "dana"
+      ],
+      "factory-orchestrator": [
+        "dana"
+      ],
+      "go-to-market-engineer": [
+        "dana"
+      ],
+      "governor": [
+        "dana"
+      ],
+      "sponsor": [
+        "dana"
+      ]
+    },
+    "items": [],
+    "limits": [],
+    "notify": [],
+    "previous": [],
+    "schema": "roles/v1",
+    "team_owners": [
+      "dana"
+    ]
+  },
+  "schema": "policyascode-reading/v1",
+  "settings": {
+    "factory": {
+      "batchSize": {
+        "max": 3,
+        "min": 1
+      },
+      "budgetMinutes": {
+        "max": 60,
+        "min": 20
+      },
+      "present": true,
+      "sources": [
+        "ci"
+      ],
+      "tuner": "suggest",
+      "windowDays": 7,
+      "workers": {
+        "max": 3,
+        "min": 1
+      }
+    },
+    "models": {
+      "adapters": [],
+      "assistant": "claude",
+      "ceilings": {
+        "day_usd": null,
+        "task_usd": null
+      },
+      "context": {
+        "cost_per_turn_multiple": 3,
+        "max_restarts": 2,
+        "max_share": 0.6,
+        "window_tokens": 200000
+      },
+      "default": {
+        "model": "sonnet",
+        "provider": "anthropic"
+      },
+      "floor": {
+        "model": "opus",
+        "provider": "anthropic"
+      },
+      "lean": null,
+      "learner": null,
+      "phases": null,
+      "prices": [],
+      "providers": [
+        "anthropic"
+      ],
+      "routes": [
+        {
+          "model": "haiku",
+          "provider": "anthropic",
+          "risk": "low"
+        }
+      ],
+      "schema": "models/v1",
+      "thin_below": 5
+    },
+    "orchestration": {
+      "coordinationRepo": null,
+      "level": "orchestration",
+      "maxWorkers": 2,
+      "present": true,
+      "scope": "machine"
+    },
+    "work": {
+      "batchSize": 2,
+      "budgetMinutes": 45,
+      "costCeilingUsdPerDay": null,
+      "prCap": 4,
+      "present": true,
+      "repos": [],
+      "riskyWords": [
+        "invoice"
+      ],
+      "workers": 2,
+      "workingHours": null
+    }
+  },
+  "weights": {
+    "errors": [],
+    "neededBy": {
+      "wp-1 1.2": "2027-01-15"
+    },
+    "outcomes": {
+      "free-on-ramp": {
+        "weight": 3
+      },
+      "launch-ready": {
+        "launchCritical": true,
+        "weight": 5
+      }
+    },
+    "path": "openspec/value.json",
+    "present": true,
+    "proposals": {}
+  }
+}
