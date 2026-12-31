@@ -6,6 +6,7 @@ import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, parseClaudeOutput, RECORD_PATH, type MachineUse, type PullRequestFacts, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
+import type { ValueFile } from './value.js';
 
 export interface WorkDeps {
   git: (cwd: string, args: string[]) => { status: number; stdout: string };
@@ -49,6 +50,8 @@ export interface WorkOptions {
   recordFile?: string;
   /** Where to ask GitHub for the pull request a run opened. Left out, the record has none. */
   gh?: GithubChecks | null;
+  /** The value weights, launch flags and dates the ranking uses (openspec/value.json). Left out, every task has weight 1. */
+  value?: ValueFile;
 }
 
 const storeOf = (o: Pick2<WorkOptions, 'leaseDir' | 'leases'>): LeaseStore => o.leases ?? fileLeases(o.leaseDir);
@@ -91,6 +94,8 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     green: (r) => (gh ? gh.greenOnMain(repoDir(o, r === planRepo ? '' : r) ?? o.root) : true),
     allowRepos: o.allowRepos,
     only: o.only,
+    ...(o.value ? { value: o.value } : {}),
+    today: o.today,
   });
 }
 
@@ -132,6 +137,13 @@ interface RunNote {
   run: { code: number | null; timedOut: boolean };
   /** Ask GitHub for the pull request. A run stopped at its budget has none yet. */
   pr: boolean;
+  /** The task the run did: its outcome, and its place in the list with the tasks passed over. */
+  pick: Pick;
+}
+
+/** What a pick adds to the record: the outcome the task names, its place in the list and the tasks passed over for it. */
+function pickFacts(p: Pick): Pick2<RunFacts, 'outcomeRef' | 'outcomeKind' | 'rankAtStart' | 'passedOver'> {
+  return { outcomeRef: p.task.outcome ?? null, outcomeKind: p.task.outcomeKind ?? null, rankAtStart: p.rank || null, passedOver: p.passedOver ?? [] };
 }
 
 /** Writes the one line a run leaves in the factory record: what it cost, read from the assistant's JSON output, and what became of its pull request. */
@@ -149,7 +161,7 @@ function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
     pr = null;
   }
   const facts: RunFacts = {
-    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
+    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, ...pickFacts(n.pick), repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
     ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr, usage: parseClaudeOutput(log), vendor: 'anthropic', machine: machineOf(deps),
   };
   appendSafely(o, buildRecord(facts));
@@ -172,14 +184,14 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     const wt = deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
     if (wt.status !== 0) {
       const t = deps.now();
-      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: parseClaudeOutput(''), vendor: 'anthropic', machine: machineOf(deps) }));
+      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, ...pickFacts(p), repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: parseClaudeOutput(''), vendor: 'anthropic', machine: machineOf(deps) }));
     }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
     const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today });
     const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
     const startedMs = deps.now();
     const run = await deps.spawn(o.claude, ['-p', '--output-format', 'json', '--permission-mode', o.permissionMode], { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
-    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr });
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, pick: p });
     if (!run.timedOut) {
       note('finished', true);
       return { ...base, outcome: 'finished', detail: `exit ${run.code}` };

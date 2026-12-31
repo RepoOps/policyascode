@@ -470,7 +470,10 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 policyascode plan page [--out <file>] [--cwd <dir>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
+policyascode plan value
 ```
+
+`plan value` writes proposals into the value file; see [The value file](#the-value-file).
 
 `plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
 
@@ -946,6 +949,9 @@ policyascode work run [--go]        start the workers; a dry run without --go
 policyascode work prompt --task <ref>   print the prompt one worker would get
 policyascode work record [--days n]     list the factory record of worker runs
 policyascode work measures [--days n]   compute the measures from the record
+policyascode work outcomes [--days n]   the cost of the runs behind each outcome
+policyascode work focus [--days n] [--author who]   are the workers on the right work
+policyascode work floor [--probe] [--models a,b]    the tokens a session uses before its task
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -972,8 +978,11 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
-| `--days <n>` | `record` and `measures`: only runs that ended in the last n days |
-| `--json` | Machine-readable plan, record or measures |
+| `--days <n>` | `record`, `measures` and `outcomes`: only runs that ended in the last n days. `focus`: tasks added in the last n days (default 30). |
+| `--author <who>` | `focus`: whose added tasks count: `anyone` (default), `me`, `workers` or `others` |
+| `--models <a,b>` | `floor`: the models to probe, by the names the assistant takes (default: its default model) |
+| `--probe` | `floor`: run the probe. Without it `floor` only shows what is stored |
+| `--json` | Machine-readable plan, record, measures, outcomes, focus or floor |
 
 Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leases are files under the git common directory, so they hold across worktrees of one clone on one machine.
 
@@ -987,7 +996,8 @@ Every worker that `work run --go` starts appends one line to `openspec/factory/r
 | --- | --- |
 | `schema` | `policyascode-factory-run/v1`. A reader skips a line with a newer version number. |
 | `runId` | One id per run. A later line with the same id replaces an earlier one. |
-| `taskRef`, `outcomeRef`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), its repo and its worker branch. |
+| `taskRef`, `outcomeRef`, `outcomeKind`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), whether that is a `software` or a `knowledge` outcome, its repo and its worker branch. |
+| `rankAtStart`, `passedOver` | The task's place in the do-these-first list when the run started (1 is first, null when not known), and the higher ranked tasks the dispatcher went past to take it, each with its rank and the reason (up to 10). |
 | `pullRequest` | `{ number, url }` or null. Read with `gh` when the run ends; `--no-github-checks` leaves it null. |
 | `startedAt`, `endedAt` | ISO times. |
 | `outcome` | `merged`, `open` (a pull request is open), `stopped-at-budget`, `failed` (a non zero exit or no start), or `abandoned` (it exited cleanly and left no open pull request). |
@@ -1011,5 +1021,78 @@ A failure to write the record never fails the run. A run that lost its lease did
 | Hours waiting on the cap, on review, on a red main | hours per task | mean of `waitMs` over runs that measured it |
 | Cost per task, per pull request, per outcome | dollars | reported dollars over finished tasks, distinct pull requests and distinct outcomes |
 | Share of the open list a worker can take alone | share of open tasks | from the plan, not the record |
+| Worker hours on the top 20 of the do-these-first list | share of worker hours | hours of runs whose `rankAtStart` is 20 or less, over hours of runs that know their rank |
+| Best tasks a worker could take that were finished | share of runs on top ranked tasks | of the runs that started in the top 20, those whose task is ticked in the plan or whose pull request merged |
+| Finished tasks that name an outcome | share of finished tasks | from the plan history and the plan; needs `--days` to read the history |
 
 A measure with no run behind it prints "no data", never zero, and each shows how many runs it rests on. Runs with no reported cost are left out of the cost measures and counted in a note. `--json` prints the definitions (unit, formula, source fields) with the values, so a page, a dashboard or a tuner reads one list. The hours waiting on the cap and on a red main are not measured by `work` yet and print "no data" until a later release records them.
+
+### Outcomes, not only tasks
+
+A task line may name the outcome it serves, in brackets anywhere in its text:
+
+```
+- [ ] 2.3 Agent: app: add the export page (outcome: export-live) (done when the test passes)
+- [ ] 2.4 Agent: write the pricing decision record (knowledge outcome: pricing-decision) (done when it is filed)
+```
+
+`(outcome: name)` is a software outcome: a capability shipped, a switch on, an incident closed, a figure moved. `(knowledge outcome: name)` is a doc, a decision record or a research note, so the knowledge factory counts the same way as the software one. The name is letters, digits, dots, dashes and underscores. `work run` writes the name and kind into each run's line, and `work outcomes` joins the cost of those runs by name:
+
+```
+policyascode work outcomes [--days n] [--json]
+```
+
+It lists each outcome the plan or the record names with its dollars (only runs that reported a cost add to it), how many runs and tasks are behind it and whether a task naming it is done, then the mean dollars per outcome for each kind. A run on a task that names no outcome is left out and counted. An outcome no run has touched yet shows "no runs yet". A record line from before this release has no kind, and is read as software unless its task line says knowledge.
+
+### Focus and flow
+
+```
+policyascode work focus [--days n] [--author anyone|me|workers|others] [--json]
+```
+
+Are the workers on the right work, and how long do tasks take. It reads the plan, the git history of the plan's task files (the last `--days` days, default 30) and the factory record, offline. For tasks whose line was added in the window by the chosen author:
+
+- the number added and finished, the share finished, the median and 90th percentile days from added to finished, the open ones split by age (under 1 day, 1 to 3, 3 to 7, 7 to 14, 14 or more) and the number removed, for all tasks and for each kind (agent, operator, owner). The days come only from tasks that finished, so an open young task is never counted as slow;
+- the share of worker hours on a task that was in the top 20 of the do-these-first list when its run started, with the runs that did not record a rank left out and counted;
+- of the runs that started on a top 20 task, the share whose task is finished now;
+- the higher ranked tasks passed over, each with the task taken instead and the reason (tests not green on main, a risky word, the pull request cap and the like);
+- the share of the tasks finished in the window that name an outcome;
+- for each plan with a task finished in the window: tasks finished, added and open, the other tasks the finished ones cleared (counted from the dependencies written in the task text), the dollars the runs cost, and the outcomes helped. Plans that cleared nothing and name no outcome are listed apart.
+
+The author comes from the commit that added the line. `me` is the git `user.name` of whoever runs the command, `workers` is an author name with "worker", "bot" or "claude" in it, and `others` is everyone else; a commit with no author matches only `anyone`. A renumbering reads as a removal and an addition, and a clone with no history, or a shallow one, gives no figures about added and finished tasks and says so. The three share figures also appear in `work measures`.
+
+### The value file
+
+```
+policyascode plan value
+```
+
+The weights live in `openspec/value.json`, which a person edits (the dashboard changes it with a pull request that touches only that file). POLICY.md names the file with a line such as ``Value file: `openspec/value.json` `` in any section; without one the default path is used. The format:
+
+```json
+{
+  "schema": "policyascode-value/v1",
+  "outcomes": { "export-live": { "weight": 4, "launchCritical": true } },
+  "neededBy": { "wp-1 2.3": "2027-01-15" },
+  "proposals": { "pricing-decision": { "weight": 1, "reason": "named by an open task and not yet weighed by a person" } }
+}
+```
+
+- `weight` is a whole number from 1 to 5. A task that names no outcome, or an outcome with no entry, has weight 1.
+- A task's rank score is (1 + the open tasks it frees) times its outcome's weight times the rise of its date. The "per hour of work" in the plan's wording is the same for every task until plans carry estimates, so it leaves the order unchanged and is not in the score.
+- A task whose outcome is `launchCritical` ranks first, whatever its score.
+- `neededBy` is a date for one task by its ref. From 14 days before the date the score rises, to three times on the day, and stays there when the date has passed.
+- With no value file the order is the one before this release.
+
+`next`, `work plan` and `work run` read it, and `work run` records each pick's rank and the tasks passed over. A bad entry is reported as a warning and left out; the rest still counts. `plan value` fills `proposals` with every outcome an open task names that `outcomes` does not weigh, and never touches `outcomes`, `neededBy` or any weight a person set. The tuner may not change a weight, a launch flag or a date: a tuner change that touches one is refused, and becomes a proposal for a person.
+
+### The fixed floor
+
+```
+policyascode work floor --probe [--models small,large] [--claude-command cmd] [--permission-mode mode]
+policyascode work floor [--json]
+```
+
+A headless assistant loads its instructions, skills and tool servers before it reads the task, so even a one word prompt uses tens of thousands of input tokens. `work floor --probe` sends the word `ok` as `claude -p --output-format json [--model m]` once for each model in `--models` (the assistant's default model when none is named) and stores, in `openspec/factory/floor.json`, the tokens it used before any work (new, read from the cache and written to the cache, added up as `floorTokens`), the output tokens, and the dollars the assistant reported, for each model. The probe is a real assistant call and costs a few cents; nothing runs it unless you pass `--probe`.
+
+Each entry is stored under the id of the worker setup it was measured on: the command, the permission mode and a hash of each of `CLAUDE.md`, `AGENTS.md`, `.mcp.json` and `.claude/settings.json` and `.claude/settings.local.json` that exist in the repo. Change one of them and the setup, and its id, change, so a floor is never shown for a setup it was not measured on. Measuring another model on the same setup adds to its entry. A probe that fails or reports no usage is stored as failed, never as zero tokens. `work floor` without `--probe` prints the floor stored for the current setup, or says there is none.
