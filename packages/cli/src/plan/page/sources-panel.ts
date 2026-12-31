@@ -22,7 +22,9 @@ export function interviewPanel(d: PlanData): string {
     { head: 'source', html: q.answer === null ? '' : 'your interview' },
   ]);
   if (!rows.length) return empty('The interview is not answered. Run `policyascode sources interview` and answer what you can; a skipped question stays empty.');
-  return table(['Question', 'Answer', 'Source'], rows, 'interview-table');
+  const n = d.interviewPending;
+  const note = n ? `<p class="meta">Not written into the plan from these answers: ${n.tasks} launch task${n.tasks === 1 ? '' : 's'}, ${n.weights} weight${n.weights === 1 ? '' : 's'} or date${n.weights === 1 ? '' : 's'}. To see them and say yes: <code>policyascode sources interview</code></p>` : '';
+  return table(['Question', 'Answer', 'Source'], rows, 'interview-table') + note;
 }
 
 export function strategyPanel(d: PlanData): string {
