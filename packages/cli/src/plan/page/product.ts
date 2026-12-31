@@ -5,7 +5,7 @@ import type { PlanTask } from '../tasks.js';
 
 export const NO_PRODUCT = 'No product named';
 
-const slugOf = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+const slugOf = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
 
 /** The name a person reads for each product key: the name of an accepted source when the key matches one. */
 export function productName(d: PlanData, key: string): string {
