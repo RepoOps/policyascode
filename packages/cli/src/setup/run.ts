@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { buildCommand } from '../commands/build.js';
 import { diffCommand } from '../commands/diff.js';
@@ -8,13 +8,15 @@ import { nextCommand } from '../commands/next.js';
 import { PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
 import { renderTable, rolesCommand } from '../commands/roles.js';
 import { loadOrReport, POLICY_FILE, type CommandOptions, type Io } from '../commands/shared.js';
-import { unifiedDiff } from '../migrate/index.js';
+import { setSectionInPolicy, unifiedDiff } from '../migrate/index.js';
 import { parsePolicy } from '../parse/index.js';
 import { readLayout } from '../plan/page/layout.js';
 import { buildData, pageOf } from '../plan/page/model.js';
 import { readPlan } from '../plan/tasks.js';
 import { analyze, isRoleName, readRoles } from '../roles/index.js';
 import { realGithub, type PullRequestOpener, type RolesGithub } from '../roles/github.js';
+import { COORDINATION_REPO, measureWorkers, orchestrationSection, parseLevel, readMachine, readOrchestration, SCOPES, type Level, type MachineSnapshot, type OrchestrationSettings, type Scope } from '../work/orchestration.js';
+import { WORK_SCHEMA } from '../work/section.js';
 import { VERSION } from '../version.js';
 import { SetupStopped, type Prompter } from './prompter.js';
 import { readState, writeState, type SetupState } from './state.js';
@@ -35,6 +37,8 @@ export interface SetupOptions extends CommandOptions {
   pulls?: PullRequestOpener;
   open?: (path: string) => void;
   today?: string;
+  /** The machine the level step sizes the workers for. Left out, this one. */
+  machine?: () => MachineSnapshot;
 }
 
 type Outcome = 'done' | 'skipped';
@@ -44,6 +48,8 @@ interface Ctx {
   cwd: string;
   /** Output for the step: each line is indented under its label. */
   io: Io;
+  /** The step was named with --step, so it runs even when it is done. */
+  forced: boolean;
   github: RolesGithub;
   file: string;
 }
@@ -113,6 +119,84 @@ async function rules(c: Ctx): Promise<Outcome> {
       if ((await buildCommand(quiet)) !== 0) return 'skipped';
     } else return 'skipped';
   } else c.io.out('The agent files already match POLICY.md.');
+  return 'done';
+}
+
+const LEVEL_TEXT: Record<Level, string> = {
+  rules: 'rules only: POLICY.md and the agent files. The plan and the workers are left out',
+  plan: 'rules and plan: also the plan in openspec/ and master-plan.html',
+  orchestration: 'rules, plan and orchestration: also workers that take tasks from the plan',
+};
+
+const describeChoice = (o: OrchestrationSettings): string =>
+  `${LEVEL_TEXT[o.level ?? 'rules']}${o.level === 'orchestration' ? `, ${o.scope === 'organization' ? `across the GitHub organization, claims in ${o.coordinationRepo}` : 'on this machine'}` : ''}`;
+
+/** The first run choice (wp-201 29.5): how far to go, written to the orchestration section of POLICY.md so a person can read and change it. */
+async function level(c: Ctx): Promise<Outcome> {
+  const path = join(c.cwd, c.file);
+  if (!existsSync(path)) {
+    c.io.out(`No ${c.file} yet. Run the rules step first: policyascode setup --step rules`);
+    return 'skipped';
+  }
+  const text = readFileSync(path, 'utf8');
+  let fm: Record<string, unknown>;
+  try {
+    fm = parsePolicy(text, c.file).frontMatter;
+  } catch {
+    c.io.out(`${c.file} does not load, so the choice is not written. Fix it, then run policyascode setup --step level.`);
+    return 'skipped';
+  }
+  const have = readOrchestration(fm);
+  if (have.present && have.level && !c.forced) {
+    c.io.out(`Your choice is in ${c.file}: ${describeChoice(have)}. Left as it is. To change it: policyascode setup --step level`);
+    return 'done';
+  }
+  const { prompter } = c.opts;
+  for (const l of ['1  rules only', '2  rules and plan', '3  rules, plan and orchestration (workers that take tasks from the plan)']) c.io.out(l);
+  const ans = await prompter.ask('level.choice', 'Which do you want? 1, 2 or 3', have.level ?? 'plan');
+  const lvl = parseLevel(ans);
+  if (!lvl) {
+    c.io.out(`"${ans}" is not a choice. Left ${c.file} as it is.`);
+    return 'skipped';
+  }
+  let scope: Scope | null = null;
+  let repo: string | null = null;
+  if (lvl === 'orchestration') {
+    const sa = (await prompter.ask('level.scope', 'Run the workers on this machine, or across this GitHub organization? machine or organization', have.scope ?? 'machine')).trim().toLowerCase();
+    if (!(SCOPES as readonly string[]).includes(sa)) {
+      c.io.out(`"${sa}" is not machine or organization. Left ${c.file} as it is.`);
+      return 'skipped';
+    }
+    scope = sa as Scope;
+    if (scope === 'organization') {
+      repo = (await prompter.ask('level.coordination_repo', 'The coordination repo that holds the claims, as owner/name', have.coordinationRepo ?? '')).trim();
+      if (!repo || !COORDINATION_REPO.test(repo)) {
+        c.io.out('An organization needs a coordination repo, as owner/name on GitHub or a git URL. Left ' + c.file + ' as it is.');
+        return 'skipped';
+      }
+    }
+  }
+  let after: string;
+  try {
+    after = setSectionInPolicy(text, 'orchestration', orchestrationSection({ level: lvl, scope, coordinationRepo: repo }));
+    if (lvl === 'orchestration' && fm.work === undefined) {
+      // the trial of three workers is the default ceiling; a smaller machine gets fewer, and a person raises it in the file
+      const n = measureWorkers((c.opts.machine ?? readMachine)(), 3);
+      c.io.out(`Workers: ${n.reason}. The work section starts at ${n.count}; raise it in ${c.file}, up to 12.`);
+      after = setSectionInPolicy(after, 'work', { schema: WORK_SCHEMA, workers: n.count });
+    }
+  } catch (e) {
+    c.io.out(`Could not write the choice: ${(e as Error).message}`);
+    return 'skipped';
+  }
+  if (after === text) {
+    c.io.out(`${c.file} already says this: ${LEVEL_TEXT[lvl]}.`);
+    return 'done';
+  }
+  showChange(c.io, c.file, text, after);
+  if (!(await prompter.confirm('level.write', `Write the choice to ${c.file}?`, true))) return 'skipped';
+  writeFileSync(path, after);
+  c.io.out(`Wrote ${c.file}: ${LEVEL_TEXT[lvl]}.`);
   return 'done';
 }
 
@@ -189,13 +273,25 @@ async function next(c: Ctx): Promise<Outcome> {
     await nextCommand({ cwd: c.cwd, io: { out: (l) => lines.push(l), err: c.io.err }, top: 3, view: 'agent' });
     for (const l of lines.slice(0, 6)) c.io.out(l);
   }
-  c.io.out('Start workers:  policyascode work plan');
+  const lvl = levelOf(c.cwd, c.file);
+  c.io.out(lvl === 'orchestration' ? 'Start workers:  policyascode work up' : 'Start workers:  policyascode work plan');
   c.io.out('Want the hosted dashboard, roles managed for you, and costs that arrive on their own?  npx promptreports   (nothing was sent)');
   return 'done';
 }
 
+/** The level the file records, or null when it records none. */
+function levelOf(cwd: string, file: string): Level | null {
+  const p = join(cwd, file);
+  if (!existsSync(p)) return null;
+  try {
+    return readOrchestration(parsePolicy(readFileSync(p, 'utf8'), file).frontMatter).level;
+  } catch {
+    return null;
+  }
+}
+
 const RUN: Record<StepId, ((c: Ctx) => Promise<Outcome>) | undefined> = {
-  look, rules, roles, plan, value: undefined, workers: undefined, factory: undefined, costs: undefined, page, next,
+  look, rules, level, roles, plan, value: undefined, workers: undefined, factory: undefined, costs: undefined, page, next,
 };
 
 /** Steps with no question of their own: they read or print, so there is nothing to skip. */
@@ -206,6 +302,8 @@ export function detectDone(cwd: string, id: StepId, file = POLICY_FILE): boolean
   switch (id) {
     case 'rules':
       return existsSync(join(cwd, file));
+    case 'level':
+      return levelOf(cwd, file) !== null;
     case 'roles': {
       const p = join(cwd, file);
       return existsSync(p) && (readRoles(parsePolicy(readFileSync(p, 'utf8'), file).frontMatter)?.team_owners.length ?? 0) > 0;
@@ -246,6 +344,12 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
         line('done');
         continue;
       }
+      // rules only leaves the plan and its page out
+      if (!forced && (s.id === 'plan' || s.id === 'page') && levelOf(cwd, file) === 'rules') {
+        line('not in your choice (rules only), skipped');
+        mark(s, 'skipped');
+        continue;
+      }
       if (!s.available) {
         line(`${NOT_AVAILABLE}, skipped`);
         mark(s, 'skipped');
@@ -257,7 +361,7 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
         mark(s, 'skipped');
         continue;
       }
-      const outcome = await RUN[s.id]!({ opts, cwd, io, github, file });
+      const outcome = await RUN[s.id]!({ opts, cwd, io, github, file, forced });
       mark(s, outcome);
     }
   } catch (e) {

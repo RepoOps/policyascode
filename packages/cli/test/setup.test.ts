@@ -77,7 +77,7 @@ describe('setup, the whole path with no terminal', () => {
     const dir = planned();
     const r = await run(dir, { answers: undefined });
     expect(r.code).toBe(0);
-    for (const n of ['[1/10] Look', '[2/10] Rules', '[3/10] Roles', '[4/10] Plan', '[5/10] Value', '[6/10] Workers', '[7/10] Factory record', '[8/10] Costs', '[9/10] Page', '[10/10] Next']) expect(r.out).toContain(n);
+    for (const n of ['[1/11] Look', '[2/11] Rules', '[3/11] Level', '[4/11] Roles', '[5/11] Plan', '[6/11] Value', '[7/11] Workers', '[8/11] Factory record', '[9/11] Costs', '[10/11] Page', '[11/11] Next']) expect(r.out).toContain(n);
     expect(r.out).toContain('Value          not available in this version, skipped');
     expect(r.out).toContain('npx promptreports   (nothing was sent)');
     expect(existsSync(join(dir, 'POLICY.md'))).toBe(true);
@@ -96,7 +96,7 @@ describe('setup, the whole path with no terminal', () => {
     const again = await run(dir);
     expect(again.code).toBe(0);
     expect(snapshot(dir)).toEqual(before);
-    expect(again.out).toContain('[2/10] Rules');
+    expect(again.out).toContain('[2/11] Rules');
     expect(again.out.match(/ done$/gm)?.length).toBeGreaterThanOrEqual(5);
   });
 
@@ -154,7 +154,7 @@ describe('setup, resumable and skippable', () => {
     expect(second.asked).not.toContain('roles.run');
     expect(second.asked).toContain('plan.run');
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
-    expect(s2.text()).toMatch(/\[2\/10\] Rules\s+done/);
+    expect(s2.text()).toMatch(/\[2\/11\] Rules\s+done/);
   });
 
   it('records a skipped step, asks for it again on the next run, and runs one step by name', async () => {
@@ -167,8 +167,8 @@ describe('setup, resumable and skippable', () => {
     expect(p.asked).toContain('roles.run');
     expect(readState(dir).roles).toBe('done');
     const one = await run(dir, { step: 'plan' });
-    expect(one.out).toContain('[4/10] Plan');
-    expect(one.out).not.toContain('[2/10]');
+    expect(one.out).toContain('[5/11] Plan');
+    expect(one.out).not.toContain('[2/11]');
     expect((await run(dir, { step: 'nope' })).err).toContain('is not a step');
   });
 
@@ -230,13 +230,13 @@ describe('doctor lists the setup', () => {
   it('lists each step as done, skipped or not started, and each panel as full or empty with the command', async () => {
     const dir = planned();
     await run(dir);
-    writeState(dir, { look: 'done', rules: 'done', roles: 'done', plan: 'done', value: 'skipped', workers: 'done', factory: 'skipped', costs: 'done', page: 'done', next: 'done' });
+    writeState(dir, { look: 'done', rules: 'done', level: 'done', roles: 'done', plan: 'done', value: 'skipped', workers: 'done', factory: 'skipped', costs: 'done', page: 'done', next: 'done' });
     const { text, code } = await say(dir);
     expect(code).toBe(0);
-    expect(text).toMatch(/done\s+1 look, 2 rules, 3 roles, 4 plan, 6 workers, 8 costs, 9 page, 10 next/);
-    expect(text).toMatch(/skipped\s+5 value.*7 factory record/);
-    expect(text).toMatch(/empty  Value: set the value of each outcome and do these first: step 5, value, not available in this version\. Run: policyascode setup --step value/);
-    expect(text).toMatch(/empty  Efficiency: .*: step 7, factory record.*Run: policyascode setup --step factory/);
+    expect(text).toMatch(/done\s+1 look, 2 rules, 3 level, 4 roles, 5 plan, 7 workers, 9 costs, 10 page, 11 next/);
+    expect(text).toMatch(/skipped\s+6 value.*8 factory record/);
+    expect(text).toMatch(/empty  Value: set the value of each outcome and do these first: step 6, value, not available in this version\. Run: policyascode setup --step value/);
+    expect(text).toMatch(/empty  Efficiency: .*: step 8, factory record.*Run: policyascode setup --step factory/);
     expect(text).toMatch(/full   Roles and hand off/);
     expect(text).toMatch(/full   Costs: by vendor/);
     expect(text).toMatch(/empty  Approver queue: needs promptreports step 6\. Run: npx promptreports/);

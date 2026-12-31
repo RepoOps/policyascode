@@ -62,3 +62,15 @@ export function leasedRefs(dir: string, now: number = Date.now()): Set<string> {
   }
   return out;
 }
+
+/** The live leases in the folder, with their holders. */
+export function heldLeases(dir: string, now: number = Date.now()): Lease[] {
+  const out: Lease[] = [];
+  if (!existsSync(dir)) return out;
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.json')) continue;
+    const l = read(join(dir, f));
+    if (l && live(l, now)) out.push(l);
+  }
+  return out;
+}

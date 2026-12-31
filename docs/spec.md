@@ -68,6 +68,7 @@ in folders (folder files); see [Merging](#merging-and-tighten-only).
 | `roles` | map | no | Who holds each of the six roles of a factory, and who is the team owner. See [The roles section](#the-roles-section). Any spec version. |
 | `work` | map | no | What `policyascode work` obeys: workers, repos, risky words, the pull request cap, the time budget, the batch size, working hours and a cost ceiling a day. See [The work section](#the-work-section). Any spec version. |
 | `factory` | map | no | What bounds the tuner: ranges, telemetry sources, the tuner mode and its window. See [The factory section](#the-factory-section). Any spec version. |
+| `orchestration` | map | no | The first run choice: rules only, rules and plan, or rules, plan and orchestration, and for orchestration this machine or the GitHub organization. See [The orchestration section](#the-orchestration-section). Any spec version. |
 | `policyascode` | string | no | A version range the package must be in to read this file, such as `">=0.9 <1"`. See [The version pin](#the-version-pin). Any spec version. |
 | `models` | map | no | Which assistant `work` runs, a dated price table, the routing table from a kind of task to a model, a floor model, cost ceilings and the providers allowed. See [The models section](#the-models-section). Any spec version. |
 | `packs` | list of strings | no | Rule packs the CLI ships, each pinned to a major version, such as `deploys-only-through-the-deploy-workflow@1`. See [Rule packs](#rule-packs). Since 0.2. |
@@ -301,6 +302,29 @@ factory:
 | `window_days` | Days of the factory record the tuner reads before it keeps or reverts a change, 1 to 90. | 7 |
 
 A tuner change goes through one gate. It may change only `work.workers`, `work.budget_minutes` and `work.batch_size`, and only to a whole number inside the range above. A tuner step that changes a setting is one of `work.workers`, `work.budget_minutes` or `work.batch_size` and moves to a whole number inside its range; `work.workers` and `work.batch_size` move together when more workers need a larger batch to start. A change to anything else is refused and becomes a proposal for a person: the pull request cap, the safe-task rules and risky words, the bans, the value weights, the launch flags, the needed-by dates, the working hours, the cost ceiling, the repos, and the `factory` section itself.
+### The orchestration section
+
+`orchestration` records the choice made on the first run of `npx policyascode` ([setup](cli.md#setup), step `level`), so a person can read and change it. `policyascode work up` reads it. The section works in a file of either spec version. PromptCompute does not read it yet, so `validate --for-push` reports it as an error, the way it does for `work`.
+
+```yaml
+orchestration:
+  schema: orchestration/v1
+  level: orchestration
+  scope: organization
+  coordination_repo: acme/coordination
+  max_workers: 4
+```
+
+| Field | Holds | Default |
+|---|---|---|
+| `schema` | Required: `orchestration/v1`. | |
+| `level` | Required: `rules` (the rules only), `plan` (rules and the plan) or `orchestration` (rules, plan and workers). | |
+| `scope` | For `orchestration`: `machine` or `organization`. Required there, and refused with any other level. | |
+| `coordination_repo` | For scope `organization`: the repo that holds claims as git refs, as `owner/name` on GitHub or a git URL (https, ssh or `git@`). Required there, and refused with any other scope. | |
+| `max_workers` | A ceiling a person sets for `work up`, 1 to 12. It lowers the count the machine would carry and never raises the limits of the `work` section or the package. | none |
+
+The package's limits stay above the section: no value raises the worker limit of 12, the pull request cap or a ban.
+
 ### The version pin
 
 ```yaml

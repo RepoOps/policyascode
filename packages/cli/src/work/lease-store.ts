@@ -1,4 +1,4 @@
-import { acquire as acquireFile, leasedRefs, release as releaseFile, type Lease } from './lease.js';
+import { acquire as acquireFile, heldLeases, leasedRefs, release as releaseFile, type Lease } from './lease.js';
 
 // One place a worker asks for a lease, so it does not care where the lease lives (PromptReports wp-201 28.5):
 //   file   a file in the git common directory: workers on one machine (the default, no network).
@@ -20,6 +20,8 @@ export interface LeaseStore {
   release(ref: string, who?: Pick<Who, 'holder'>): void;
   /** The refs under a live lease. */
   leased(now: number): Set<string>;
+  /** Each live lease with its holder and time, for a person looking at who holds what. Left out by a store that cannot say. */
+  held?(now: number): Lease[];
 }
 
 export const fileLeases = (dir: string): LeaseStore => ({
@@ -27,6 +29,7 @@ export const fileLeases = (dir: string): LeaseStore => ({
   acquire: (ref, who) => acquireFile(dir, ref, who),
   release: (ref) => releaseFile(dir, ref),
   leased: (now) => leasedRefs(dir, now),
+  held: (now) => heldLeases(dir, now),
 });
 
 export type Git = (args: string[]) => { status: number; stdout: string };
@@ -81,6 +84,14 @@ export function gitRefLeases(git: Git, remote = 'origin'): LeaseStore {
 
   const push = (sha: string, ref: string) => git(['push', '--quiet', remote, `${sha}:${refOf(ref)}`]).status === 0;
 
+  /** Every live lease on the remote, with its holder. One fetch of the lease refs (pruning the released ones), then one read. */
+  const gitHeld = (now: number): Lease[] => {
+    if (git(['fetch', '--quiet', '--prune', remote, `+${PREFIX}/*:${PREFIX}/*`]).status !== 0) return [];
+    const list = git(['for-each-ref', '--format=%(contents:subject)', PREFIX]);
+    if (list.status !== 0) return [];
+    return list.stdout.split('\n').map(parse).filter((l): l is Lease => !!l && live(l, now));
+  };
+
   return {
     mode: 'git',
     acquire(ref, who) {
@@ -101,6 +112,9 @@ export function gitRefLeases(git: Git, remote = 'origin'): LeaseStore {
       if (!have) return;
       if (who && have.lease && have.lease.holder !== who.holder) return;
       git(['push', '--quiet', remote, `:${refOf(ref)}`]);
+    },
+    held(now) {
+      return gitHeld(now);
     },
     leased(now) {
       const out = new Set<string>();

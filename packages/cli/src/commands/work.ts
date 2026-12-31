@@ -11,7 +11,9 @@ import { appendProbe, PROBE_PATH, probeAdapter, probeNote, promised, type ProbeR
 import { choosePhases, chooseRoute } from '../route/route.js';
 import { computeQuality } from '../work/quality.js';
 import { greenOnMain, openPrCount, openPrNames, pullRequestFor } from '../work/github.js';
-import { fileLeases, gitRefLeases } from '../work/lease-store.js';
+import { openLeases } from '../work/coordination.js';
+import { checkOrchestration, readOrchestration } from '../work/orchestration.js';
+import { upCommand, type UpSeams } from './work-up.js';
 import { AGE_BUCKETS, AUTHOR_CLASSES, flowReport, type AuthorClass } from '../work/flow.js';
 import { describeSetup, FLOOR_PATH, measureFloor, readFloor, setupId, storeFloor, type ProbeRun } from '../work/floor.js';
 import { computeMeasures, MEASURES } from '../work/measures.js';
@@ -34,7 +36,7 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune';
+  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune';
   /** context: a stream log to read the context measures from. */
   logFile?: string;
   /** floor: measure, or show, the floor of a lean worker (the trimmed setup). */
@@ -64,6 +66,8 @@ export interface WorkCommandOptions extends CommandOptions {
   /** Where claims live: file (this machine, the default) or git (a ref on a remote, so other machines see them). */
   lease?: 'file' | 'git';
   leaseRemote?: string;
+  /** The coordination repo (owner/name or a git URL) that holds claims as git refs, so machines and repos see each other. Overrides orchestration.coordination_repo. */
+  coordination?: string;
   json?: boolean;
 }
 
@@ -123,7 +127,7 @@ function leaseDirOf(root: string, deps: WorkDeps): string {
  * `work plan` (the default) only says what would start. `work run --go` starts them, each with a time budget, after printing what it
  * will do. Nothing is merged, deployed or published by it; a worker opens a pull request and stops.
  */
-export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = realDeps(), gh: GithubChecks = ghChecks, rolesGh: RolesGithub = realGithub): Promise<number> {
+export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = realDeps(), gh: GithubChecks = ghChecks, rolesGh: RolesGithub = realGithub, seams: UpSeams = {}): Promise<number> {
   const io = opts.io;
   const out = (...lines: string[]) => lines.forEach((l) => io.out(l));
   const root = gitRoot(opts.cwd) ?? opts.cwd;
@@ -168,7 +172,17 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const eff = effectiveWork(loaded.work, { workers: opts.workers, budgetMinutes: opts.budgetMinutes, cap: opts.cap, repos: opts.repos });
   const reposDir = resolve(opts.reposDir ?? dirname(root));
   const leaseDir = leaseDirOf(root, deps);
-  const leases = opts.lease === 'git' ? gitRefLeases((args) => deps.git(root, args), opts.leaseRemote ?? 'origin') : fileLeases(leaseDir);
+  // the one function a claim goes through: the hosted lease when signed in, the coordination repo, a ref on the plan's remote, a file
+  const coordRepo = opts.coordination ?? (loaded.orchestration.scope === 'organization' ? loaded.orchestration.coordinationRepo : null);
+  const route = openLeases({
+    leaseDir, git: (args) => deps.git(root, args), remote: opts.lease === 'git' ? (opts.leaseRemote ?? 'origin') : null,
+    coordination: coordRepo ? { repo: coordRepo, run: deps.git } : null, hosted: seams.hosted ?? null, force: opts.lease === 'file' ? 'file' : null,
+  });
+  if ('error' in route) {
+    io.err(`error: ${route.error}`);
+    return 1;
+  }
+  const leases = route.store;
   const valueRead = loadValue(root, opts.file ?? 'POLICY.md');
   if (!opts.json) for (const e of valueRead.errors) io.err(`warning: ${e}`);
   const o: WorkOptions = {
@@ -196,6 +210,9 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   // the dispatcher reads the factory record: which repo is cheapest to clear a task in, and the open ways to raise output
   const history = readRecords(join(root, RECORD_PATH)).records;
   if (history.length) o.dispatch = { records: history, suggestions: suggest({ records: history, work: loaded.work, factory: loaded.factory, now: deps.now() }) };
+  if (opts.sub === 'up') {
+    return upCommand({ opts, root, o, eff, work: loaded.work, factory: loaded.factory, orchestration: loaded.orchestration, models, adapter: chosen.adapter, route, deps, gh, seams });
+  }
   if (opts.go && opts.sub === 'run') {
     const ok = promised(chosen.adapter, join(root, PROBE_PATH));
     if (!ok.ok) {
@@ -350,7 +367,7 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
 }
 
 /** Reads the work and factory sections of the policy file. A file that is missing or cannot be parsed has neither section, and `validate` is the place that says why. */
-function loadSections(root: string, file: string): { work: ReturnType<typeof readWork>; factory: ReturnType<typeof readFactory>; problems: string[] } {
+function loadSections(root: string, file: string): { work: ReturnType<typeof readWork>; factory: ReturnType<typeof readFactory>; orchestration: ReturnType<typeof readOrchestration>; problems: string[] } {
   const path = join(root, file);
   let fm: Record<string, unknown> = {};
   try {
@@ -358,8 +375,8 @@ function loadSections(root: string, file: string): { work: ReturnType<typeof rea
   } catch {
     fm = {};
   }
-  const problems = [...(fm.work !== undefined ? checkWork(fm.work) : []), ...(fm.factory !== undefined ? checkFactory(fm.factory, 'factory', fm.work) : [])];
-  return { work: readWork(fm), factory: readFactory(fm), problems };
+  const problems = [...(fm.work !== undefined ? checkWork(fm.work) : []), ...(fm.factory !== undefined ? checkFactory(fm.factory, 'factory', fm.work) : []), ...(fm.orchestration !== undefined ? checkOrchestration(fm.orchestration) : [])];
+  return { work: readWork(fm), factory: readFactory(fm), orchestration: readOrchestration(fm), problems };
 }
 
 const days = (v: number | null): string => (v === null ? 'no data' : `${v.toFixed(1)} days`);

@@ -16,6 +16,8 @@ export const HARD_LIMITS = Object.freeze({
   budgetMinutes: Object.freeze({ min: 5, max: 240 }),
   /** Tasks started by one run. */
   maxBatch: 12,
+  /** Workers one `work up` starts in all, counting each that takes the place of one that ended. */
+  maxPoolStarts: 100,
   /** Fresh sessions a task may get after its first, whatever models.context says. */
   maxRestarts: 5,
 });
