@@ -124,7 +124,11 @@ Commands:
               record if openspec/factory has one. Offline, no account, no network. A second run on
               the same inputs changes nothing. --out <file> sets where it is written. --from <file> draws
               a file again with the installed renderer from the data and layout inside it, with no
-              repo needed.
+              repo needed. --claims adds a snapshot of the claims at build time (who is working on
+              what, read from this machine with no network) to the "Being worked on now" panel.
+  work claims Who is working on what: the live session claims of this repo and the other repos of
+              the workspace (sibling folders with a .git, or the repos named in
+              ~/.policyascode/workspace.json). Reads this machine only. --json prints them.
   plan ids    Put an id marker (<!-- id: t-1a2b3c -->) at the end of every task line that has none, so a task keeps its identity when it is renumbered or moved. Shows the count; --write changes the files.
   plan merge <ours> <theirs> --base <base>
               The three way merge of two copies of a plan by task (folders holding openspec/changes, or
@@ -370,6 +374,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         models: { type: 'string' },
         probe: { type: 'boolean' },
         lean: { type: 'boolean' },
+        claims: { type: 'boolean' },
         'claude-command': { type: 'string' },
         'permission-mode': { type: 'string' },
         quiet: { type: 'boolean', short: 'q' },
@@ -420,6 +425,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if (values.from !== undefined && positionals[1] !== undefined && positionals[1] !== 'page') {
     io.err('error: --from works with plan page');
+    return 1;
+  }
+  if (values.claims && !(command === 'plan' && (positionals[1] === undefined || positionals[1] === 'page'))) {
+    io.err('error: --claims works with plan page');
     return 1;
   }
   if (values['new-panels'] !== undefined && command !== 'migrate') {
@@ -706,8 +715,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune') {
-        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest or tune');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims') {
+        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune or claims');
         return 1;
       }
       if (values.model !== undefined && sub !== 'probe') {
@@ -733,7 +742,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       const { planCommand } = await import('./commands/plan.js');
       return planCommand({
-        ...opts, sub, args: positionals.slice(2), ...(sub === 'ids' || sub === 'merge' ? { write: Boolean(values.write), json: Boolean(values.json), ...(values.base !== undefined ? { base: values.base } : {}) } : {}), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}),
+        ...opts, sub, args: positionals.slice(2), ...(sub === 'ids' || sub === 'merge' ? { write: Boolean(values.write), json: Boolean(values.json), ...(values.base !== undefined ? { base: values.base } : {}) } : {}), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}), ...(values.claims ? { claims: true } : {}),
         ...(sub === 'build' ? { build: { repos: values.repos !== undefined ? values.repos.split(',').map((x: string) => x.trim()).filter(Boolean) : [], ...(values.org !== undefined ? { org: values.org } : {}), github: Boolean(values.github), ...(deps.planBuild ? { fetchers: deps.planBuild.fetchers, ...(deps.planBuild.env ? { env: deps.planBuild.env } : {}), ...(deps.planBuild.today ? { today: deps.planBuild.today } : {}) } : {}) } } : {}),
         ...(sub === 'layout' ? { layout: { serve: Boolean(values.serve), dryRun: Boolean(values['dry-run']), json: Boolean(values.json), ...(values.port !== undefined ? { port: Number(values.port) } : {}), ...(values.source !== undefined ? { source: values.source } : {}), ...(values.as !== undefined ? { as: values.as } : {}), ...(values.to !== undefined ? { to: values.to } : {}), ...(values.set !== undefined ? { set: values.set } : {}), ...(values.title !== undefined ? { title: values.title } : {}), ...(values.section !== undefined ? { section: values.section } : {}), ...(values.place !== undefined ? { place: values.place } : {}), ...(deps.onServe ? { onServe: deps.onServe } : {}) } } : {}),
       });

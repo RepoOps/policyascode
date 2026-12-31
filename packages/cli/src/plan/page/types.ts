@@ -106,6 +106,29 @@ export interface PlanSettings {
   routing: unknown;
 }
 
+/** One claim in the "being worked on now" snapshot: who holds what, and when they last said so. */
+export interface ClaimRow {
+  /** The plan task ref, or the session id for a session that holds no task. */
+  task: string;
+  title: string;
+  session: string;
+  repo: string;
+  branch: string;
+  /** Last heartbeat, ISO. */
+  seen: string;
+}
+
+/**
+ * The claims at the moment of the build (wp-201 25.6). It is a snapshot, marked with its time, taken from the claims this machine can
+ * see without the network; the claims themselves are never written to the repo. A page built without it has no `claims` at all.
+ */
+export interface ClaimsSnapshot {
+  at: string;
+  /** Where the claims were read from, in words. */
+  source: string;
+  rows: ClaimRow[];
+}
+
 export interface OmittedFile {
   path: string;
   reason: string;
@@ -127,6 +150,8 @@ export interface PlanData {
   /** The decision records and strategy notes of the repo, by path and title. They are indexed, not restored. */
   index: { decisions: IndexEntry[]; strategy: IndexEntry[] };
   settings: PlanSettings;
+  /** Who is working on what at build time. Present only when the build took a snapshot (`plan page --claims`). */
+  claims?: ClaimsSnapshot;
   /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
   snapshot?: string;
   /** sha256 of the canonical form of everything above. Present once the record is sealed. */

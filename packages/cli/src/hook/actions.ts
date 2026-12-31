@@ -12,6 +12,8 @@ export const HOOK_ACTIONS: Record<string, readonly string[]> = {
   'file.write': ['path'],
   'web.fetch': ['url', 'host'],
   'web.search': ['query'],
+  // wp-201 25.7: a prompt that would take a task another session holds. Decided at UserPromptSubmit (hook/claims.ts), not at a tool call.
+  'session.claim': ['task', 'holder', 'branch', 'repo', 'minutes'],
 };
 export const MCP_ARGS: readonly string[] = ['server', 'tool', 'input'];
 

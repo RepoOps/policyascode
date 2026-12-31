@@ -9,7 +9,7 @@ import { embed, seal } from './record.js';
 import { readIndex, readSettings, readSources } from './source.js';
 import { readLayout } from './layout.js';
 import { renderPage } from './render.js';
-import { DATA_SCHEMA, RENDERER_VERSION, type ChangeInfo, type Layout, type PlanData } from './types.js';
+import { DATA_SCHEMA, RENDERER_VERSION, type ChangeInfo, type ClaimsSnapshot, type Layout, type PlanData } from './types.js';
 import type { PlanTask } from '../tasks.js';
 
 /** Files the page and the command write; a change to them is not a change to the plan. */
@@ -44,7 +44,7 @@ export function planCommit(root: string): PlanData['commit'] {
 }
 
 /** Everything the page is drawn from, read from `root`. Reads files and runs `git log`; sends nothing. */
-export function buildData(root: string, layout: Layout = readLayout(root).layout): PlanData {
+export function buildData(root: string, layout: Layout = readLayout(root).layout, o: { claims?: ClaimsSnapshot | null } = {}): PlanData {
   const tasks = readPlan(root);
   const history = readHistory(root, SINCE_DAYS);
   const { files, omitted } = readSources(root);
@@ -61,6 +61,7 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     omitted,
     index: readIndex(root),
     settings: readSettings(root),
+    ...(o.claims ? { claims: o.claims } : {}),
   };
 }
 

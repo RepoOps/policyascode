@@ -21,6 +21,8 @@ export interface PlanOptions extends CommandOptions {
   json?: boolean;
   /** page: where to write. Default openspec/master-plan.html. */
   out?: string;
+  /** page: add a snapshot of the claims at build time, taken from what this machine can see without the network. */
+  claims?: boolean;
   /** page: draw this file again with the installed renderer, from the file alone. */
   from?: string;
   /** layout: the flags of the layout actions. */
@@ -82,7 +84,17 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
     return 1;
   }
   if (wroteLayout) io.out(`wrote ${LAYOUT_PATH}: the default layout. Edit it to reorder, hide or retitle panels, change the look or add notes.`);
-  const data = buildData(root, lay.layout);
+  let claims: import('../plan/page/types.js').ClaimsSnapshot | null = null;
+  if (opts.claims) {
+    const { claimsSnapshot } = await import('../work/claims.js');
+    const { realGit } = await import('../hook/claims.js');
+    const { readOrchestration } = await import('../work/orchestration.js');
+    let coordinationRepo: string | null = null;
+    try { coordinationRepo = readOrchestration(parsePolicy(readFileSync(join(root, 'POLICY.md'), 'utf8')).frontMatter).coordinationRepo; } catch { /* no policy, no coordination repo */ }
+    claims = claimsSnapshot(root, { now: Date.now(), git: (cwd, a) => realGit(cwd, a, 8000), coordinationRepo });
+    if (!lay.layout.panels.some((p) => p.id === 'working-now')) io.out(`note: ${LAYOUT_PATH} has no "working-now" panel, so the claims snapshot is in the data block but not drawn. Add it with: policyascode plan layout add working-now`);
+  }
+  const data = buildData(root, lay.layout, { claims });
   const refused = guardLayout(lay.layout, data);
   if (refused.length) {
     for (const e of refused) io.err(`error: ${LAYOUT_PATH}: ${e}`);
