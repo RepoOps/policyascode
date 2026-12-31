@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { sectionNotices, sectionStatuses } from '../migrate/index.js';
 import { parsePolicy } from '../parse/index.js';
 import { parseRange, pinFixCommand, satisfies } from '../semver.js';
+import { setupLines } from '../setup/report.js';
 import { VERSION } from '../version.js';
 import { loadOrReport, POLICY_FILE, type CommandOptions } from './shared.js';
 
@@ -56,6 +57,9 @@ export async function doctorCommand(opts: CommandOptions & { installed?: string 
     if (/policyascode[^"]*\bhook\b|hook claude-code/.test(text)) line('ok', 'the Claude Code hook entry is in .claude/settings.json');
     else line('warn', '.claude/settings.json has no policyascode hook entry. Run: policyascode build');
   } else line('warn', 'no .claude/settings.json. If you use Claude Code here, run: policyascode build');
+
+  // The guided setup: each step as done, skipped or not started, and each panel of the master plan page as full or empty.
+  for (const l of setupLines(opts.cwd, file)) io.out(l);
 
   return failed ? 1 : 0;
 }

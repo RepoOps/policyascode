@@ -198,6 +198,8 @@ export interface InitOptions extends CommandOptions {
   includePersonal?: boolean;
   /** Who signed in to GitHub. The real one asks gh, or reads POLICYASCODE_GITHUB_USER. */
   github?: RolesGithub;
+  /** Work out the starter file, hand its text to this function, and write nothing. The guided setup shows it before it writes. */
+  dryRun?: (text: string) => void;
 }
 
 /** In a folder that has a plan (openspec/), init also saves the default layout of the master plan page, unless one is there. */
@@ -207,7 +209,7 @@ function planLayout(opts: InitOptions): void {
 }
 
 export function initCommand(opts: InitOptions): number {
-  planLayout(opts);
+  if (!opts.dryRun) planLayout(opts);
   return initPolicy(opts);
 }
 
@@ -236,7 +238,12 @@ function initPolicy(opts: InitOptions): number {
   const name = basename(resolve(opts.cwd)) || 'repo';
   const login = (opts.github ?? realGithub).currentLogin(opts.cwd);
   const roles = startingRoles(login ?? undefined);
-  writeFileSync(target, starterPolicy(name, detected, imported, { settings, roles }), { encoding: 'utf8', flag: 'wx' });
+  const text = starterPolicy(name, detected, imported, { settings, roles });
+  if (opts.dryRun) {
+    opts.dryRun(text);
+    return 0;
+  }
+  writeFileSync(target, text, { encoding: 'utf8', flag: 'wx' });
 
   opts.io.out(`wrote ${file}`);
   opts.io.out(inRepo.length ? `found in the repo: ${inRepo.join(', ')}` : 'found no agent files in the repo');
