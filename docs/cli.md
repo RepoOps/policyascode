@@ -1069,12 +1069,12 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 
 | Option | Meaning |
 | --- | --- |
-| `--workers <n>` | At most n workers, 1 to 12 (default 3) |
+| `--workers <n>` | At most n workers, 1 to 12 (default 3, or the `work` section's `workers`; never above it) |
 | `--repos <a,b>` | Only these repos |
 | `--repos-dir <dir>` | The folder holding the repo clones (default: the folder above this repo) |
 | `--task <ref>` | Only this task; repeat it for several |
-| `--cap <n>` | Open pull request cap per repo (default 6) |
-| `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40) |
+| `--cap <n>` | Open pull request cap per repo (default 6, the most there is; a `work` section can lower it) |
+| `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40, or the `work` section's `budget_minutes`; never above it) |
 | `--lease <file\|git>` | Where claims live: `file` for this machine (default), `git` for a ref on a remote so other machines see them |
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
@@ -1090,6 +1090,18 @@ Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leas
 
 With `--lease git`, a lease is a ref `refs/policyascode/leases/<task>` on the remote, a commit with no files whose subject line is the lease. The remote picks the winner: a new claim is a commit with no parent, so a second claim on the same task is refused as a push with no shared history. A stale lease is taken over with a commit whose parent is the stale one, which is a fast forward, so of two takeovers one is refused. Nothing is forced. A release deletes the ref and only when it is the holder's own. If the remote cannot be reached, the claim fails and says so; it never reads as held by nobody. Two workers on different machines can claim one task and leave exactly one holder. The hosted lease (RepoOps `claim_split_task`, a two hour lease) sits behind the same functions in `lease-store.ts`; it takes a client from whoever holds the RepoOps connection, and this package makes no RepoOps call of its own. The hosted mode is not wired to a command yet.
 
+### The work and factory sections
+
+The limits above can live in `POLICY.md`, where a person reviews them and a hook can hold them. `work plan` and `work run` read the `work` section ([the spec](spec.md#the-work-section)): `workers`, `repos`, `risky_words`, `pr_cap`, `budget_minutes`, `batch_size`, `working_hours` and `cost_ceiling_usd_per_day`. A repo with no section works as before. A flag may lower a value from the file and never raise it, and the plan prints a NOTE when it held one. An invalid section stops the run and prints each problem; `policyascode validate` and `build` report the same problems.
+
+- A word in `risky_words` makes a task that names it unsafe to take alone, on top of the package's own words.
+- `repos` limits which repos a worker may take a task in. `--repos` can only narrow it.
+- Outside `working_hours`, or once today's reported cost in the factory record reaches the ceiling, the plan prints `BLOCKED: <why>` and starts nothing. `--json` adds `blocked`.
+- `--json` also carries a `policy` block with the tuner mode and the sources turned on from the `factory` section.
+
+The package holds limits above the file ([the spec](spec.md#the-work-section)): 6 open pull requests, 12 workers, 240 minutes, the risky words and the bans on publishing, deploying, switching, secrets and force pushes. A file can add to them or lower them and nothing in a file or a flag, or in the tuner, raises or removes one.
+
+Guardrails: a worker never edits `POLICY.md`, a hook file or the lease folder. The prompt says so, the assistant starts with `--disallowedTools` rules for each path, and after the run the worker's diff is checked. A protected file it changed is put back (a commit on its branch says which), and the run ends `failed` with the files in `guardrailViolations` on its line in the record. `work run` prints the outcome as `guardrail-violation` and exits 0; it cannot close a pull request the worker already opened, so review that one before it merges.
 ### The assistant, the routing table and the cost
 
 `work` runs the assistant through an adapter: a command, the flag that sets the model, and a reader for its cost and usage. Claude Code is the built in adapter, and `--claude-command` and `--permission-mode` still set its command and mode. Another assistant is declared in the `models` section of `POLICY.md` ([the format](spec.md#the-models-section)), selected with `models.assistant`, and run with its own flags and its own output reader. The same section holds the routing table, a dated price table you set, a floor model for high risk tasks, cost ceilings and the providers the organization allows. With no `models` section, `work` runs exactly as before and passes no model flag.

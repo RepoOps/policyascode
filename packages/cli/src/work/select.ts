@@ -1,5 +1,6 @@
 import { priority } from '../plan/rank.js';
 import type { PlanTask } from '../plan/tasks.js';
+import { HARD_LIMITS } from './limits.js';
 import type { ValueFile } from './value.js';
 
 // Which tasks a worker may take alone. The rule is the owner's of 2026-12-30 (PromptReports wp-201 28.1): a task a worker takes alone is
@@ -17,10 +18,25 @@ const DONE_WHEN = /\bdone when\b/i;
 /** Where a dated note starts: what follows says what happened, not what the task is. */
 const NOTE = /\s\((?:Note|Done|Evidence|Re-checked|Checked|Partly|\d{4}-\d{2}-\d{2})/;
 
-/** Why a task is not safe to take alone, or null when it is. Pure. */
-export function unsafeReason(t: PlanTask): string | null {
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The package's risky words with the words a POLICY.md work section adds. A file adds to the list and cannot take one away. */
+export function riskyWith(extra: readonly string[] = []): RegExp {
+  const words = extra.map((w) => w.trim()).filter(Boolean);
+  if (!words.length) return RISKY;
+  const key = words.join('\u0000');
+  const hit = riskyCache.get(key);
+  if (hit) return hit;
+  const re = new RegExp(`\\b(${[RISKY.source.replace(/^\\b\(/, '').replace(/\)\\b$/, ''), ...words.map(escapeRe)].join('|')})\\b`, 'i');
+  riskyCache.set(key, re);
+  return re;
+}
+const riskyCache = new Map<string, RegExp>();
+
+/** Why a task is not safe to take alone, or null when it is. Pure. `extraRisky` is the work section's risky_words. */
+export function unsafeReason(t: PlanTask, extraRisky: readonly string[] = []): string | null {
   const head = t.text.split(NOTE)[0] ?? t.text;
-  const risky = RISKY.exec(head);
+  const risky = riskyWith(extraRisky).exec(head);
   if (risky) return `names "${risky[1]?.toLowerCase()}"`;
   if (OWNER_GATE.test(head)) return 'waits on an owner decision';
   if (!DONE_WHEN.test(t.text)) return 'has no done-when to check';
@@ -51,6 +67,8 @@ export interface SelectInput {
   allowRepos?: readonly string[];
   /** Only these tasks, in this order, when the person names them. */
   only?: readonly string[];
+  /** Words the work section adds to the risky words. */
+  extraRisky?: readonly string[];
   /** The value weights, launch flags and dates (openspec/value.json). Left out, every task has weight 1. */
   value?: ValueFile;
   /** Today, YYYY-MM-DD, for the rise of a needed-by date. */
@@ -102,6 +120,8 @@ export function selectWork(input: SelectInput): Selection {
     passed.push({ ref, rank: rankOf.get(ref) ?? 0, reason });
   };
   const picks: Pick[] = [];
+  // the package's own ceiling: no caller, flag or POLICY.md raises it (limits.ts)
+  const cap = Math.min(input.cap, HARD_LIMITS.prCap);
   const repos = new Set<string>();
   const changes = new Set<string>();
   const greenMemo = new Map<string, boolean | null>();
@@ -109,7 +129,7 @@ export function selectWork(input: SelectInput): Selection {
   for (const { task, frees } of order) {
     if (picks.length >= input.max) break;
     const repo = input.repoOf(task);
-    const why = unsafeReason(task);
+    const why = unsafeReason(task, input.extraRisky);
     if (why) { skip(`not safe to take alone: ${why.replace(/"[^"]*"/, 'a risky word')}`, task.ref); continue; }
     if (input.allowRepos?.length && !input.allowRepos.includes(repo)) { skip('repo not in --repos', task.ref); continue; }
     if (!input.hasClone(repo)) { skip('no clone of the repo on this machine', task.ref); continue; }
@@ -123,7 +143,7 @@ export function selectWork(input: SelectInput): Selection {
     if (!capMemo.has(repo)) capMemo.set(repo, input.openPrCount(repo));
     const open = capMemo.get(repo);
     if (open === null || open === undefined) { skip('could not read the open pull requests', task.ref); continue; }
-    if (open >= input.cap - 1) { skip(`open pull requests are at ${open} of the cap of ${input.cap}`, task.ref); continue; }
+    if (open >= cap - 1) { skip(`open pull requests are at ${open} of the cap of ${cap}`, task.ref); continue; }
     const named = input.openPrNames(task, repo);
     if (named === null) { skip('could not read whether a pull request names it', task.ref); continue; }
     if (named) { skip('an open pull request already names it', task.ref); continue; }

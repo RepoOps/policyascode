@@ -24,6 +24,7 @@ import { planWork, startWorkers, type GithubChecks, type WorkDeps, type WorkOpti
 import { parsePolicy } from '../parse/index.js';
 import { analyze, noRoleNotice, readRoles } from '../roles/index.js';
 import { realGithub, type RolesGithub } from '../roles/github.js';
+import { blockedNow, checkFactory, checkWork, effectiveWork, readFactory, readWork, sourcesOn } from '../work/section.js';
 import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
@@ -117,13 +118,13 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing (done when it passes)".');
     return 1;
   }
-  const budgetMinutes = opts.budgetMinutes ?? 40;
-  if (!Number.isFinite(budgetMinutes) || budgetMinutes < 5 || budgetMinutes > 240) {
+  const askedBudget = opts.budgetMinutes ?? 40;
+  if (!Number.isFinite(askedBudget) || askedBudget < 5 || askedBudget > 240) {
     io.err('error: --budget-minutes must be between 5 and 240');
     return 1;
   }
-  const max = opts.workers ?? 3;
-  if (!Number.isInteger(max) || max < 1 || max > 12) {
+  const askedWorkers = opts.workers ?? 3;
+  if (!Number.isInteger(askedWorkers) || askedWorkers < 1 || askedWorkers > 12) {
     io.err('error: --workers must be a whole number from 1 to 12');
     return 1;
   }
@@ -131,6 +132,14 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     io.err('error: --lease is file (this machine) or git (a ref on a remote, so other machines see it)');
     return 1;
   }
+  const policyFile = opts.file ?? 'POLICY.md';
+  const loaded = loadSections(root, policyFile);
+  if (loaded.problems.length) {
+    io.err(`error: the work or factory section of ${policyFile} is not valid:`);
+    for (const p of loaded.problems) io.err(`  ${p}`);
+    return 1;
+  }
+  const eff = effectiveWork(loaded.work, { workers: opts.workers, budgetMinutes: opts.budgetMinutes, cap: opts.cap, repos: opts.repos });
   const reposDir = resolve(opts.reposDir ?? dirname(root));
   const leaseDir = leaseDirOf(root, deps);
   const leases = opts.lease === 'git' ? gitRefLeases((args) => deps.git(root, args), opts.leaseRemote ?? 'origin') : fileLeases(leaseDir);
@@ -139,7 +148,7 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   const o: WorkOptions = {
     ...(valueRead.present ? { value: valueRead.value } : {}),
     root, reposDir, workersDir: join(reposDir, '_policyascode-workers'), leaseDir, leases,
-    max, allowRepos: opts.repos ?? [], only: opts.tasks ?? [], cap: opts.cap ?? 6, budgetMinutes,
+    max: eff.max, allowRepos: eff.allowRepos, only: opts.tasks ?? [], cap: eff.cap, budgetMinutes: eff.budgetMinutes, extraRisky: eff.riskyWords, policyFile,
     claude: opts.claude ?? 'claude', permissionMode: opts.permissionMode ?? 'auto', today: new Date(deps.now()).toISOString().slice(0, 10),
     gh: opts.noGithubChecks ? null : gh,
     models,
@@ -165,18 +174,25 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
       io.err(`error: --task <ref> names a task in the plan, for example "${tasks[0]?.ref ?? 'wp-1 1.1'}"`);
       return 1;
     }
-    io.out(workerPrompt(t, { branch: `worker/${t.ref.replace(/[^A-Za-z0-9._-]+/g, '_')}`, budgetMinutes, date: o.today }));
+    io.out(workerPrompt(t, { branch: `worker/${t.ref.replace(/[^A-Za-z0-9._-]+/g, '_')}`, budgetMinutes: eff.budgetMinutes, date: o.today, policyFile }));
     return 0;
   }
 
   const useGh = !opts.noGithubChecks;
   const people = useGh ? rolesNotes(root, opts.file ?? 'POLICY.md', rolesGh) : [];
-  const sel = planWork(o, tasks, useGh ? gh : null, deps);
+  const sel0 = planWork(o, tasks, useGh ? gh : null, deps);
+  // working hours and the cost ceiling hold every start, so a run outside them picks nothing
+  const blocked = loaded.work.present ? blockedNow(loaded.work, readRecords(join(root, RECORD_PATH)).records, new Date(deps.now())) : null;
+  const sel = blocked ? { ...sel0, picks: [] } : sel0;
+  const max = eff.max;
+  const budgetMinutes = eff.budgetMinutes;
   if (opts.json) {
-    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, roles: people, candidates: sel.candidates, assistant: { adapter: chosen.adapter.id, vendor: chosen.adapter.vendor }, picks: sel.picks.map((p) => { const r = chooseRoute(models, p.task, basename(root), chosen.adapter); return { ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200), route: { class: r.class.key, model: r.model, effort: r.effort, source: r.source, provider: r.provider, refused: r.refused } }; }), skipped: sel.skipped }, null, 2));
+    io.out(JSON.stringify({ schema: 'policyascode-work/v1', go: Boolean(opts.go && opts.sub === 'run'), max, budgetMinutes, githubChecks: useGh, ...(loaded.work.present || loaded.factory.present ? { policy: { work: loaded.work.present, factory: loaded.factory.present, tuner: loaded.factory.tuner, sources: sourcesOn(loaded.factory), notes: eff.notes } } : {}), ...(blocked ? { blocked } : {}), roles: people, candidates: sel.candidates, assistant: { adapter: chosen.adapter.id, vendor: chosen.adapter.vendor }, picks: sel.picks.map((p) => { const r = chooseRoute(models, p.task, basename(root), chosen.adapter); return { ref: p.task.ref, repo: p.repo, frees: p.frees, file: p.task.file, line: p.task.line, text: p.task.text.slice(0, 200), route: { class: r.class.key, model: r.model, effort: r.effort, source: r.source, provider: r.provider, refused: r.refused } }; }), skipped: sel.skipped }, null, 2));
     if (!(opts.go && opts.sub === 'run')) return 0;
   } else {
     out(`${sel.candidates} ready agent tasks; ${sel.picks.length} would start now (at most ${max}, one per repo and change), each with ${budgetMinutes} minutes:`);
+    if (blocked) out(`BLOCKED: ${blocked}. Nothing would start now.`);
+    for (const n of eff.notes) out(`NOTE: ${n}`);
     if (!useGh) out('WARNING: --no-github-checks is on, so open pull requests and green tests on main were not checked.');
     out(`Assistant: ${chosen.adapter.id} (${chosen.adapter.vendor}).`);
     for (const p of sel.picks) {
@@ -291,6 +307,19 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
   }
   if (m.costEstimatedRuns) io.out(`${m.costEstimatedRuns} run${m.costEstimatedRuns === 1 ? '' : 's'} reported no cost and ${m.costEstimatedRuns === 1 ? 'is' : 'are'} left out of the cost measures.`);
   return 0;
+}
+
+/** Reads the work and factory sections of the policy file. A file that is missing or cannot be parsed has neither section, and `validate` is the place that says why. */
+function loadSections(root: string, file: string): { work: ReturnType<typeof readWork>; factory: ReturnType<typeof readFactory>; problems: string[] } {
+  const path = join(root, file);
+  let fm: Record<string, unknown> = {};
+  try {
+    if (existsSync(path)) fm = parsePolicy(readFileSync(path, 'utf8'), file).frontMatter;
+  } catch {
+    fm = {};
+  }
+  const problems = [...(fm.work !== undefined ? checkWork(fm.work) : []), ...(fm.factory !== undefined ? checkFactory(fm.factory, 'factory', fm.work) : [])];
+  return { work: readWork(fm), factory: readFactory(fm), problems };
 }
 
 const days = (v: number | null): string => (v === null ? 'no data' : `${v.toFixed(1)} days`);

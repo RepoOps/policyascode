@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, totalmem } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import type { PlanTask } from '../plan/tasks.js';
 import { applyPrices, claudeAdapter, invocation, type Adapter } from '../route/adapter.js';
 import type { ModelsSection } from '../route/models.js';
@@ -9,6 +9,7 @@ import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
+import { changedAgainst, denyRules, guards, leaseTampering, restoreFromBase, snapshotDir, violationsIn } from './guard.js';
 import type { ValueFile } from './value.js';
 
 export interface WorkDeps {
@@ -57,6 +58,10 @@ export interface WorkOptions {
   models?: ModelsSection | null;
   /** Where to ask GitHub for the pull request a run opened. Left out, the record has none. */
   gh?: GithubChecks | null;
+  /** Words the work section adds to the risky words. */
+  extraRisky?: string[];
+  /** The policy file, so a worker is kept off it. Default POLICY.md. */
+  policyFile?: string;
   /** The value weights, launch flags and dates the ranking uses (openspec/value.json). Left out, every task has weight 1. */
   value?: ValueFile;
 }
@@ -101,6 +106,7 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     green: (r) => (gh ? gh.greenOnMain(repoDir(o, r === planRepo ? '' : r) ?? o.root) : true),
     allowRepos: o.allowRepos,
     only: o.only,
+    extraRisky: o.extraRisky ?? [],
     ...(o.value ? { value: o.value } : {}),
     today: o.today,
   });
@@ -111,9 +117,11 @@ export interface WorkerResult {
   repo: string;
   branch: string;
   path: string;
-  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused';
+  outcome: 'finished' | 'stopped-at-budget' | 'failed-to-start' | 'lease-lost' | 'refused' | 'guardrail-violation';
   checkpoint?: { committed: boolean; file: string };
   detail?: string;
+  /** Protected files the worker changed, put back after the run. */
+  violations?: string[];
 }
 
 const runIdOf = (ref: string, ms: number, pid: number) => `${slug(ref)}-${ms}-${pid}`;
@@ -146,6 +154,7 @@ interface RunNote {
   route: RouteDecision;
   /** Ask GitHub for the pull request. A run stopped at its budget has none yet. */
   pr: boolean;
+  violations?: string[];
   /** The task the run did: its outcome, and its place in the list with the tasks passed over. */
   pick: Pick;
 }
@@ -182,11 +191,41 @@ function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
     ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr,
     usage: applyPrices(n.adapter.parse(log), o.models?.prices ?? [], new Date(n.startedMs).toISOString().slice(0, 10), n.route.model), vendor: n.adapter.vendor, machine: machineOf(deps),
     adapter: n.adapter.id, route: routeNote(n.route),
+    ...(n.violations?.length ? { violations: n.violations } : {}),
   };
   appendSafely(o, buildRecord(facts));
 }
 
-async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<WorkerResult> {
+/** The lease folder as a repo relative path when it is inside the plan's repo, else null (the default folder is in the git directory). */
+function insideRepo(root: string, dir: string): string | null {
+  const rel = relative(root, dir).replace(/\\/g, '/');
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null;
+}
+
+/** The lease folder's absolute path as a claude deny rule: a path with two leading slashes is absolute. */
+const leaseDenyRule = (dir: string): string => `Edit(//${dir.replace(/\\/g, '/').replace(/^\/+/, '')}/**)`;
+
+/** Checks a worker's worktree against its base after the run. Puts protected files back and returns what it changed, as repo paths and lease files. */
+function enforceGuardrails(deps: WorkDeps, cwd: string, base: string, gs: ReturnType<typeof guards>, lease: ReturnType<typeof leaseTampering> | null): string[] {
+  const out: string[] = [];
+  try {
+    const vs = violationsIn(changedAgainst(deps.git, cwd, base), gs);
+    if (vs.length) out.push(...restoreFromBase(deps.git, cwd, base, vs));
+  } catch {
+    /* a check that cannot run leaves the run as it was; the pull request checks and CODEOWNERS still stand */
+  }
+  if (lease?.files.length) {
+    out.push(...lease.files.map((f) => `lease folder: ${f}`));
+    try {
+      lease.restore();
+    } catch {
+      /* the lease is released at the end of the run anyway */
+    }
+  }
+  return out;
+}
+
+async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: ReadonlySet<string> = new Set()): Promise<WorkerResult> {
   const ref = p.task.ref;
   const branch = `worker/${slug(ref)}`;
   const dir = repoDir(o, p.repo === basename(o.root) ? '' : p.repo) ?? o.root;
@@ -215,12 +254,24 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
       appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, ...pickFacts(p), repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
     }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
-    const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today });
+    const rel = insideRepo(o.root, o.leaseDir);
+    const gs = guards({ ...(o.policyFile ? { policyFile: o.policyFile } : {}), ...(rel ? { leaseDirRel: rel } : {}) });
+    const leaseBefore = store.mode === 'file' ? snapshotDir(o.leaseDir) : null;
+    const prompt = workerPrompt(p.task, { branch, budgetMinutes: o.budgetMinutes, date: o.today, ...(o.policyFile ? { policyFile: o.policyFile } : {}) });
     const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
     const startedMs = deps.now();
-    const inv = invocation(adapter, { model: route.model, effort: route.effort, maxUsd: taskCap });
+    // the Claude adapter is started with a deny rule for each guarded path; any other adapter is held by the prompt and the check below
+    const deny = [...denyRules(gs), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : [])];
+    const inv0 = invocation(adapter, { model: route.model, effort: route.effort, maxUsd: taskCap });
+    const inv = adapter.id === 'claude' ? { ...inv0, args: [...inv0.args, '--disallowedTools', ...deny] } : inv0;
     const run = await deps.spawn(inv.command, inv.args, { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
-    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, pick: p });
+    // the guardrails: a protected file the worker changed is put back, and the run ends failed with the files named
+    const violations = enforceGuardrails(deps, path, from, gs, leaseBefore ? leaseTampering(leaseBefore, `${slug(ref)}.json`, siblings) : null);
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, pick: p, violations });
+    if (violations.length && !run.timedOut) {
+      note('finished', true);
+      return { ...base, outcome: 'guardrail-violation', detail: `changed ${violations.join(', ')}; put back. Do not merge a pull request this worker opened until it is checked`, violations };
+    }
     if (!run.timedOut) {
       note('finished', true);
       return { ...base, outcome: 'finished', detail: `exit ${run.code}${overTaskCeiling(o, deps, logFile, adapter, route, taskCap)}` };
@@ -233,7 +284,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps): Promise<Worker
     const file = join(o.workersDir, `${p.repo}-${slug(ref)}.checkpoint.json`);
     writeFileSync(file, `${JSON.stringify({ ref, repo: p.repo, branch, path, stoppedAt: new Date(deps.now()).toISOString(), budgetMinutes: o.budgetMinutes, committed }, null, 2)}\n`);
     note('stopped-at-budget', false);
-    return { ...base, outcome: 'stopped-at-budget', checkpoint: { committed, file } };
+    return { ...base, outcome: 'stopped-at-budget', checkpoint: { committed, file }, ...(violations.length ? { violations, detail: `changed ${violations.join(', ')}; put back` } : {}) };
   } finally {
     store.release(ref, { holder: `worker-${deps.pid}` });
   }
@@ -252,5 +303,6 @@ function overTaskCeiling(o: WorkOptions, deps: WorkDeps, logFile: string, adapte
 
 /** Starts the selected workers at once and waits for all of them. */
 export async function startWorkers(o: WorkOptions, picks: readonly Pick[], deps: WorkDeps): Promise<WorkerResult[]> {
-  return Promise.all(picks.map((p) => startOne(o, p, deps)));
+  const siblings = new Set(picks.map((p) => `${slug(p.task.ref)}.json`));
+  return Promise.all(picks.map((p) => startOne(o, p, deps, siblings)));
 }
