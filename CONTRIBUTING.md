@@ -79,3 +79,26 @@ By contributing, you agree that your work is licensed under the licenses in
 ## The README at every release
 
 The README is what the npm page shows, and npm fixes a version's page when it is published. So a version bump also rewrites the "What is built, and what is coming" section of `packages/policyascode/README.md` and `packages/cli/README.md` (the same text in both): move what shipped into Built, keep Coming to what is planned and not built, and set the "Written for version" line to the new version. `packages/cli/test/readme-current.test.ts` fails the bump if the line is behind. Never word a plan as a date.
+
+## The example page
+
+`packages/cli/example/complete-setup.html` is the source of what `policyascode example` writes. It is a byte for byte copy of a mockup in the PromptReports repo, and `packages/cli/example/source.json` records the file and the commit it came from. Do not edit it here.
+
+### The marks: built, released, planned
+
+The marks on the page do not come from its text. `packages/cli/example/features.json` has one entry for each marked part, and the command draws the marks from it: `status` is `released`, `next release`, `planned` or `needs an account` (with `needsAccount` for a part that has a second mark), `shippedIn` is the version of a released part, `markedAfter` is the version that was current when a part was marked `next release`, `tasks` are the plan tasks it depends on, and `after` is the text that finds its place on the page.
+
+- **A pull request that builds a part updates its entry** in the same pull request: `"status": "next release"` with `"markedAfter"` set to the version in `package.json`.
+- **A release** runs `node scripts/example-page.mjs --release <new version>`, which marks every `next release` entry released in that version. `packages/cli/test/example.test.ts` fails a version bump while an entry is left behind, so the release workflow stops.
+- The same test fails when a mark on the page has no entry, or an entry has no mark.
+
+### Refreshing the page
+
+Before a release, fetch in a PromptReports clone and compare:
+
+```sh
+git -C <PromptReports clone> fetch origin main
+node scripts/example-page.mjs <PromptReports clone> --check
+```
+
+If it differs, run the script without `--check`. It copies the page, records the new commit and refuses a page with a dash or a curly quote. When a part moved on the new page, fix its `after` in `features.json`; the test names it.

@@ -19,6 +19,9 @@ export interface SetupOptions extends CommandOptions {
   github?: RolesGithub;
   pulls?: PullRequestOpener;
   open?: (path: string) => void;
+  /** Whether stdin and stdout are a terminal, and the environment. Left out, the real ones. */
+  tty?: boolean;
+  env?: NodeJS.ProcessEnv;
   today?: string;
   /** The machine the level and workers steps size the workers for. Left out, this one. */
   machine?: () => MachineSnapshot;

@@ -19,6 +19,7 @@ export interface SetupCommandOptions extends CommandOptions {
   pulls?: SetupOptions['pulls'];
   open?: SetupOptions['open'];
   today?: string;
+  env?: SetupOptions['env'];
   machine?: SetupOptions['machine'];
   fetchers?: SetupOptions['fetchers'];
   work?: SetupOptions['work'];
@@ -59,6 +60,6 @@ export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
       prompter = consolePrompter();
     }
   }
-  const { yes: _y, answers: _a, prompter: _p, tty: _t, ...rest } = opts;
+  const { yes: _y, answers: _a, prompter: _p, ...rest } = opts;
   return runSetup({ ...rest, prompter, nonInteractive });
 }
