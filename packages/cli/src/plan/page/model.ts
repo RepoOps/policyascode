@@ -48,6 +48,10 @@ export function planCommit(root: string): PlanData['commit'] {
   return sha && at ? { sha: sha.slice(0, 10), at: new Date(at).toISOString(), subject: subject.join('\t').slice(0, 140) } : null;
 }
 
+/** The files that carry the rules to an assistant, or hold the factory record. Only whether each is there is read. */
+const SETUP_FILES = ['POLICY.md', 'CLAUDE.md', 'AGENTS.md', '.claude/settings.json', '.codex/hooks.json', '.factory/hooks.json', '.cursor/rules/policyascode.mdc', '.github/copilot-instructions.md', 'openspec/factory/runs.jsonl'];
+const setupFiles = (root: string): string[] => SETUP_FILES.filter((p) => existsSync(join(root, p)));
+
 /** The accepted sources with what was read from each. A source that is off or removed is left out, with its figures. */
 function sourceRows(root: string): PlanData['sources'] {
   if (!existsSync(join(root, SOURCES_PATH))) return undefined;
@@ -64,6 +68,14 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
   const history = readHistory(root, SINCE_DAYS);
   const { files, omitted } = readSources(root);
   const sources = sourceRows(root);
+  const dates: NonNullable<PlanData['dates']> = {};
+  if (history) {
+    for (const t of tasks) {
+      const added = history.added[t.ref];
+      const done = history.finished[t.ref];
+      if (added || done) dates[t.ref] = { ...(added ? { added } : {}), ...(done && t.done ? { finished: done.at, sha: done.sha } : {}) };
+    }
+  }
   const answers = readInterview(root);
   const strategy = readStrategy(root);
   return {
@@ -80,6 +92,8 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     index: readIndex(root),
     settings: readSettings(root),
     ...(o.claims ? { claims: o.claims } : {}),
+    ...(Object.keys(dates).length ? { dates } : {}),
+    setup: { files: setupFiles(root) },
     ...(sources ? { sources } : {}),
     ...(answers ? { interview: QUESTIONS.map((q) => ({ label: q.label, answer: answers[q.id] ?? null })) } : {}),
     ...(strategy ? { strategy: strategy.map(({ title, lines, horizons, from }) => ({ title, lines, horizons, from })) } : {}),

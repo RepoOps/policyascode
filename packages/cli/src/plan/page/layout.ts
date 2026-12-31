@@ -18,10 +18,13 @@ export const DEFAULT_PANELS: readonly PanelSetting[] = REGISTRY.map((d) => d.def
 
 export const SECTION_TITLES: Readonly<Record<string, string>> = {
   setup: 'Your setup',
+  ready: 'Start here',
   readiness: 'Start here',
   factory: 'Factory: workers, output and cost',
+  launch: 'Start here',
   added: 'What was added',
   queue: 'Work queue',
+  product: 'By product',
   plan: 'Reference',
   notes: 'Notes',
 };

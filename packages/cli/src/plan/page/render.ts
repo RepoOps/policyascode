@@ -8,14 +8,9 @@ import type { PanelSetting, PlanData } from './types.js';
 
 /** A panel the page can draw: a custom one, or a built in one by its id or a former id. */
 const drawn = (p: PanelSetting): boolean => Boolean(p.custom) || Boolean(PANELS[panelDef(p.id)?.id ?? p.id]);
-/** The panels about a person's sources, interview and draft are left off a page without them, so a plan built by hand looks as it did. */
-const hasData = (d: PlanData, p: PanelSetting): boolean => {
-  const needs = p.custom ? [] : (panelDef(p.id)?.needs ?? []);
-  return (['sources', 'interview', 'strategy'] as const).every((k) => !needs.includes(k) || d[k] !== undefined);
-};
 
 /** The order of the sections of the page; a section a person adds in the layout follows these. */
-export const SECTION_ORDER = ['setup', 'readiness', 'factory', 'added', 'queue', 'plan'];
+export const SECTION_ORDER = ['setup', 'ready', 'readiness', 'factory', 'launch', 'added', 'queue', 'product', 'plan'];
 
 /**
  * The master plan page, as one HTML file with no outside request. A pure function of the data: the same data gives the same
@@ -23,7 +18,7 @@ export const SECTION_ORDER = ['setup', 'readiness', 'factory', 'added', 'queue',
  */
 export function renderPage(d: PlanData, embed = ''): string {
   const L = d.layout;
-  const shown: Drawn[] = L.panels.filter((p) => p.visible && drawn(p) && hasData(d, p)).map((p) => {
+  const shown: Drawn[] = L.panels.filter((p) => p.visible && drawn(p)).map((p) => {
     const id = panelDef(p.id)?.id ?? p.id;
     return { id, setting: p, body: p.custom ? renderCustom(d, p.custom, p.id) : (PANELS[id] as (typeof PANELS)[string])(d, p) };
   });
@@ -32,7 +27,7 @@ export function renderPage(d: PlanData, embed = ''): string {
   const sections = [...new Set([...SECTION_ORDER, ...rest.map((x) => x.setting.section)])]
     .map((id) => ({ id, panels: rest.filter((x) => x.setting.section === id) }))
     .filter((s) => s.panels.length);
-  const body = sections.map((s) => (s.id === 'factory' ? factoryCard(s.panels) : `<section id="${s.id}">${s.panels.length > 1 ? '<div class="grid2">' : ''}${s.panels.map(card).join('')}${s.panels.length > 1 ? '</div>' : ''}</section>`)).join('\n');
+  const body = sections.map((s) => (s.id === 'factory' ? factoryCard(s.panels) : `<section id="${s.id}">${s.panels.length > 1 ? '<div class="grid2">' : ''}${s.panels.map((x) => card(x, d)).join('')}${s.panels.length > 1 ? '</div>' : ''}</section>`)).join('\n');
   const notes = L.notes.length ? `<section id="notes"><h2>${SECTION_TITLES.notes}</h2><div class="grid2">${L.notes.map(noteCard).join('')}</div></section>` : '';
   const known = new Set(L.panels.map((p) => panelDef(p.id)?.id ?? p.id));
   const offered = REGISTRY.filter((p) => !known.has(p.id));

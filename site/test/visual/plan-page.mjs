@@ -44,6 +44,7 @@ export function fixture() {
   put('openspec/changes/sh-01-launch/tasks.md', launch(true));
   commit('the order form', '2026-03-05T16:00:00Z');
   put('openspec/factory/runs.jsonl', '{"at":"2026-03-05T12:00:00Z","worker":"w1","repo":"shop","task":"sh-01 1.1","outcome":"finished","minutes":30,"costUsd":1.5}\n{"at":"2026-03-05T14:00:00Z","worker":"w2","repo":"shop","task":"sh-02 1.1","outcome":"stopped","minutes":40,"costUsd":1}\n');
+  put('POLICY.md', '---\nspec: "0.2"\n---\n\n# Rules\n\n```rules\n- id: no-force-push\n  match: { action: code.branch.push, when: args.force }\n  effect: deny\n- id: deploys\n  match: { action: code.deploy.production }\n  effect: require_approval\n  approvers: [role:owner]\n```\n');
   put('openspec/costs.json', JSON.stringify({ vendors: [{ vendor: 'Host', usd: 20 }, { vendor: 'Mail', usd: 5 }] }));
   commit('a run record and the bills', '2026-03-06T09:00:00Z');
   execFileSync(process.execPath, [join(CLI, 'dist/cli.js'), 'plan', 'page', '--cwd', root], { stdio: 'pipe' });
@@ -78,6 +79,8 @@ const SHOTS = [
   ['shell', null],
   ['factory', '#factory'],
   ['every-change', '#panel-changes'],
+  ['by-product', '#panel-by-product'],
+  ['launch', '#panel-readiness'],
 ];
 
 async function main() {
