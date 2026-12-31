@@ -40,6 +40,8 @@ export interface Feature {
   /** A state column of a table, which says "released" in place of carrying no mark. */
   cell?: boolean;
   tasks: string[];
+  /** What is and is not built, where the mark alone does not say it. Not drawn on the page. */
+  note?: string;
   /** The text of the source page that ends where the marks of this part start. It occurs once. */
   after: string;
 }

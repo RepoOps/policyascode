@@ -51,6 +51,8 @@ describe('policyascode example', () => {
     const page = readFileSync(join(dir, 'example.html'), 'utf8');
     expect(page).toBe(renderExample());
     for (const id of ANCHORS) expect(page, id).toContain(`id="${id}"`);
+    // text from the page's data is never joined into markup for its timeline rows
+    expect(page).not.toContain('body.innerHTML');
     // every plain link to a section of the page has its section
     for (const [, id] of page.matchAll(/href="#([a-z][a-z0-9-]*)"/g)) expect(page, id).toContain(`id="${id}"`);
     expect(r.opened).toEqual([join(dir, 'example.html')]);

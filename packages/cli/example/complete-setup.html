@@ -534,7 +534,7 @@ Each monthly bill is spread evenly over the days of its month.">$158.77</td><td 
 #vc table.cards td.l::before{content:none}
 }
 </style>
-<h3>What you pay each vendor <span class="chip pl" title="Not in the package yet">planned</span></h3>
+<h3>What you pay each vendor <span class="chip nr" title="Merged in the package and not in a release yet">built, not released</span></h3>
 <p class="meta">Every vendor's monthly bill, from <code>openspec/costs.json</code> as it was when this page was built. <code>policyascode costs fetch</code> reads Vercel and OpenRouter when their token is set; every other bill is typed by you and is approximate. Reading a bill with a stored key is planned. The Cost columns above use these numbers.</p>
 <div class="vc" id="vc">
 <h4 style="margin:14px 0 2px;font-size:15px">1. Enter one month</h4>
@@ -952,7 +952,6 @@ renderEnter();renderMonth();renderTab();
 (() => {
 const D = JSON.parse(document.getElementById("tl-data").textContent);
 const GH = "https://github.com/" + D.gh, KNOWN = new Set(D.known), KIND = { agent: "Agent", operator: "Operator", owner: "Owner", mockup: "Mockup" };
-const e = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const [ADDED, SHA, PR, REF, LEDGER, PLAN, CHANGE, KINDX, DONE, LINE, TEXT, TYPE, REPO, LINK, SRC, PATH, ROLE, FIN, FSHA, FPR] = [...Array(20).keys()];
 const q = document.getElementById("tl-q"), plan = document.getElementById("tl-plan"), openOnly = document.getElementById("tl-open"), type = document.getElementById("tl-type"), view = document.getElementById("tl-view");
 const body = document.getElementById("tl-rows"), shown = document.getElementById("tl-shown"), count = document.getElementById("tl-count");
@@ -961,25 +960,38 @@ const STEP = 300;
 let limit = STEP, sortCol = -1, sortDir = 1;
 const order = D.rows.map((_, i) => i);
 const stamp = (iso) => iso.slice(0, 10) + " " + iso.slice(11, 16);
-const taskLink = (r) => GH + "/blob/main/openspec/changes/" + e(r[CHANGE]) + "/tasks.md#L" + r[LINE];
-const rowHtml = (r) => {
+const link = (href, text, attrs = {}) => {
+  const h = String(href);
+  const url = /^[a-z][a-z0-9+.-]*:/i.test(h) && !/^https?:/i.test(h) ? "#" : encodeURI(h);
+  return el("a", attrs.class ? { ...attrs, href: url } : { href: url, ...attrs }, text);
+};
+const el = (tag, attrs, ...kids) => {
+  const n = document.createElement(tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  n.append(...kids.filter((x) => x !== "" && x !== null));
+  return n;
+};
+const trk = (...kids) => el("span", { class: "trk" }, ...kids);
+const chipEl = (kind, text, title) => el("span", title ? { class: "chip " + kind, title } : { class: "chip " + kind }, text);
+const taskLink = (r) => GH + "/blob/main/openspec/changes/" + r[CHANGE] + "/tasks.md#L" + r[LINE];
+const rowEl = (r) => {
   const mock = r[TYPE] === "m", src = mock ? r[SRC].split("/blob/")[0] : GH;
-  const dated = (iso, sha, prn, none) => (iso ? e(stamp(iso)) + '<span class="trk">' + (sha ? '<a href="' + src + "/commit/" + e(sha) + '">' + e(sha.slice(0, 7)) + "</a>" : "") + (prn ? ' <a href="' + src + "/pull/" + prn + '">#' + prn + "</a>" : "") + "</span>" : none);
+  const dated = (iso, sha, prn, none) => (iso ? [stamp(iso), trk(sha ? link(src + "/commit/" + sha, sha.slice(0, 7)) : "", prn ? " " : "", prn ? link(src + "/pull/" + prn, "#" + prn) : "")] : [none]);
   const added = view.value === "f"
-    ? dated(r[FIN], r[FSHA], r[FPR], '<span class="chip part" title="This task is ticked, but the cache has no finish time for it yet. The next rebuild on main reads it.">finish time not read yet</span>')
-    : r[ADDED] === "-" ? '<span class="chip none" title="This task line has no task number, so it cannot be matched to a commit">no task number</span>'
-    : dated(r[ADDED], r[SHA], r[PR], '<span class="chip part" title="The cache has no date for this task yet. It is most likely new; the next rebuild on main dates it.">not dated yet</span>');
-  const planCell = r[PLAN] ? '<a href="#plan-' + e(r[PLAN]) + '">' + e(D.plans[r[PLAN]] || r[PLAN]) + "</a>" : (mock && !r[CHANGE] ? '<span class="chip none" title="No plan task names this mockup">not linked</span>' : '<span class="chip none" title="This change is not listed on any plan page">no plan page</span>');
-  const change = !r[CHANGE] ? "" : '<span class="trk">' + (KNOWN.has(r[CHANGE]) ? '<a class="cid" href="#' + e(r[CHANGE]) + '">' + e(r[CHANGE]) + "</a>" : '<a class="cid" href="' + GH + "/tree/main/openspec/changes/" + e(r[CHANGE]) + '">' + e(r[CHANGE]) + "</a>") + "</span>";
-  const ledger = r[LEDGER] ? '<span class="trk">' + e(r[LEDGER]) + "</span>" : "";
+    ? dated(r[FIN], r[FSHA], r[FPR], chipEl("part", "finish time not read yet", "This task is ticked, but the cache has no finish time for it yet. The next rebuild on main reads it."))
+    : r[ADDED] === "-" ? [chipEl("none", "no task number", "This task line has no task number, so it cannot be matched to a commit")]
+    : dated(r[ADDED], r[SHA], r[PR], chipEl("part", "not dated yet", "The cache has no date for this task yet. It is most likely new; the next rebuild on main dates it."));
+  const planCell = r[PLAN] ? link("#plan-" + r[PLAN], D.plans[r[PLAN]] || r[PLAN]) : (mock && !r[CHANGE] ? chipEl("none", "not linked", "No plan task names this mockup") : chipEl("none", "no plan page", "This change is not listed on any plan page"));
+  const change = !r[CHANGE] ? "" : trk(link(KNOWN.has(r[CHANGE]) ? "#" + r[CHANGE] : GH + "/tree/main/openspec/changes/" + r[CHANGE], r[CHANGE], { class: "cid" }));
+  const ledger = r[LEDGER] ? trk(r[LEDGER]) : "";
   const item = mock
-    ? '<a href="' + e(r[LINK]) + '" target="_blank" rel="noopener" title="Opens the mockup in a new tab, from the local copy">' + e(r[TEXT]) + '</a> <a href="' + e(r[SRC]) + '" title="The file on GitHub, as source">source</a>' + ledger
-    : '<a href="' + taskLink(r) + '">' + e(r[REF]) + "</a>" + ledger;
-  const state = mock ? '<span class="chip k-mockup">Mockup</span>' : '<span class="chip k-' + e(r[KINDX]) + '">' + e(KIND[r[KINDX]] || r[KINDX]) + '</span> <span class="chip ' + (r[DONE] ? "done" : "part") + '">' + (r[DONE] ? "done" : "open") + "</span>";
+    ? [link(r[LINK], r[TEXT], { target: "_blank", rel: "noopener", title: "Opens the mockup in a new tab, from the local copy" }), " ", link(r[SRC], "source", { title: "The file on GitHub, as source" }), ledger]
+    : [link(taskLink(r), r[REF]), ledger];
+  const state = mock ? [chipEl("k-mockup", "Mockup")] : [chipEl("k-" + r[KINDX], KIND[r[KINDX]] || r[KINDX]), " ", chipEl(r[DONE] ? "done" : "part", r[DONE] ? "done" : "open")];
   const detail = mock
-    ? e(r[PATH]) + (r[REF] ? '<span class="trk">' + (r[ROLE] === "made" ? "Made by " : "Named in ") + '<a href="' + taskLink(r) + '">' + e(r[REF]) + "</a></span>" : "")
-    : e(r[TEXT]);
-  return "<tr><td>" + added + '</td><td><span class="chip ' + (mock ? "k-mockup" : "none") + '">' + (mock ? "Mockup" : "Task") + "</span></td><td>" + item + "</td><td>" + planCell + change + "</td><td>" + e(r[REPO]) + '</td><td>' + state + '</td><td class="what">' + detail + "</td></tr>";
+    ? [r[PATH], r[REF] ? trk(r[ROLE] === "made" ? "Made by " : "Named in ", link(taskLink(r), r[REF])) : ""]
+    : [r[TEXT]];
+  return el("tr", {}, el("td", {}, ...added), el("td", {}, chipEl(mock ? "k-mockup" : "none", mock ? "Mockup" : "Task")), el("td", {}, ...item), el("td", {}, planCell, change), el("td", {}, r[REPO]), el("td", {}, ...state), el("td", { class: "what" }, ...detail));
 };
 // Letters sort after digits, so a task with no date comes after the dated ones when sorting by date, and a task with no number last.
 const keyOf = [(r) => (view.value === "f" ? r[FIN] || "z" : r[ADDED] === "-" ? "zz" : r[ADDED] || "z"), (r) => r[TYPE], (r) => (r[TYPE] === "m" ? r[TEXT] : r[REF]), (r) => (r[PLAN] ? D.plans[r[PLAN]] : "~"), (r) => r[REPO], (r) => r[KINDX] + r[DONE], (r) => (r[TYPE] === "m" ? r[PATH] : r[TEXT])];
@@ -993,7 +1005,7 @@ function draw() {
     return !s || (r[REF] + " " + r[LEDGER] + " " + r[CHANGE] + " " + (D.plans[r[PLAN]] || "") + " " + r[REPO] + " " + r[PATH] + " " + r[TEXT]).toLowerCase().includes(s);
   });
   if (view.value === "f" && sortCol === -1) rows.sort((a, b) => (b[FIN] || "").localeCompare(a[FIN] || "") || a[REF].localeCompare(b[REF], "en", { numeric: true }));
-  body.innerHTML = rows.slice(0, limit).map(rowHtml).join("");
+  body.replaceChildren(...rows.slice(0, limit).map(rowEl));
   shown.textContent = rows.length + " of " + (view.value === "f" ? D.rows.filter((x) => x[TYPE] === "t" && x[DONE]).length + " finished tasks" : D.rows.length + " entries");
   count.textContent = "Showing " + Math.min(limit, rows.length) + " of " + rows.length;
   more.hidden = all.hidden = rows.length <= limit;
