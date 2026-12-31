@@ -171,7 +171,7 @@ function valueProposals(opts: PlanOptions, root: string): number {
 }
 
 /** owner/name of the origin remote of the clone at `root`, or null. */
-function originRepo(root: string): string | null {
+export function originRepo(root: string): string | null {
   const r = spawnSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) return null;
   const m = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/.exec(r.stdout);

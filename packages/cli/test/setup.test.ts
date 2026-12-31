@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setupCommand } from '../src/commands/setup.js';
 import { doctorCommand } from '../src/commands/doctor.js';
 import { main } from '../src/cli.js';
-import { readRoles, type Collaborator, type Permission } from '../src/roles/index.js';
-import type { PullRequestChange, PullRequestOpener, RolesGithub } from '../src/roles/github.js';
+import { readRoles, type Permission } from '../src/roles/index.js';
+import { fakeWork, gh, MACHINE, pulls, scripted, sink } from './setup-fixture.js';
 import { parsePolicy } from '../src/parse/index.js';
-import { answersPrompter, flattenAnswers, SetupStopped, type Prompter } from '../src/setup/prompter.js';
+import { answersPrompter, flattenAnswers } from '../src/setup/prompter.js';
 import { readState, STATE_PATH, writeState } from '../src/setup/state.js';
 import { panelReports, stepReports } from '../src/setup/report.js';
 import { cleanup, tempDir } from './helpers.js';
@@ -28,20 +28,6 @@ const planned = (): string => {
   return d;
 };
 
-const gh = (login: string | null, people: Record<string, Permission> | null): RolesGithub => ({
-  currentLogin: () => login,
-  collaborators: () => (people ? Object.entries(people).map(([l, permission]): Collaborator => ({ login: l, permission })) : null),
-});
-const pulls = (): PullRequestOpener & { made: PullRequestChange[] } => {
-  const made: PullRequestChange[] = [];
-  return { made, open: (_c, change) => (made.push(change), { url: 'https://github.com/o/r/pull/1' }) };
-};
-const sink = () => {
-  const out: string[] = [];
-  const err: string[] = [];
-  return { io: { out: (s: string) => out.push(s), err: (s: string) => err.push(s) }, text: () => out.join('\n'), errText: () => err.join('\n') };
-};
-
 /** Every file under a folder with its bytes, so a second run can be compared with the first. */
 function snapshot(dir: string, rel = ''): Record<string, string> {
   const out: Record<string, string> = {};
@@ -55,34 +41,27 @@ function snapshot(dir: string, rel = ''): Record<string, string> {
 }
 
 const PEOPLE: Record<string, Permission> = { alice: 'admin', jo: 'write', kim: 'triage' };
+
+const seams = { machine: MACHINE, work: fakeWork() };
+
 const run = async (dir: string, extra: Partial<Parameters<typeof setupCommand>[0]> = {}) => {
   const s = sink();
-  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', ...extra });
+  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', ...seams, ...extra });
   return { code, out: s.text(), err: s.errText() };
 };
 
-/** A prompter that records each key it is asked and answers from a table, then the default. */
-function scripted(answers: Record<string, unknown> = {}, stopAt?: string): Prompter & { asked: string[] } {
-  const inner = answersPrompter(answers);
-  const asked: string[] = [];
-  const guard = (key: string) => {
-    asked.push(key);
-    if (key === stopAt) throw new SetupStopped();
-  };
-  return { asked, confirm: (k, q, d) => (guard(k), inner.confirm(k, q, d)), ask: (k, q, d) => (guard(k), inner.ask(k, q, d)) };
-}
-
 describe('setup, the whole path with no terminal', () => {
-  it('goes through every step on a fixture repo, writes each part and skips the steps this version cannot do', async () => {
+  it('goes through every step on a fixture repo and writes each part', async () => {
     const dir = planned();
     const r = await run(dir, { answers: undefined });
     expect(r.code).toBe(0);
     for (const n of ['[1/11] Look', '[2/11] Rules', '[3/11] Level', '[4/11] Roles', '[5/11] Plan', '[6/11] Value', '[7/11] Workers', '[8/11] Factory record', '[9/11] Costs', '[10/11] Page', '[11/11] Next']) expect(r.out).toContain(n);
-    expect(r.out).toContain('Value          not available in this version, skipped');
+    expect(r.out).not.toContain('not available in this version');
     expect(r.out).toContain('npx promptreports   (nothing was sent)');
     expect(existsSync(join(dir, 'POLICY.md'))).toBe(true);
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
     expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', roles: 'done', plan: 'done', value: 'skipped', workers: 'skipped', factory: 'skipped', costs: 'skipped', page: 'done', next: 'done' });
+    expect(r.out).toMatch(/\[7\/11\] Workers\s+not in your choice \(rules and plan\), skipped/);
     // The diff is printed before the file is written.
     expect(r.out).toContain('+++ POLICY.md (new file');
     // The roles section is there, held by the signed in user.
@@ -121,7 +100,7 @@ describe('setup, the whole path with no terminal', () => {
     const b = planned();
     const r1 = await run(a);
     const s = sink();
-    await setupCommand({ cwd: b, io: s.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: scripted(), tty: true });
+    await setupCommand({ cwd: b, io: s.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: scripted(), tty: true, ...seams });
     const diffLines = (t: string) => t.split('\n').filter((l) => l.startsWith('+') || l.startsWith('---')).join('\n');
     expect(diffLines(s.text())).toBe(diffLines(r1.out));
   });
@@ -142,14 +121,14 @@ describe('setup, resumable and skippable', () => {
     const dir = planned();
     const first = scripted({}, 'plan.run');
     const s1 = sink();
-    const code = await setupCommand({ cwd: dir, io: s1.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: first });
+    const code = await setupCommand({ cwd: dir, io: s1.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: first, ...seams });
     expect(code).toBe(0);
     expect(s1.text()).toContain('Stopped.');
     expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', roles: 'done' });
     expect(readState(dir).plan).toBeUndefined();
     const second = scripted();
     const s2 = sink();
-    await setupCommand({ cwd: dir, io: s2.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: second });
+    await setupCommand({ cwd: dir, io: s2.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: second, ...seams });
     expect(second.asked).not.toContain('rules.write');
     expect(second.asked).not.toContain('roles.run');
     expect(second.asked).toContain('plan.run');
@@ -163,7 +142,7 @@ describe('setup, resumable and skippable', () => {
     expect(r.out).toContain('Skipped. Run policyascode setup --step roles');
     expect(readState(dir).roles).toBe('skipped');
     const p = scripted();
-    await setupCommand({ cwd: dir, io: sink().io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: p });
+    await setupCommand({ cwd: dir, io: sink().io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: p, ...seams });
     expect(p.asked).toContain('roles.run');
     expect(readState(dir).roles).toBe('done');
     const one = await run(dir, { step: 'plan' });
@@ -185,8 +164,8 @@ describe('setup, resumable and skippable', () => {
   it('says so and skips the plan and the page when the repo has no plan', async () => {
     const dir = fresh();
     const r = await run(dir);
-    expect(r.out).toContain('No plan found.');
-    expect(r.out).toContain('not available in this version. Write the file'.slice(0, 0) + 'Building a plan from your repos and issues is not available in this version');
+    expect(r.out).toContain('No plan found yet.');
+    expect(r.out).toContain('Nothing to build a plan from');
     expect(readState(dir)).toMatchObject({ plan: 'skipped', page: 'skipped', rules: 'done' });
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(false);
   });
@@ -203,7 +182,7 @@ describe('setup through the cli', () => {
 
     const other = planned();
     const o2: string[] = [];
-    const code = await main(['--cwd', other, '--repo-only'], { out: (l) => o2.push(l), err: (l) => o2.push(l) }, { github: gh('alice', PEOPLE), pulls: pulls(), setup: { tty: true, prompter: scripted(), open: () => undefined } });
+    const code = await main(['--cwd', other, '--repo-only'], { out: (l) => o2.push(l), err: (l) => o2.push(l) }, { github: gh('alice', PEOPLE), pulls: pulls(), setup: { tty: true, prompter: scripted(), open: () => undefined, ...seams } });
     expect(code).toBe(0);
     expect(o2.join('\n')).toContain('guided setup');
     expect(existsSync(join(other, STATE_PATH))).toBe(true);
@@ -213,7 +192,7 @@ describe('setup through the cli', () => {
     const dir = planned();
     const o: string[] = [];
     const io = { out: (l: string) => o.push(l), err: (l: string) => o.push(l) };
-    expect(await main(['setup', '--yes', '--no-pr', '--cwd', dir, '--repo-only'], io, { github: gh('alice', PEOPLE), setup: { open: () => undefined } })).toBe(0);
+    expect(await main(['setup', '--yes', '--no-pr', '--cwd', dir, '--repo-only'], io, { github: gh('alice', PEOPLE), setup: { open: () => undefined, ...seams } })).toBe(0);
     expect(o.join('\n')).toContain('Setup finished');
     expect(await main(['build', '--step', 'x'], io)).toBe(1);
     expect(o.join('\n')).toContain('--answers and --step work with setup');
@@ -235,7 +214,7 @@ describe('doctor lists the setup', () => {
     expect(code).toBe(0);
     expect(text).toMatch(/done\s+1 look, 2 rules, 3 level, 4 roles, 5 plan, 7 workers, 9 costs, 10 page, 11 next/);
     expect(text).toMatch(/skipped\s+6 value.*8 factory record/);
-    expect(text).toMatch(/empty  Value: set the value of each outcome and do these first: step 6, value, not available in this version\. Run: policyascode setup --step value/);
+    expect(text).toMatch(/empty  Value: set the value of each outcome and do these first: step 6, value\. Run: policyascode setup --step value/);
     expect(text).toMatch(/empty  Efficiency: .*: step 8, factory record.*Run: policyascode setup --step factory/);
     expect(text).toMatch(/full   Roles and hand off/);
     expect(text).toMatch(/full   Costs: by vendor/);

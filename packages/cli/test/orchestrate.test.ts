@@ -369,12 +369,12 @@ describe('the first run choice (29.5)', () => {
     const dir = folder();
     const r = await run(dir, { 'level.choice': '3', 'level.scope': 'machine', ...NO_PR });
     expect(section(dir).orchestration).toEqual({ schema: 'orchestration/v1', level: 'orchestration', scope: 'machine' });
-    expect(section(dir).work).toEqual({ schema: 'work/v1', workers: 3 });
+    expect(section(dir).work).toMatchObject({ schema: 'work/v1', workers: 3 });
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
     expect(r.out).toContain('policyascode work up');
     const small = folder();
     await run(small, { 'level.choice': '3', 'level.scope': 'machine', ...NO_PR }, { machine: () => ({ cores: 2, memoryTotalMb: 8192, memoryFreeMb: 6000 }) });
-    expect(section(small).work).toEqual({ schema: 'work/v1', workers: 1 });
+    expect(section(small).work).toMatchObject({ schema: 'work/v1', workers: 1 });
   });
 
   it('orchestration across the organization writes the coordination repo, and refuses an organization with none', async () => {
