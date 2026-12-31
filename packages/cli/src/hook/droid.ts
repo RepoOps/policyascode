@@ -131,7 +131,7 @@ export function droidCalls(input: HookInput): Mapped {
   }
 }
 
-function denied(v: HookVerdict): DroidRun {
+export function deniedDroid(v: HookVerdict): DroidRun {
   let reason = v.reason;
   if (v.effect === 'ask') {
     const who = v.approvers && v.approvers.length ? ` from ${v.approvers.join(', ')}` : '';
@@ -153,7 +153,8 @@ export function checkDroid(input: HookInput, opts: HookOptions = {}): HookVerdic
   for (const { call, bothShells } of mapped.calls) {
     const v = check(call, { ...opts, ...(bothShells ? { bothShells } : {}) }, DROID_HOST);
     if (v?.effect === 'deny') return v;
-    held ??= v;
+    // A built-in ask (no rule) wins over a rule's ask: an approval of the rule must not pass it.
+    if (v && (!held || (held.rule && !v.rule))) held = v;
   }
   return held;
 }
@@ -161,11 +162,11 @@ export function checkDroid(input: HookInput, opts: HookOptions = {}): HookVerdic
 /** Read the hook input, decide, and return what to print and how to exit. */
 export function runDroidHook(stdin: string, opts: HookOptions = {}): DroidRun {
   const input = parseInput(stdin);
-  if (typeof input === 'string') return denied({ effect: 'deny', reason: input });
+  if (typeof input === 'string') return deniedDroid({ effect: 'deny', reason: input });
   try {
     const v = checkDroid(input, opts);
-    return v ? denied(v) : { out: '' };
+    return v ? deniedDroid(v) : { out: '' };
   } catch (e) {
-    return denied(failed(e));
+    return deniedDroid(failed(e));
   }
 }

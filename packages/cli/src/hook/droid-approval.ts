@@ -1,0 +1,238 @@
+/**
+ * A held Droid call reaches a named person (PromptReports wp-201 44.33).
+ *
+ * A Droid hook cannot ask, so without this a `require_approval` rule only denies. In a repo connected to
+ * an organization (`policyascode connect`, see approval.ts), this files one approval request in
+ * PromptCompute, names it in the refusal, and lets the same call pass once after a person approved it.
+ *
+ * It uses the API the PromptCompute SDK uses, with the person's own key:
+ * - `POST /v1/approvals` with an `Idempotency-Key` header (scope approvals:write), which answers the
+ *   earlier request when the key was seen before;
+ * - `GET /v1/approvals/{id}` (scope approvals:read).
+ *
+ * What makes it fail closed:
+ * - Only the status `approved` passes. `auto_approved` does not: POLICY.md says a person decides.
+ *   `approved_with_edits` does not: a hook cannot change the call into the approved one.
+ * - The request the server answers must hold the same action and arguments as the call, so a state
+ *   file that points at another approval passes nothing.
+ * - The arguments hold a SHA-256 of the whole tool input, so a changed argument is another request.
+ * - A pass is used up by removing its state file before the answer is printed; only one process can.
+ *   This is per machine: PromptCompute has no call that marks an approval used without a signed grant.
+ * - No connection, no key, no answer or an answer it cannot read: the call is denied as without this.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { ENV } from '../connect/promptcompute.js';
+import { cleanKey, noRedirects, withoutKey } from '../connect/safe.js';
+import { redact } from '../redact.js';
+import { readConnection } from './approval.js';
+import { gitRoot, type HookInput, type HookOptions, type HookVerdict } from './core.js';
+import { checkDroid, deniedDroid, runDroidHook, type DroidRun } from './droid.js';
+import { accountHome, refusalsHost } from './report.js';
+
+export const HELD_DIR = join('.policyascode', 'held');
+/** How long a rejection is remembered, so the same call does not file again and again. */
+export const REJECTED_MS = 24 * 3600 * 1000;
+const REQUEST_MS = 10_000;
+/** Fields of a tool input that the model words anew at each try and that change nothing that runs. */
+const NARRATION = ['summary', 'riskLevel', 'description', 'risk_level', 'riskLevelReason'];
+
+export interface DroidApprovalContext {
+  env: Record<string, string | undefined>;
+  /** The person's home folder. Default: from the account record, which a repository cannot change. */
+  home?: string;
+  fetch?: typeof fetch;
+  userAgent: string;
+  now?: () => number;
+}
+
+/** JSON with sorted keys, so equal values give equal text. */
+export function stableJson(v: unknown): string {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map(stableJson).join(',')}]`;
+  return `{${Object.entries(v as Record<string, unknown>)
+    .filter(([, x]) => x !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, x]) => `${JSON.stringify(k)}:${stableJson(x)}`)
+    .join(',')}}`;
+}
+
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const clip = (s: string) => (s.length > 2000 ? `${s.slice(0, 2000)} [cut]` : s);
+
+/**
+ * What the approver sees, and what an approval is bound to: the tool, a hash of its whole input and
+ * working folder, and the command, file or URL. File contents are not sent.
+ */
+export function approvalArgs(input: HookInput): Record<string, unknown> {
+  const ti = input.tool_input && typeof input.tool_input === 'object' && !Array.isArray(input.tool_input) ? (input.tool_input as Record<string, unknown>) : {};
+  const meaning = Object.fromEntries(Object.entries(ti).filter(([k]) => !NARRATION.includes(k)));
+  const show = (k: string) => (typeof ti[k] === 'string' ? { [k]: clip(redact(ti[k] as string)) } : {});
+  return {
+    tool: String(input.tool_name),
+    input_sha256: sha(stableJson({ tool: input.tool_name, input: meaning, cwd: input.cwd ?? null })),
+    ...show('command'),
+    ...show('file_path'),
+    ...show('url'),
+  };
+}
+
+interface Entry {
+  key: string;
+  id?: string;
+  /** When a person rejected it. */
+  rejectedAt?: number;
+}
+
+function readEntry(file: string): Entry | undefined {
+  try {
+    const e = JSON.parse(readFileSync(file, 'utf8')) as Partial<Entry>;
+    return typeof e.key === 'string' && e.key.length <= 200 ? { key: e.key, ...(typeof e.id === 'string' && /^[A-Za-z0-9_-]{4,100}$/.test(e.id) ? { id: e.id } : {}), ...(typeof e.rejectedAt === 'number' ? { rejectedAt: e.rejectedAt } : {}) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** True when this process removed the file: the one that did gets to act on it. */
+function take(file: string): boolean {
+  try {
+    unlinkSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface Answer {
+  id?: unknown;
+  status?: unknown;
+  action?: unknown;
+  args?: unknown;
+}
+
+const allow = (reason: string): DroidRun => ({ out: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: reason } }) });
+
+/** The hook answer for one held call in a connected repo, or why it stays denied. */
+async function decideHeld(input: HookInput, v: HookVerdict & { rule: string; action: string }, projectDir: string, ctx: DroidApprovalContext): Promise<DroidRun> {
+  const conn = readConnection(projectDir)!;
+  const no = (more: string): DroidRun => deniedDroid({ ...v, reason: `${v.reason}\n${more}` });
+  if ('problem' in conn) return no(`No approval request was filed: ${conn.problem}`);
+  const raw = ctx.env[ENV.apiKey];
+  if (raw === undefined || raw.trim() === '') return no(`No approval request was filed: this repo is connected to ${conn.org} and ${ENV.apiKey} is not set in the shell that started Droid.`);
+  const clean = cleanKey(raw, ENV.apiKey);
+  if ('problem' in clean) return no(`No approval request was filed: ${clean.problem}`);
+  const home = ctx.home ?? accountHome();
+  if (home === undefined) return no('No approval request was filed: the home folder could not be read.');
+  const host = refusalsHost(home);
+  if ('problem' in host) return no(`No approval request was filed: ${host.problem}`);
+  const now = ctx.now ?? Date.now;
+  const args = approvalArgs(input);
+  const file = join(home, HELD_DIR, `${sha(stableJson({ org: conn.org, env: conn.env, rule: v.rule, action: v.action, args }))}.json`);
+  const safe = (t: string) => withoutKey(t, clean.key).slice(0, 300);
+  const f = noRedirects(ctx.fetch);
+
+  const call = async (path: string, init: RequestInit): Promise<Answer> => {
+    const res = await f(`${host.base}${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${clean.key}`, accept: 'application/json', 'user-agent': ctx.userAgent, ...(init.headers as Record<string, string> | undefined) },
+      signal: AbortSignal.timeout(REQUEST_MS),
+    });
+    if (!res.ok) throw new Error(`PromptCompute answered ${res.status}${res.status === 403 ? ' (the key needs approvals:write and approvals:read)' : ''}`);
+    return (await res.json()) as Answer;
+  };
+
+  const create = async (entry: Entry): Promise<Answer> => {
+    const session = typeof input.session_id === 'string' && /^[\x21-\x7e]{1,200}$/.test(input.session_id) ? input.session_id : undefined;
+    return call('/v1/approvals', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'idempotency-key': entry.key },
+      body: JSON.stringify({
+        action: v.action,
+        args,
+        reason: clip(`Factory Droid call held by POLICY.md rule ${v.rule}.`),
+        requester: { agent: 'factory-droid', framework: 'policyascode', ...(session ? { session_id: session } : {}) },
+      }),
+    });
+  };
+
+  const save = (entry: Entry, flag: 'w' | 'wx') => writeFileSync(file, `${JSON.stringify(entry)}\n`, { flag, mode: 0o600 });
+
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    let entry = readEntry(file);
+    if (entry?.rejectedAt !== undefined && now() - entry.rejectedAt > REJECTED_MS) {
+      take(file);
+      entry = undefined;
+    }
+    // Two rounds at most: a request that expired or was canceled is replaced by a new one.
+    for (let round = 0; round < 2; round++) {
+      if (!entry) {
+        entry = { key: `paac-${randomBytes(24).toString('hex')}` };
+        // Saved before the request, so a try that gets no answer is repeated with the same key.
+        try {
+          save(entry, 'wx');
+        } catch {
+          entry = readEntry(file) ?? entry;
+          save(entry, 'w');
+        }
+      }
+      const filed = entry.id === undefined;
+      const got = filed ? await create(entry) : await call(`/v1/approvals/${encodeURIComponent(entry.id!)}`, { method: 'GET' });
+      const id = typeof got.id === 'string' && /^[A-Za-z0-9_-]{4,100}$/.test(got.id) ? got.id : undefined;
+      if (!id || typeof got.status !== 'string') return no('PromptCompute gave an answer this version cannot read, so the call stays denied.');
+      if (got.action !== v.action || stableJson(got.args) !== stableJson(args)) {
+        take(file);
+        return no(`Request ${id} is for another call, so it does not approve this one. Run the call again to file a new request.`);
+      }
+      if (filed) {
+        entry = { key: entry.key, id };
+        save(entry, 'w');
+      }
+      switch (got.status) {
+        case 'approved':
+          return take(file) ? allow(`Approval ${id} in PromptCompute allows this call once (POLICY.md rule ${v.rule}).`) : no(`Approval ${id} was already used. Run the call again to file a new request.`);
+        case 'pending':
+        case 'info_requested':
+          return no(`Approval request ${id} is ${got.status === 'pending' ? 'waiting for a person' : 'waiting for an answer to a question'} in PromptCompute. Once it is approved, run exactly the same call again.`);
+        case 'rejected':
+          save({ ...entry, rejectedAt: entry.rejectedAt ?? now() }, 'w');
+          return no(`Approval request ${id} was rejected. Do not try this call again.`);
+        case 'approved_with_edits':
+          take(file);
+          return no(`Approval request ${id} was approved with changed arguments, which a hook cannot apply. Run the call with the approved arguments to file it.`);
+        case 'auto_approved':
+          return no(`Approval request ${id} was approved by a policy in PromptCompute, not by a person, so the call stays denied. Push this POLICY.md there (promptcompute policy push) so the rule asks a person.`);
+        case 'expired':
+        case 'cancelled':
+          take(file);
+          entry = undefined;
+          continue;
+        default:
+          return no(`Approval request ${id} has a status this version does not know, so the call stays denied.`);
+      }
+    }
+    return no('No approval request could be filed.');
+  } catch (e) {
+    return no(`The approval request could not be filed or read: ${safe((e as Error).message)}`);
+  }
+}
+
+/** The Droid hook with approvals: runDroidHook, except for a held call in a connected repo. Never throws. */
+export async function runDroidHookWithApprovals(stdin: string, opts: HookOptions, ctx: DroidApprovalContext): Promise<DroidRun> {
+  try {
+    const input = JSON.parse(stdin.replace(/^\uFEFF/, '')) as HookInput;
+    const v = checkDroid(input, opts);
+    if (v?.effect === 'ask' && v.rule && v.action) {
+      const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : undefined;
+      const projectDir = opts.cwd ?? opts.projectDir ?? (cwd ? gitRoot(cwd) ?? cwd : undefined) ?? process.cwd();
+      if (readConnection(projectDir)) return await decideHeld(input, { ...v, rule: v.rule, action: v.action }, projectDir, ctx);
+    }
+  } catch {
+    // runDroidHook answers for input it cannot read, and denies.
+  }
+  return runDroidHook(stdin, opts);
+}
+
+/** The default context of the CLI. */
+export const droidApprovalContext = (env: Record<string, string | undefined>, userAgent: string): DroidApprovalContext => ({ env, userAgent, home: accountHome() });

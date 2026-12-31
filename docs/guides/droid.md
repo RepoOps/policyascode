@@ -98,8 +98,32 @@ A deny is written as JSON with `permissionDecision: "deny"`, and the hook also e
 code 2 and the reason on stderr. Droid reads stdout as plain text when anything else is printed
 before the JSON, which would let the call run; exit code 2 blocks whatever stdout holds.
 
-A call that needs approval cannot be approved from here yet. The approver runs it outside the
-agent.
+In a repository that is not connected to PromptCompute, a call that needs approval cannot be
+approved from here. The approver runs it outside the agent.
+
+## Approvals in PromptCompute
+
+After `policyascode connect` in the repository, with `PROMPTCOMPUTE_API_KEY` (scopes
+`approvals:write` and `approvals:read`) set in the shell that starts Droid:
+
+1. A call a `require_approval` rule holds files one request in PromptCompute, and the refusal
+   names it. The hook does not wait.
+2. A person decides it there.
+3. Run the same call again. It passes once. The next time, it files a new request.
+
+The request holds the tool name, the rule's action key, the command, file path or URL (with what
+looks like a secret left out) and a SHA-256 of the whole tool input and working folder, never
+file contents. A changed argument is another request. The `summary` and `riskLevel` Droid words
+anew at each try do not count.
+
+Only a person's approval passes: `auto_approved` and `approved_with_edits` stay denied, as does
+a rejection, which is remembered for a day. A built-in protection is never filed. With no key or
+no answer the call is denied, as in a repository that is not connected.
+
+"Once" is kept by a file under `~/.policyascode/held` on the machine that filed the request,
+which the hook protects from the agent. PromptCompute does not yet record that a plain approval
+was used, so it cannot hold "once" across machines. This has been tested against a stand-in for
+the API, not against PromptCompute itself or in a live Droid.
 
 ## Which tool calls it maps
 

@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- A held Factory Droid call files one approval request in PromptCompute in a connected repository, the refusal names it, and the same call passes once after a person approves it (wp-201 44.33, client half).
 - `build --managed` writes Factory Droid's org managed settings (hook, `permissionRules`, and on request `allowManagedHooksOnly`, `maxAutonomyLevel` and `mcpPolicy`), shown before they are written (wp-201 44.34).
 - `init`, `scan`, `setup` and `learn` know Factory Droid (wp-201 44.35). `init` finds `.factory/` and Droid on the machine and says what Droid enforces; `setup` offers the droid target; `scan` reads Droid's MCP files and says when a repo has no Droid hook; `learn --droid-sessions` reads Droid's local sessions, and only with that flag.
 - Factory Droid (PromptReports wp-201 44.30 to 44.32). `policyascode hook droid` checks Droid's tool calls against POLICY.md and only denies, because a Droid hook that answers "ask" prompts nobody; a call it cannot read and a tool it does not know are denied. `build --target droid` writes `.factory/hooks.json` (every tool, `"onFailure": "block"`), Droid `permissionRules` for the shell rules a prefix can express, and an `AGENTS.md` block. Not yet run in a live Droid session. See `docs/guides/droid.md`.
