@@ -647,20 +647,21 @@ policyascode setup [--step <name>] [--yes] [--answers <file>] [--no-pr] [--repo-
 npx policyascode            (in a repo with no POLICY.md, at a terminal)
 ```
 
-The guided setup. It has ten steps, in this order:
+The guided setup. It has eleven steps, in this order:
 
 | Step | What it does | Built |
 |---|---|---|
 | 1 `look` | Finds the repo, the GitHub sign in and permission, any POLICY.md and `openspec/`. Writes nothing. | yes |
 | 2 `rules` | Writes POLICY.md from the repo (the code of `init`), then the agent files (the code of `build`). An existing POLICY.md is left as it is. | yes |
-| 3 `roles` | Prints who holds each role and offers a role to each member of the repo who has none, through `roles assign`. | yes |
-| 4 `plan` | Reads the plan in `openspec/changes`. Building a plan from repos and issues is not in this version. | reads only |
-| 5 `value` | Names the outcomes and sets weights. | not in this version |
-| 6 `workers` | Sizes the workers, the time budget, the models and the context limits. | not in this version |
-| 7 `factory` | Turns on the run record, the measures and the tuner. | not in this version |
-| 8 `costs` | Enters each vendor bill. | not in this version |
-| 9 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
-| 10 `next` | Says what to do first and offers `npx promptreports`. Sends nothing. | yes |
+| 3 `level` | The first run choice: `1` rules only, `2` rules and plan, or `3` rules, plan and orchestration, and for orchestration `machine` or `organization` (with the coordination repo as `owner/name`). It shows the change and writes the `orchestration` section of POLICY.md ([the spec](spec.md#the-orchestration-section)); for orchestration it also writes a `work` section of at most 3 workers, fewer on a small machine, when the file has none. Rules only skips the `plan` and `page` steps. A second run finds the section and changes nothing; `--step level` asks again. | yes |
+| 4 `roles` | Prints who holds each role and offers a role to each member of the repo who has none, through `roles assign`. | yes |
+| 5 `plan` | Reads the plan in `openspec/changes`. Building a plan from repos and issues is not in this version. | reads only |
+| 6 `value` | Names the outcomes and sets weights. | not in this version |
+| 7 `workers` | Sizes the workers, the time budget, the models and the context limits. | not in this version |
+| 8 `factory` | Turns on the run record, the measures and the tuner. | not in this version |
+| 9 `costs` | Enters each vendor bill. | not in this version |
+| 10 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
+| 11 `next` | Says what to do first and offers `npx promptreports`. Sends nothing. | yes |
 
 Each step shows the change it will write before it writes it, and asks to go ahead. A step can be skipped and run again, and it writes only its own part. The setup keeps `.policyascode/setup.json` with each step as `done` or `skipped` (no date and no name), so a run that stops (answer `q`, or end the input) picks up at the step it stopped on, and a second run on a finished repo prints `done` for each step and changes nothing. A step that depends on code that is not in this version says so, is recorded as skipped, and is offered again once the version has it. `--step <name>` runs one step even when it is done.
 
@@ -677,7 +678,7 @@ With no command, `policyascode` starts the setup when there is no POLICY.md (or 
 }
 ```
 
-The keys are `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own; the GitHub reads are the ones `roles` already makes through `gh`.
+The keys are `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own; the GitHub reads are the ones `roles` already makes through `gh`.
 
 ## doctor
 
@@ -1084,6 +1085,7 @@ The commands that change the policy check the signed-in GitHub user against the 
 ```
 policyascode work [plan]            say what a run would start (the default)
 policyascode work run [--go]        start the workers; a dry run without --go
+policyascode work up [--go]         the worker pool on this machine as one command; a dry run without --go
 policyascode work prompt --task <ref>   print the prompt one worker would get
 policyascode work record [--days n]     list the factory record of worker runs
 policyascode work measures [--days n]   compute the measures from the record
@@ -1110,6 +1112,26 @@ Rules it follows on every run:
 
 Without `--go`, `work run` only prints what it would do. With `--go` it prints the plan, then starts the workers and waits for them.
 
+### work up
+
+`policyascode work up` is orchestration on this machine as one command. It does these steps and prints each:
+
+1. Finds the clones: the folders under `--repos-dir` (default the folder above this repo) that hold a `.git`.
+2. Sets the claims: a lease folder in the git common directory, or the coordination repo when POLICY.md or `--coordination` names one.
+3. Checks `gh`. It starts workers only when `gh auth status` passes, because the open pull request cap and green main are read through it; `--no-github-checks` skips both and says so.
+4. Reads the machine's cores and free memory and picks a worker count. A worker is counted as one core and about 1.5 GB; one core and at least 2 GB (or 15 percent of the memory) stay with the machine. The count is measured again at each refill, so memory used by something else lowers it. It is then held under a ceiling: the package limit of 12, the `work` section's `workers` and `batch_size` (3 when the file has no `work` section), the `factory` section's workers range, `orchestration.max_workers`, and `--workers`, whichever is lowest. A flag lowers the ceiling and never raises it. The output says which one held it.
+5. Runs a pool. It starts workers up to the count, starts a new one each time one ends (one per repo and change, as `work run`), and stops starting at the cost ceiling (the `work` section's `cost_ceiling_usd_per_day` and the `models` section's `ceilings.day_usd`), at the end of working hours, when no task is ready, or after 100 starts in all (a limit of the package). A worker already running finishes inside its own time budget; the pool never stops one.
+
+Without `--go`, `work up` prints this and starts nothing. It also starts when POLICY.md has `orchestration.level: orchestration`, because that is the choice to run workers ([setup](#setup), step `level`). Every guard of `work run` applies to each worker: the safe-task rules, the bans, the guardrails on POLICY.md, the hook files and the lease folder, a probe for another assistant, and one line in the factory record. `--json` prints the dry run, or the results of the pool, as data.
+
+### Claims across machines and an organization
+
+Every claim goes through one function, `openLeases`, so `work`, `work up` and a claim hook take a task the same way. It picks the route in this order: the hosted lease when a signed in RepoOps connection is handed in, the coordination repo, a ref on the plan's own remote (`--lease git`), and a file in the git common directory (`--lease file` forces it). A route named by a flag that is not available is an error, never a quiet change to another route.
+
+The coordination repo is a repo you name, as `owner/name` on GitHub or a git URL, in `orchestration.coordination_repo` or `--coordination`. A claim is a git ref, `refs/policyascode/leases/<task>`, that points at a commit with no files, so nothing is committed to a branch and no claim file exists. Each machine keeps a small bare cache of the repo under `~/.policyascode/coordination/` and fetches and pushes only those refs. Of two clones claiming one task, one push wins and the other is told who holds it; a claim past its time is stale and can be taken, and a machine that cannot reach the repo claims nothing and says why. The package reads and writes no credential: git and `gh` use whatever the person already has. Choosing the repo and giving the workers a token that can open pull requests is the owner's step.
+
+The hosted lease is an interface in this package (`HostedClient`) with an in memory fake for tests. The package makes no RepoOps call of its own.
+
 | Option | Meaning |
 | --- | --- |
 | `--workers <n>` | At most n workers, 1 to 12 (default 3, or the `work` section's `workers`; never above it) |
@@ -1120,6 +1142,7 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 | `--budget-minutes <n>` | Time for each worker, 5 to 240 (default 40, or the `work` section's `budget_minutes`; never above it) |
 | `--lease <file\|git>` | Where claims live: `file` for this machine (default), `git` for a ref on a remote so other machines see them |
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
+| `--coordination <owner/name\|url>` | The coordination repo that holds claims as git refs, so machines and repos see each other. Overrides `orchestration.coordination_repo` |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
 | `--days <n>` | `record`, `measures`, `outcomes` and `quality`: only runs that ended in the last n days. `focus`: tasks added in the last n days (default 30). |
