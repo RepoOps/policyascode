@@ -156,7 +156,7 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
 
   const notes = [...hooks.notes, ...settings.notes];
   if (hooked.size) {
-    notes.push('Droid: a hook cannot prompt, so require_approval rules deny and name the approvers. Droid runs project hooks only in a trusted folder, except "droid exec", which does not ask. Not yet run in a live Droid session.');
+    notes.push('Droid: a hook cannot prompt, so require_approval rules deny and name the approvers. Droid runs project hooks only in a trusted folder, except "droid exec", which does not ask. Tested in a live Droid on Windows on 2026-12-31. With droid exec (1.44.1) the permission rule and the hook both refused a force push, a Task subagent was refused too, a require_approval rm -rf was denied, and an allowed file write worked. In an interactive session the permission rule blocked a force push, the hook denied rm -rf with no approval prompt first, and an allowed file write worked. MCP tools and other platforms are still untested.');
   }
   for (const f of [DROID_HOOKS, DROID_SETTINGS, DROID_LOCAL_SETTINGS]) {
     if (/"hooksDisabled"\s*:\s*true/.test(ctx.read(f) ?? '')) notes.push(`${f} sets hooksDisabled: true, so Droid does not run the hook. Remove it.`);

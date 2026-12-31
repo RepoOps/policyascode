@@ -7,9 +7,15 @@ section: Guides
 
 The droid target is in the next release. It is not in version 0.9.0.
 
-**It has not been run in a live Droid session yet.** Everything here is built from Factory's
-documentation, read on 2026-12-31, and tested with sample hook input. Where the documentation
-says nothing, this page says so.
+**Tested in a live Droid on Windows on 2026-12-31.** With `droid exec` (1.44.1) the permission
+rule and the hook both refused a force push, a Task subagent was refused too, a
+`require_approval` `rm -rf` was denied, and an allowed file write worked. In an interactive
+session the permission rule blocked a force push, the hook denied `rm -rf` with no approval
+prompt first, and an allowed file write worked. MCP tools and other platforms are still
+untested.
+
+The rest is built from Factory's documentation, read on 2026-12-31, and tested with sample hook
+input. Where the documentation says nothing, this page says so.
 
 Do not point the Claude Code hook of version 0.9.0 or earlier at Droid. Droid names its tools
 `Execute`, `Create`, `FetchUrl` and, for MCP, `<server>__<tool>`, and that hook lets those calls through.
@@ -106,8 +112,8 @@ and the strictest rule decides.
 
 `Script` runs a program that calls tools. Factory documents that each of those calls reaches
 `PreToolUse`. It does not say what else the program can do, so that is untested. `Task` starts
-a subagent in its own session on the same machine; the documentation does not say outright
-that project `PreToolUse` hooks run in it, so that is untested too.
+a subagent in its own session on the same machine; in the live test above, a Task subagent was
+refused too.
 
 ### Unknown tools
 
@@ -149,8 +155,8 @@ rule whose prefix would hold a command an earlier rule allows. The examples each
 come from your `tests` blocks and from the prefix.
 
 The rules are narrower than the hook. `git -C repo push --force origin main` has another word
-order and matches no prefix; the hook reads it. A held `ask` rule may make Droid prompt before
-the hook denies the call; which comes first for an `ask` rule is untested. Permission rules
+order and matches no prefix; the hook reads it. In the live interactive test a held `ask`
+rule did not make Droid prompt first: the hook denied `rm -rf` outright. Permission rules
 need to be available to your Factory organization and your Droid version.
 
 `droid rules check --file` has not been run on the generated files yet.
