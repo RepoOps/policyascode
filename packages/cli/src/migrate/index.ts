@@ -31,7 +31,7 @@ export interface SectionRegistry {
 
 /** What this package reads today. No section has had a major change yet, so no migration exists. */
 export const SECTION_REGISTRY: SectionRegistry = {
-  expected: { roles: 1, gtm: 1 },
+  expected: { roles: 1, gtm: 1, models: 1 },
   migrations: [],
 };
 

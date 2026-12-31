@@ -12,6 +12,7 @@ import { checkGtm } from '../gtm/index.js';
 import { checkRoles } from '../roles/index.js';
 import { pinProblem } from '../semver.js';
 import { VERSION } from '../version.js';
+import { checkModels } from '../route/models.js';
 
 export { CRITICAL_PREFIXES, criticalClasses, criticalKeys, touchesCritical } from './critical.js';
 
@@ -151,6 +152,11 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       if (opts.forPush) err(at, 'push/roles', 'the hub does not read the roles section yet and refuses a file with a key it does not know. Remove "roles" before a push');
       continue;
     }
+    if (key === 'models') {
+      for (const problem of checkModels(fm.models)) err(at, 'models/section', problem);
+      if (opts.forPush) err(at, 'push/models', 'the hub does not read the models section yet and refuses a file with a key it does not know. Remove "models" before a push');
+      continue;
+    }
     if (key === 'packs') {
       if (!v02) {
         warn(at, 'front-matter/unknown-key', '"packs" needs spec: "0.2"; a 0.1 file ignores it');
@@ -184,7 +190,7 @@ export function validateParsed(p: ParsedPolicy, opts: ValidateOptions = {}): Dia
       } else warn(at, 'front-matter/unknown-key', `"${key}" needs spec: "0.2"; a 0.1 file ignores it`);
       continue;
     }
-    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : []), 'roles'].join(', ')}`);
+    warn(at, 'front-matter/unknown-key', `unknown front matter key "${key}"; known keys: ${[...FRONT_MATTER_KEYS, ...(v02 ? [...SETTINGS_SECTIONS, 'gtm', 'packs'] : []), 'roles', 'models'].join(', ')}`);
   }
   if (fm.default !== undefined) {
     const loc = fmLoc('default');
