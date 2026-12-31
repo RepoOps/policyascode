@@ -58,6 +58,12 @@ export interface RunRecord {
   taskRef: string;
   /** The outcome this task serves (a capability shipped, a switch on, a figure moved), when the task line names one. */
   outcomeRef: string | null;
+  /** software, or knowledge for a doc, a decision record or a research note. null when the task names no outcome. */
+  outcomeKind: 'software' | 'knowledge' | null;
+  /** The task's place in the do-these-first list when the run started (1 is first), or null when not known. */
+  rankAtStart: number | null;
+  /** Higher ranked tasks the dispatcher went past to take this one, with the reason for each. */
+  passedOver: { ref: string; rank: number; reason: string }[];
   repo: string;
   branch: string;
   pullRequest: { number: number; url: string } | null;
@@ -211,6 +217,14 @@ function coerce(v: unknown): RunRecord | null {
     runId: str(r.runId) ?? `${taskRef}@${startedAt}`,
     taskRef,
     outcomeRef: str(r.outcomeRef),
+    outcomeKind: r.outcomeKind === 'knowledge' ? 'knowledge' : str(r.outcomeRef) ? 'software' : null,
+    rankAtStart: num(r.rankAtStart),
+    passedOver: Array.isArray(r.passedOver)
+      ? r.passedOver.flatMap((p: unknown) => {
+          const q = p && typeof p === 'object' ? (p as Record<string, unknown>) : null;
+          return q && str(q.ref) && str(q.reason) ? [{ ref: str(q.ref)!, rank: num(q.rank) ?? 0, reason: str(q.reason)! }] : [];
+        })
+      : [],
     repo: str(r.repo) ?? '',
     branch: str(r.branch) ?? '',
     pullRequest: pr && num(pr.number) !== null ? { number: pr.number as number, url: str(pr.url) ?? '' } : null,
@@ -249,6 +263,9 @@ export interface RunFacts {
   runId: string;
   taskRef: string;
   outcomeRef?: string | null;
+  outcomeKind?: 'software' | 'knowledge' | null;
+  rankAtStart?: number | null;
+  passedOver?: { ref: string; rank: number; reason: string }[];
   repo: string;
   branch: string;
   startedMs: number;
@@ -281,6 +298,9 @@ export function buildRecord(f: RunFacts): RunRecord {
     runId: f.runId,
     taskRef: f.taskRef,
     outcomeRef: f.outcomeRef ?? null,
+    outcomeKind: f.outcomeRef ? (f.outcomeKind ?? 'software') : null,
+    rankAtStart: f.rankAtStart ?? null,
+    passedOver: f.passedOver ?? [],
     repo: f.repo,
     branch: f.branch,
     pullRequest: f.pr ? { number: f.pr.number, url: f.pr.url } : null,

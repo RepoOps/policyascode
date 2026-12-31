@@ -112,6 +112,7 @@ describe('update --check', () => {
     expect(text).toContain('**Coming.** These are plans.');
     expect(text).not.toContain('Not this.');
     expect(text).toContain('Nothing was installed.');
+    expect(text).toContain('To upgrade, run: policyascode update');
     expect(calls.urls).toEqual(['https://registry.test/policyascode/latest', 'https://registry.test/policyascode/-/policyascode-0.11.0.tgz']);
   });
 
@@ -172,19 +173,10 @@ describe('update --check', () => {
     expect(text).toContain('This release has no such section in its README.');
   });
 
-  it('is the only thing update does, and refuses a bare update', async () => {
-    const c = io();
-    expect(await updateCommand({ cwd: '.', io: c.io, check: false })).toBe(1);
-    expect(c.err.join('\n')).toContain('policyascode update --check');
-  });
-
   it('is wired into the CLI: --check needs update, and update is in the help', async () => {
     const r = await cli(['build', '--check']);
     expect(r.code).toBe(1);
     expect(r.err).toContain('--check works with update');
-    const bare = await cli(['update']);
-    expect(bare.code).toBe(1);
-    expect(bare.err).toContain('update --check');
     const help = await cli(['--help']);
     expect(help.out).toContain('update --check');
   });

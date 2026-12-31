@@ -10,6 +10,7 @@ import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
 import { selectWork, type Pick, type Selection } from './select.js';
 import { changedAgainst, denyRules, guards, leaseTampering, restoreFromBase, snapshotDir, violationsIn } from './guard.js';
+import type { ValueFile } from './value.js';
 
 export interface WorkDeps {
   git: (cwd: string, args: string[]) => { status: number; stdout: string };
@@ -61,6 +62,8 @@ export interface WorkOptions {
   extraRisky?: string[];
   /** The policy file, so a worker is kept off it. Default POLICY.md. */
   policyFile?: string;
+  /** The value weights, launch flags and dates the ranking uses (openspec/value.json). Left out, every task has weight 1. */
+  value?: ValueFile;
 }
 
 const storeOf = (o: Pick2<WorkOptions, 'leaseDir' | 'leases'>): LeaseStore => o.leases ?? fileLeases(o.leaseDir);
@@ -104,6 +107,8 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     allowRepos: o.allowRepos,
     only: o.only,
     extraRisky: o.extraRisky ?? [],
+    ...(o.value ? { value: o.value } : {}),
+    today: o.today,
   });
 }
 
@@ -150,6 +155,13 @@ interface RunNote {
   /** Ask GitHub for the pull request. A run stopped at its budget has none yet. */
   pr: boolean;
   violations?: string[];
+  /** The task the run did: its outcome, and its place in the list with the tasks passed over. */
+  pick: Pick;
+}
+
+/** What a pick adds to the record: the outcome the task names, its place in the list and the tasks passed over for it. */
+function pickFacts(p: Pick): Pick2<RunFacts, 'outcomeRef' | 'outcomeKind' | 'rankAtStart' | 'passedOver'> {
+  return { outcomeRef: p.task.outcome ?? null, outcomeKind: p.task.outcomeKind ?? null, rankAtStart: p.rank || null, passedOver: p.passedOver ?? [] };
 }
 
 const routeNote = (r: RouteDecision): RouteNote => ({ class: r.class.key, model: r.model, effort: r.effort, provider: r.provider, source: r.source });
@@ -175,7 +187,7 @@ function writeRunRecord(o: WorkOptions, deps: WorkDeps, n: RunNote): void {
     pr = null;
   }
   const facts: RunFacts = {
-    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
+    runId: runIdOf(n.ref, n.startedMs, deps.pid), taskRef: n.ref, ...pickFacts(n.pick), repo: n.repo, branch: n.branch, startedMs: n.startedMs, endedMs: deps.now(),
     ran: n.ran, exitCode: n.run.code, timedOut: n.run.timedOut, pr,
     usage: applyPrices(n.adapter.parse(log), o.models?.prices ?? [], new Date(n.startedMs).toISOString().slice(0, 10), n.route.model), vendor: n.adapter.vendor, machine: machineOf(deps),
     adapter: n.adapter.id, route: routeNote(n.route),
@@ -239,7 +251,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: Reado
     const wt = deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
     if (wt.status !== 0) {
       const t = deps.now();
-      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
+      appendSafely(o, buildRecord({ runId: runIdOf(ref, t, deps.pid), taskRef: ref, ...pickFacts(p), repo: p.repo, branch, startedMs: t, endedMs: t, ran: 'failed-to-start', exitCode: null, timedOut: false, pr: null, usage: adapter.parse(''), vendor: adapter.vendor, machine: machineOf(deps), adapter: adapter.id, route: routeNote(route) }));
     }
     if (wt.status !== 0) return { ...base, outcome: 'failed-to-start', detail: `git worktree add failed: ${wt.stdout.trim().slice(0, 160)}` };
     const rel = insideRepo(o.root, o.leaseDir);
@@ -255,7 +267,7 @@ async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings: Reado
     const run = await deps.spawn(inv.command, inv.args, { cwd: path, timeoutMs: o.budgetMinutes * 60_000, input: prompt, logFile });
     // the guardrails: a protected file the worker changed is put back, and the run ends failed with the files named
     const violations = enforceGuardrails(deps, path, from, gs, leaseBefore ? leaseTampering(leaseBefore, `${slug(ref)}.json`, siblings) : null);
-    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, violations });
+    const note = (ran: 'finished' | 'stopped-at-budget', pr: boolean) => writeRunRecord(o, deps, { ref, repo: p.repo, branch, dir, logFile, startedMs, ran, run, pr, adapter, route, pick: p, violations });
     if (violations.length && !run.timedOut) {
       note('finished', true);
       return { ...base, outcome: 'guardrail-violation', detail: `changed ${violations.join(', ')}; put back. Do not merge a pull request this worker opened until it is checked`, violations };

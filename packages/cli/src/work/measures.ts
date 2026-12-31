@@ -1,3 +1,6 @@
+import type { History } from '../plan/history.js';
+import type { PlanTask } from '../plan/tasks.js';
+import { bestFinishedShare, outcomeNamedShare, TOP_N, topHoursShare } from './flow.js';
 import type { RunRecord } from './record.js';
 
 // The measures: one list of definitions that the plan page, the dashboards and the tuner all read, and one function that computes them from
@@ -98,6 +101,30 @@ export const MEASURES: readonly MeasureDef[] = [
     formula: 'takeable open tasks / open tasks, read from the plan, not from the record',
     source: ['plan: openspec/changes/*/tasks.md'],
   },
+  {
+    id: 'top-ranked-hours-share',
+    name: `Worker hours on the top ${TOP_N} of the do-these-first list`,
+    unit: 'share of worker hours',
+    definition: `Of the hours workers ran, the share spent on a task that was in the top ${TOP_N} of the do-these-first list when its run started. Runs that did not record their rank are left out and counted apart.`,
+    formula: `sum(endedAt - startedAt where rankAtStart <= ${TOP_N}) / sum(endedAt - startedAt where rankAtStart is known)`,
+    source: ['rankAtStart', 'startedAt', 'endedAt'],
+  },
+  {
+    id: 'best-tasks-finished-share',
+    name: 'Best tasks a worker could take that were finished',
+    unit: 'share of runs on top ranked tasks',
+    definition: `Of the runs that started on a task in the top ${TOP_N} of the list, the share whose task is finished now: ticked in the plan, or its pull request merged.`,
+    formula: `count(rankAtStart <= ${TOP_N} and (task done in the plan or outcome = merged)) / count(rankAtStart <= ${TOP_N})`,
+    source: ['rankAtStart', 'taskRef', 'outcome', 'plan: openspec/changes/*/tasks.md'],
+  },
+  {
+    id: 'finished-name-outcome-share',
+    name: 'Finished tasks that name an outcome',
+    unit: 'share of finished tasks',
+    definition: 'Of the tasks the plan history says were finished in the window, the share whose task line names an outcome.',
+    formula: 'count(finished in the window and the line has "(outcome: ...)" or "(knowledge outcome: ...)") / count(finished in the window)',
+    source: ['plan history: git log of openspec/changes/*/tasks.md', 'plan: openspec/changes/*/tasks.md'],
+  },
 ];
 
 export interface MeasureValue {
@@ -128,6 +155,10 @@ export interface MeasureOptions {
   now?: number;
   /** From the plan, for the one measure the record cannot give. */
   plan?: PlanCounts;
+  /** The plan's tasks, for the measures that read the plan. */
+  tasks?: readonly PlanTask[];
+  /** The plan's git history, for the measures of when tasks finished. Null or left out, those measures have no data. */
+  history?: History | null;
 }
 
 const HOUR = 3_600_000;
@@ -171,6 +202,13 @@ export function computeMeasures(records: readonly RunRecord[], o: MeasureOptions
   set('cost-per-outcome', outs.size ? outRuns.reduce((s, r) => s + r.costUsd!, 0) / outs.size : null, outs.size);
 
   set('worker-takeable-share', o.plan && o.plan.open > 0 ? o.plan.takeable / o.plan.open : null, o.plan?.open ?? 0);
+
+  const top = topHoursShare(inWindow);
+  set('top-ranked-hours-share', top.value, top.runs);
+  const best = o.tasks ? bestFinishedShare(inWindow, o.tasks) : { value: null, runs: 0 };
+  set('best-tasks-finished-share', best.value, best.runs);
+  const named = o.tasks ? outcomeNamedShare(o.tasks, o.history ?? null, days === undefined ? 0 : now - days * 24 * HOUR, now) : { value: null, finished: 0 };
+  set('finished-name-outcome-share', named.value, named.finished);
 
   return {
     windowDays: o.windowDays ?? null,

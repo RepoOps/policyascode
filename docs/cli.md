@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update --check`, to the npm registry; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update`, to the npm registry and GitHub; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -32,6 +32,7 @@ downloads a single package.
 | `--file <path>` | Read this policy file instead of `POLICY.md`. It can name a `policy.config.ts`, which runs it as code (see [The policy as code](#the-policy-as-code-policyconfigts)). |
 | `--env <word>` | The word a spec 0.2 policy reads as `env`, such as `production`. For `test` (a case's own `env` wins), `mcp` (it wins over an `env` the caller sends) and `hook`. Since 0.4.0. |
 | `--no-target-packages` | Fail when a target is not built in, and load no `policyascode-target-<name>` package. For `build`, `diff` and `watch`; use it in CI. |
+| `--yes` | `update` and `migrate`: go ahead without asking. |
 | `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
 | `-h`, `--help` | Show the help. |
@@ -470,7 +471,10 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 policyascode plan page [--out <file>] [--cwd <dir>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
+policyascode plan value
 ```
+
+`plan value` writes proposals into the value file; see [The value file](#the-value-file).
 
 `plan page` writes `master-plan.html` (by default `openspec/master-plan.html`) from the plan in `openspec/changes/<change>/tasks.md`. It works in any folder that holds one, offline: it reads files and runs `git log`, with no account, no network and no `gh`. The page is one HTML file that makes no request, so you can open it from disk.
 
@@ -534,9 +538,11 @@ Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `
 
 ```
 policyascode update --check [--cwd <dir>]
+policyascode update [--yes] [--cwd <dir>]
+policyascode update --bot [--bot-kind dependabot|renovate] [--cwd <dir>]
 ```
 
-Looks up the latest published version of `policyascode` on npm and says what changed. It installs nothing, writes nothing and reads nothing from your repo. It prints:
+`update --check` looks up the latest published version of `policyascode` on npm and says what changed. It installs nothing, writes nothing and reads nothing from your repo. It prints:
 
 - the installed version and the latest version;
 - the changelog entries after the installed version, up to the latest, as written in the `CHANGELOG.md` of the latest release;
@@ -544,7 +550,48 @@ Looks up the latest published version of `policyascode` on npm and says what cha
 
 With the same version it prints `policyascode <version> is up to date.` When the registry cannot be reached, answers with an error or takes longer than 10 seconds, it prints one plain message, changes nothing and exits 0, so a script is never stopped by being offline.
 
-How it reads the release: one `GET` to `https://registry.npmjs.org/policyascode/latest`, and, only when that version is newer, one `GET` of the package file (the tarball) the registry names, which it unpacks in memory and reads `CHANGELOG.md` and `README.md` from. It follows no redirect, takes the package file only from an `https` address, and reads nothing else from it. That is the same text npm installs, so what you read is what you would get. A release made before this command carries no `CHANGELOG.md`; the command says so and points to the changelog on GitHub. Without `--check`, `update` prints how to run it and exits 1; it never upgrades anything.
+How it reads the release: one `GET` to `https://registry.npmjs.org/policyascode/latest`, and, only when that version is newer, one `GET` of the package file (the tarball) the registry names, which it unpacks in memory and reads `CHANGELOG.md` and `README.md` from. It follows no redirect, takes the package file only from an `https` address, and reads nothing else from it. That is the same text npm installs, so what you read is what you would get. A release made before this command carries no `CHANGELOG.md`; the command says so and points to the changelog on GitHub.
+
+### Upgrading
+
+`update` with no flag upgrades the copy this repo depends on (the `policyascode` or `@policyascode/cli` entry in `package.json`). It never runs on its own. In order:
+
+1. It prints the same changelog as `--check`.
+2. It checks the release before it installs anything. The package must carry npm provenance (the attestation the registry holds for that version) that says it was built from `https://github.com/RepoOps/policyascode`, and be about that package at that version. A `v<version>` release tag must exist on GitHub, on the same commit the provenance names. If either check fails, or cannot be made, it prints why, installs nothing and exits 1. It reads the attestation; it does not check the Sigstore signature itself, which `npm audit signatures` does.
+3. It asks `Run "npm install --save-dev policyascode@<version>"?`. Nothing runs without a yes. `--yes` is the yes. With no terminal and no `--yes` it installs nothing and exits 1.
+4. It runs `npm install --save-dev policyascode@<version>`, then `policyascode test` and `policyascode doctor` from the new copy. When the install, the test or doctor fails it runs `npm install --save-dev policyascode@<old version>` and puts `package.json` and the lock file back byte for byte, and exits 1. Without a `POLICY.md` there is nothing to test and that step is skipped.
+5. It compares `POLICY.md` and the hook files (`.claude/settings.json`, `.claude/settings.local.json`, `.codex/hooks.json`, `.cursor/hooks.json`) before and after the install. A new version never changes the hook, the tuner mode, a role or a limit by itself; those change only through [`migrate`](#migrate) or your own edit. If the install touched one of those files, they are restored, the old version goes back and the update is refused.
+
+When the copy that runs is not a dependency of the repo in the folder (an `npx` run, or a global install), `update` prints the changelog and the command to run and changes nothing: `npm install --save-dev policyascode@<version>` to keep a copy in the repo, or `npm install -g policyascode@<version>` for a global one.
+
+The network calls are the two `--check` reads, one `GET` of `https://registry.npmjs.org/-/npm/v1/attestations/policyascode@<version>`, and one `GET` of `https://api.github.com/repos/RepoOps/policyascode/commits/refs/tags/v<version>`. None carries a key or a token.
+
+### Pull requests from a bot
+
+`update --bot` writes a configuration so a bot opens one pull request for each release of `policyascode`, with the release notes in it, and the update goes through review like any other change. It makes no network call. It uses Renovate when a Renovate file is already there and Dependabot otherwise; `--bot-kind` picks one.
+
+- Dependabot: `.github/dependabot.yml`, an `npm` entry for `/` that allows `policyascode` only, checked daily. If the file exists, the entry is added and the rest is left as written. If it already has an `npm` entry for `/`, the command says what to add and changes nothing, because Dependabot allows one entry for a folder.
+- Renovate: `renovate.json`, with a package rule for `policyascode` (and, in a new file, a rule that turns every other package off). In an existing JSON file the rule is added; a file with comments is left alone and the rule is printed.
+
+A second run changes nothing.
+
+Exit codes: 0 on success and on "nothing to do"; 1 when a check refuses, a step fails and is rolled back, there is nobody to ask, or a bot file needs a person.
+
+## migrate
+
+```
+policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
+```
+
+Brings each versioned section of `POLICY.md` up to the version this package reads. A section with a `schema` field (`roles/v1`, `gtm/v1`) has a version. A minor release never breaks a policy; a major release that changes a section ships a migration for it. `migrate` lists the sections that are behind, prints the diff of what it would write, and writes only after a yes or `--yes`. It changes the sections that are behind and nothing else in the file, and `git checkout -- POLICY.md` undoes it. It makes no network call. A section that is newer than the package reads is left alone with a note to run `update`, and a section that is behind with no migration between the versions is an error that says to edit it by hand. This release ships no migration, because no section has had a major change.
+
+## doctor
+
+```
+policyascode doctor [--file <path>] [--cwd <dir>]
+```
+
+Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
 
 ## sandbox
 
@@ -948,6 +995,9 @@ policyascode work record [--days n]     list the factory record of worker runs
 policyascode work measures [--days n]   compute the measures from the record
 policyascode work quality [--days n]    quality per task class and model, from the record
 policyascode work probe <adapter> [--model m] [--go]   test an assistant before its adapter is used
+policyascode work outcomes [--days n]   the cost of the runs behind each outcome
+policyascode work focus [--days n] [--author who]   are the workers on the right work
+policyascode work floor [--probe] [--models a,b]    the tokens a session uses before its task
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -974,9 +1024,12 @@ Without `--go`, `work run` only prints what it would do. With `--go` it prints t
 | `--lease-remote <name>` | The remote `--lease git` uses (default `origin`) |
 | `--claude-command <cmd>` | The program to run (default `claude`) |
 | `--permission-mode <mode>` | Passed to the worker (default `auto`) |
-| `--days <n>` | `record`, `measures` and `quality`: only runs that ended in the last n days |
+| `--days <n>` | `record`, `measures`, `outcomes` and `quality`: only runs that ended in the last n days. `focus`: tasks added in the last n days (default 30). |
 | `--model <id>` | `probe`: the model to test the adapter's model flag with |
-| `--json` | Machine-readable plan, record or measures |
+| `--author <who>` | `focus`: whose added tasks count: `anyone` (default), `me`, `workers` or `others` |
+| `--models <a,b>` | `floor`: the models to probe, by the names the assistant takes (default: its default model) |
+| `--probe` | `floor`: run the probe. Without it `floor` only shows what is stored |
+| `--json` | Machine-readable plan, record, measures, quality, outcomes, focus or floor |
 
 Worktrees and logs go under `<repos-dir>/_policyascode-workers`. By default leases are files under the git common directory, so they hold across worktrees of one clone on one machine.
 
@@ -1012,7 +1065,8 @@ Every worker that `work run --go` starts appends one line to `openspec/factory/r
 | --- | --- |
 | `schema` | `policyascode-factory-run/v1`. A reader skips a line with a newer version number. |
 | `runId` | One id per run. A later line with the same id replaces an earlier one. |
-| `taskRef`, `outcomeRef`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), its repo and its worker branch. |
+| `taskRef`, `outcomeRef`, `outcomeKind`, `repo`, `branch` | The task, the outcome it serves when the task line names one (else null), whether that is a `software` or a `knowledge` outcome, its repo and its worker branch. |
+| `rankAtStart`, `passedOver` | The task's place in the do-these-first list when the run started (1 is first, null when not known), and the higher ranked tasks the dispatcher went past to take it, each with its rank and the reason (up to 10). |
 | `pullRequest` | `{ number, url }` or null. Read with `gh` when the run ends; `--no-github-checks` leaves it null. |
 | `startedAt`, `endedAt` | ISO times. |
 | `outcome` | `merged`, `open` (a pull request is open), `stopped-at-budget`, `failed` (a non zero exit or no start), or `abandoned` (it exited cleanly and left no open pull request). |
@@ -1037,5 +1091,78 @@ A failure to write the record never fails the run. A run that lost its lease did
 | Hours waiting on the cap, on review, on a red main | hours per task | mean of `waitMs` over runs that measured it |
 | Cost per task, per pull request, per outcome | dollars | reported dollars over finished tasks, distinct pull requests and distinct outcomes |
 | Share of the open list a worker can take alone | share of open tasks | from the plan, not the record |
+| Worker hours on the top 20 of the do-these-first list | share of worker hours | hours of runs whose `rankAtStart` is 20 or less, over hours of runs that know their rank |
+| Best tasks a worker could take that were finished | share of runs on top ranked tasks | of the runs that started in the top 20, those whose task is ticked in the plan or whose pull request merged |
+| Finished tasks that name an outcome | share of finished tasks | from the plan history and the plan; needs `--days` to read the history |
 
 A measure with no run behind it prints "no data", never zero, and each shows how many runs it rests on. Runs with no reported cost are left out of the cost measures and counted in a note. `--json` prints the definitions (unit, formula, source fields) with the values, so a page, a dashboard or a tuner reads one list. The hours waiting on the cap and on a red main are not measured by `work` yet and print "no data" until a later release records them.
+
+### Outcomes, not only tasks
+
+A task line may name the outcome it serves, in brackets anywhere in its text:
+
+```
+- [ ] 2.3 Agent: app: add the export page (outcome: export-live) (done when the test passes)
+- [ ] 2.4 Agent: write the pricing decision record (knowledge outcome: pricing-decision) (done when it is filed)
+```
+
+`(outcome: name)` is a software outcome: a capability shipped, a switch on, an incident closed, a figure moved. `(knowledge outcome: name)` is a doc, a decision record or a research note, so the knowledge factory counts the same way as the software one. The name is letters, digits, dots, dashes and underscores. `work run` writes the name and kind into each run's line, and `work outcomes` joins the cost of those runs by name:
+
+```
+policyascode work outcomes [--days n] [--json]
+```
+
+It lists each outcome the plan or the record names with its dollars (only runs that reported a cost add to it), how many runs and tasks are behind it and whether a task naming it is done, then the mean dollars per outcome for each kind. A run on a task that names no outcome is left out and counted. An outcome no run has touched yet shows "no runs yet". A record line from before this release has no kind, and is read as software unless its task line says knowledge.
+
+### Focus and flow
+
+```
+policyascode work focus [--days n] [--author anyone|me|workers|others] [--json]
+```
+
+Are the workers on the right work, and how long do tasks take. It reads the plan, the git history of the plan's task files (the last `--days` days, default 30) and the factory record, offline. For tasks whose line was added in the window by the chosen author:
+
+- the number added and finished, the share finished, the median and 90th percentile days from added to finished, the open ones split by age (under 1 day, 1 to 3, 3 to 7, 7 to 14, 14 or more) and the number removed, for all tasks and for each kind (agent, operator, owner). The days come only from tasks that finished, so an open young task is never counted as slow;
+- the share of worker hours on a task that was in the top 20 of the do-these-first list when its run started, with the runs that did not record a rank left out and counted;
+- of the runs that started on a top 20 task, the share whose task is finished now;
+- the higher ranked tasks passed over, each with the task taken instead and the reason (tests not green on main, a risky word, the pull request cap and the like);
+- the share of the tasks finished in the window that name an outcome;
+- for each plan with a task finished in the window: tasks finished, added and open, the other tasks the finished ones cleared (counted from the dependencies written in the task text), the dollars the runs cost, and the outcomes helped. Plans that cleared nothing and name no outcome are listed apart.
+
+The author comes from the commit that added the line. `me` is the git `user.name` of whoever runs the command, `workers` is an author name with "worker", "bot" or "claude" in it, and `others` is everyone else; a commit with no author matches only `anyone`. A renumbering reads as a removal and an addition, and a clone with no history, or a shallow one, gives no figures about added and finished tasks and says so. The three share figures also appear in `work measures`.
+
+### The value file
+
+```
+policyascode plan value
+```
+
+The weights live in `openspec/value.json`, which a person edits (the dashboard changes it with a pull request that touches only that file). POLICY.md names the file with a line such as ``Value file: `openspec/value.json` `` in any section; without one the default path is used. The format:
+
+```json
+{
+  "schema": "policyascode-value/v1",
+  "outcomes": { "export-live": { "weight": 4, "launchCritical": true } },
+  "neededBy": { "wp-1 2.3": "2027-01-15" },
+  "proposals": { "pricing-decision": { "weight": 1, "reason": "named by an open task and not yet weighed by a person" } }
+}
+```
+
+- `weight` is a whole number from 1 to 5. A task that names no outcome, or an outcome with no entry, has weight 1.
+- A task's rank score is (1 + the open tasks it frees) times its outcome's weight times the rise of its date. The "per hour of work" in the plan's wording is the same for every task until plans carry estimates, so it leaves the order unchanged and is not in the score.
+- A task whose outcome is `launchCritical` ranks first, whatever its score.
+- `neededBy` is a date for one task by its ref. From 14 days before the date the score rises, to three times on the day, and stays there when the date has passed.
+- With no value file the order is the one before this release.
+
+`next`, `work plan` and `work run` read it, and `work run` records each pick's rank and the tasks passed over. A bad entry is reported as a warning and left out; the rest still counts. `plan value` fills `proposals` with every outcome an open task names that `outcomes` does not weigh, and never touches `outcomes`, `neededBy` or any weight a person set. The tuner may not change a weight, a launch flag or a date: a tuner change that touches one is refused, and becomes a proposal for a person.
+
+### The fixed floor
+
+```
+policyascode work floor --probe [--models small,large] [--claude-command cmd] [--permission-mode mode]
+policyascode work floor [--json]
+```
+
+A headless assistant loads its instructions, skills and tool servers before it reads the task, so even a one word prompt uses tens of thousands of input tokens. `work floor --probe` sends the word `ok` as `claude -p --output-format json [--model m]` once for each model in `--models` (the assistant's default model when none is named) and stores, in `openspec/factory/floor.json`, the tokens it used before any work (new, read from the cache and written to the cache, added up as `floorTokens`), the output tokens, and the dollars the assistant reported, for each model. The probe is a real assistant call and costs a few cents; nothing runs it unless you pass `--probe`.
+
+Each entry is stored under the id of the worker setup it was measured on: the command, the permission mode and a hash of each of `CLAUDE.md`, `AGENTS.md`, `.mcp.json` and `.claude/settings.json` and `.claude/settings.local.json` that exist in the repo. Change one of them and the setup, and its id, change, so a floor is never shown for a setup it was not measured on. Measuring another model on the same setup adds to its entry. A probe that fails or reports no usage is stored as failed, never as zero tokens. `work floor` without `--probe` prints the floor stored for the current setup, or says there is none.
