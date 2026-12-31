@@ -96,8 +96,8 @@ Today:
   experimental hooks in `.cursor/hooks.json` for shell commands, MCP tool calls and file
   reads; they have not been run in Cursor itself yet, and edits by Cursor's file edit tool are
   not checked.
-- Factory Droid (next release, not yet run in a live Droid session) runs the `PreToolUse`
-  hook that `build --target droid` adds to `.factory/hooks.json`. It only denies. A person can
+- Factory Droid (next release) runs the `PreToolUse`
+  hook that `build --target droid` adds to `.factory/hooks.json`. It only denies. Tested in a live Droid on Windows on 2026-12-31. With `droid exec` (1.44.1) the permission rule and the hook both refused a force push, a Task subagent was refused too, a `require_approval` `rm -rf` was denied, and an allowed file write worked. In an interactive session the permission rule blocked a force push, the hook denied `rm -rf` with no approval prompt first, and an allowed file write worked. MCP tools and other platforms are still untested. A person can
   turn project hooks off with `hooksDisabled`. See the [Droid guide](guides/droid.md).
 - Copilot gets every rule as text. They are advice there.
 - `build --managed` writes the Claude Code managed settings and the Codex `requirements.toml`
