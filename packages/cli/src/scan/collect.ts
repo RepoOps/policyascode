@@ -177,6 +177,7 @@ export function collectMcp(env: ScanEnv, repoDirs: string[]): McpServer[] {
   const files: Array<[string, string, 'user' | 'repo']> = [
     [h('.cursor/mcp.json'), 'mcpServers', 'user'],
     [h('.gemini/settings.json'), 'mcpServers', 'user'],
+    [h('.factory/mcp.json'), 'mcpServers', 'user'],
     [h('.codeium/windsurf/mcp_config.json'), 'mcpServers', 'user'],
     [h('.config/opencode/opencode.json'), 'mcp', 'user'],
     [h('AppData/Roaming/Claude/claude_desktop_config.json'), 'mcpServers', 'user'],
@@ -185,7 +186,7 @@ export function collectMcp(env: ScanEnv, repoDirs: string[]): McpServer[] {
     [h('AppData/Roaming/Code/User/mcp.json'), 'servers', 'user'],
   ];
   for (const d of repoDirs) {
-    files.push([join(d, '.mcp.json'), 'mcpServers', 'repo'], [join(d, '.cursor/mcp.json'), 'mcpServers', 'repo'], [join(d, '.vscode/mcp.json'), 'servers', 'repo']);
+    files.push([join(d, '.mcp.json'), 'mcpServers', 'repo'], [join(d, '.cursor/mcp.json'), 'mcpServers', 'repo'], [join(d, '.vscode/mcp.json'), 'servers', 'repo'], [join(d, '.factory/mcp.json'), 'mcpServers', 'repo']);
   }
   for (const [p, key, scope] of files) {
     const j = readJson(p);
@@ -331,6 +332,11 @@ export function collectConnections(env: ScanEnv): Connection[] {
   return out;
 }
 
+/** Where an administrator installs Factory's org settings file (docs.factory.com, hierarchical settings). */
+export function droidManagedFile(platform: string): string {
+  return platform === 'win32' ? 'C:/Program Files/Factory/settings.json' : platform === 'darwin' ? '/Library/Application Support/Factory/settings.json' : '/etc/factory/settings.json';
+}
+
 export function managedFiles(env: ScanEnv): { claudeCode: boolean; codex: boolean } {
   const cc = env.platform === 'win32' ? ['C:/Program Files/ClaudeCode/managed-settings.json'] : env.platform === 'darwin' ? ['/Library/Application Support/ClaudeCode/managed-settings.json'] : ['/etc/claude-code/managed-settings.json'];
   const cx = env.platform === 'win32' ? ['C:/ProgramData/OpenAI/Codex/requirements.toml', 'C:/Program Files/Codex/requirements.toml'] : ['/etc/codex/requirements.toml', '/Library/Application Support/Codex/requirements.toml'];
@@ -458,7 +464,7 @@ function remoteOf(repo: string): string | undefined {
   }
 }
 
-const AGENT_FILES = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'POLICY.md', '.cursorrules', '.github/copilot-instructions.md', '.cursor/rules', '.mcp.json', '.claude/settings.json'];
+const AGENT_FILES = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'POLICY.md', '.cursorrules', '.github/copilot-instructions.md', '.cursor/rules', '.mcp.json', '.claude/settings.json', '.factory/settings.json', '.factory/hooks.json'];
 
 function ciServices(repo: string): string[] {
   const dir = join(repo, '.github', 'workflows');
@@ -562,7 +568,7 @@ export function inspectRepo(repo: string, env: ScanEnv): RepoFinding {
     if (/(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/.test(f)) trackedSecrets.push(f);
     else if (/\.(pem|key)$/.test(f) && /PRIVATE KEY-----/.test(readText(join(repo, f), 16 * 1024)?.slice(0, 400) ?? '')) trackedSecrets.push(f);
   }
-  const mcp = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json'].flatMap((f) => {
+  const mcp = ['.mcp.json', '.cursor/mcp.json', '.vscode/mcp.json', '.factory/mcp.json'].flatMap((f) => {
     const j = readJson(join(repo, f));
     const m = (j?.mcpServers ?? j?.servers) as Record<string, unknown> | undefined;
     return m && typeof m === 'object' ? Object.keys(m) : [];
@@ -575,6 +581,7 @@ export function inspectRepo(repo: string, env: ScanEnv): RepoFinding {
     agentFiles,
     policy,
     claude: { hook: /policyascode/.test(hooks), deny: count('deny'), ask: count('ask') },
+    ...(existsSync(join(repo, '.factory')) ? { droid: { hook: /hook droid/.test(readText(join(repo, '.factory', 'hooks.json'), 256 * 1024) ?? '') } } : {}),
     stack,
     services: [...services].sort(),
     ci: ci.sort(),

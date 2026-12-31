@@ -17,7 +17,7 @@ export type Outcome =
 
 /** One POLICY.md action an agent took or tried, read from a local session log. */
 export interface SeenAction {
-  agent: 'claude-code' | 'codex';
+  agent: 'claude-code' | 'codex' | 'droid';
   session: string;
   /** Which tool call, counted across the scan: actions from one call share it. */
   call: number;
@@ -47,6 +47,8 @@ export interface ScanOptions {
   chunkBytes?: number;
   /** Keep every action, not only the ones that may be risky or that someone was asked about. `coverage` reads this way. */
   all?: boolean;
+  /** Read Factory Droid's sessions too. Only after the person said yes. */
+  droid?: boolean;
 }
 
 /** Folders on the way down that hold .jsonl files, up to a few levels deep. */
@@ -376,9 +378,82 @@ export function commandLine(argv: string[]): string {
   return argv.join(' ');
 }
 
+/** True when a Droid session's first line (session_start) names a folder inside root. */
+function droidSessionInside(file: string, root: string): boolean {
+  let head: string;
+  try {
+    const fd = openSync(file, 'r');
+    try {
+      const buf = Buffer.alloc(64 * 1024);
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      head = buf.subarray(0, n).toString('utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+  try {
+    const first = JSON.parse(head.split('\n')[0]!) as { type?: string; cwd?: unknown };
+    return first.type === 'session_start' && inside(first.cwd, root);
+  } catch {
+    return false;
+  }
+}
+
+/** The Droid session files of this repository, newest or not. Reads the first line of each only. */
+export function droidSessions(opts: Pick<ScanOptions, 'home' | 'root' | 'since'>): string[] {
+  const base = join(opts.home, '.factory', 'sessions');
+  return existsSync(base) ? jsonlFiles(base, 2, opts.since).filter((f) => droidSessionInside(f, opts.root)) : [];
+}
+
+/**
+ * Droid writes ~/.factory/sessions/<folder>/<session>.jsonl (seen with Droid 1.44.1; Factory does
+ * not document the format, so a line it does not read is left out). The first line names the folder,
+ * an assistant message holds tool_use blocks, and a hook that exits 2 leaves a message with
+ * hookToolCallId and hookResults. A call a hook blocked counts as blocked; every other call counts
+ * as run, since the log does not say who was asked.
+ */
+export function scanDroid(opts: ScanOptions, scan: LogScan): void {
+  for (const file of droidSessions(opts)) {
+    const entries = lines(file, (l) => l.includes('"session_start"') || l.includes('"tool_use"') || l.includes('"hookToolCallId"'), opts.chunkBytes);
+    const cwd = entries.find((e) => e.type === 'session_start')?.cwd as string;
+    const id = String(entries.find((e) => e.type === 'session_start')?.id ?? file);
+    const calls = new Map<string, { tool: string; input: Record<string, unknown>; time?: string }>();
+    const blocked = new Set<string>();
+    for (const e of entries) {
+      const msg = e.message as { content?: unknown; hookToolCallId?: unknown; hookResults?: unknown; hookEventName?: unknown } | undefined;
+      if (!msg) continue;
+      if (typeof msg.hookToolCallId === 'string' && msg.hookEventName === 'PreToolUse' && Array.isArray(msg.hookResults)) {
+        if (msg.hookResults.some((r) => (r as { exitCode?: unknown }).exitCode === 2)) blocked.add(msg.hookToolCallId);
+      }
+      if (typeof e.timestamp === 'string' && new Date(e.timestamp) < opts.since) continue;
+      for (const c of Array.isArray(msg.content) ? (msg.content as Array<Record<string, unknown>>) : []) {
+        if (c.type === 'tool_use' && typeof c.id === 'string' && typeof c.name === 'string') {
+          calls.set(c.id, { tool: c.name, input: (c.input as Record<string, unknown>) ?? {}, ...(typeof e.timestamp === 'string' ? { time: e.timestamp } : {}) });
+        }
+      }
+    }
+    let counted = false;
+    for (const [callId, call] of calls) {
+      // The tool names policyascode reads, as hook/droid.ts maps them. Script is the program that made the calls, which are listed themselves.
+      const tool = call.tool === 'Execute' ? 'Bash' : call.tool === 'Create' ? 'Write' : call.tool === 'Edit' ? 'Edit' : call.tool === 'FetchUrl' ? 'WebFetch' : call.tool;
+      if (!counted) scan.sessions.droid = (scan.sessions.droid ?? 0) + 1;
+      counted = true;
+      scan.calls++;
+      const outcome: Outcome = blocked.has(callId) ? 'blocked' : 'ran';
+      if (outcome === 'ran' && !opts.all && !mayBeRisky(tool, call.input)) continue;
+      for (const a of toActions(tool, call.input, cwd, opts.root)) {
+        scan.actions.push({ agent: 'droid', session: id, call: scan.calls, ...(call.time ? { time: call.time } : {}), ...a, outcome, ...(outcome === 'blocked' ? { by: 'hook' } : {}) });
+      }
+    }
+  }
+}
+
 export function scanLogs(opts: ScanOptions): LogScan {
   const scan: LogScan = { actions: [], sessions: {}, calls: 0 };
   scanClaudeCode(opts, scan);
   scanCodex(opts, scan);
+  if (opts.droid) scanDroid(opts, scan);
   return scan;
 }

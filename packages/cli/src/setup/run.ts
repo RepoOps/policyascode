@@ -7,7 +7,8 @@ import { initCommand } from '../commands/init.js';
 import { nextCommand } from '../commands/next.js';
 import { PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
 import { renderTable, rolesCommand } from '../commands/roles.js';
-import { loadOrReport, POLICY_FILE, type CommandOptions, type Io } from '../commands/shared.js';
+import { fsContext, loadOrReport, loadWithTargets, POLICY_FILE, selectTargets, type CommandOptions, type Io } from '../commands/shared.js';
+import { droidEnforces } from '../targets/droid/index.js';
 import { gitRoot } from '../hook/claude-code.js';
 import { setSectionInPolicy } from '../migrate/index.js';
 import { hookLines, hookReports, isToolHook, listHooks, readTimings, timeHooks } from '../work/hooks.js';
@@ -80,7 +81,27 @@ async function rules(c: Ctx): Promise<Outcome> {
       if ((await buildCommand(quiet)) !== 0) return 'skipped';
     } else return 'skipped';
   } else c.io.out('The agent files already match POLICY.md.');
+  await droidStep(c);
   return 'done';
+}
+
+/** A repo with a .factory folder: say what Droid enforces, and offer the droid target when its hook is not there. */
+async function droidStep(c: Ctx): Promise<void> {
+  if (!existsSync(join(c.cwd, '.factory'))) return;
+  const quiet = { ...c.opts, io: c.io, exitCode: false };
+  const loaded = await loadWithTargets({ ...quiet, io: { out: () => undefined, err: c.io.err } }, true);
+  if (!loaded) return;
+  const { policy, extra } = loaded;
+  c.io.out('Found .factory/ (Factory Droid).');
+  for (const l of droidEnforces(policy)) c.io.out(l);
+  const hooks = join(c.cwd, '.factory', 'hooks.json');
+  if (existsSync(hooks) && /hook droid/.test(readFileSync(hooks, 'utf8'))) return;
+  if (!(await c.opts.prompter.confirm('rules.droid', 'Add the Factory Droid target: write .factory/hooks.json, .factory/settings.json and AGENTS.md in this repository?', true))) return;
+  const ctx = fsContext(c.cwd, c.opts);
+  const names = [...new Set([...selectTargets(policy, ctx, undefined, extra).map((t) => t.name), 'droid'])];
+  if ((await buildCommand({ ...quiet, target: names.join(',') })) === 0 && policy.appliesTo?.length && !policy.appliesTo.includes('droid')) {
+    c.io.out(`Add droid to applies_to in ${c.file}, or a later "policyascode build" leaves the Droid files behind.`);
+  }
 }
 
 const LEVEL_TEXT: Record<Level, string> = {

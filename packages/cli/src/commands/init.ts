@@ -253,6 +253,7 @@ function initPolicy(opts: InitOptions): number {
   }
   if (!detected.length) opts.io.out('build will write all four: claude-code, codex, cursor, copilot');
   else if (detected.some((n) => !inRepo.includes(n))) opts.io.out(`applies_to: ${detected.join(', ')}`);
+  if (detected.includes('droid')) opts.io.out('Factory Droid: build writes .factory/hooks.json (a hook that denies what POLICY.md denies or holds for approval) and permission rules in .factory/settings.json. Prose stays advice.');
   for (const f of imported) opts.io.out(`copied the prose of ${f.path} into ${file} (the original stays as it is)`);
   const n = settings.rules.length;
   if (n) opts.io.out(`turned ${n} permission entr${n === 1 ? 'y' : 'ies'} from ${settings.read.join(', ')} into rule${n === 1 ? '' : 's'}, with tests`);

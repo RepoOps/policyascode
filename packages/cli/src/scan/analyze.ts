@@ -1,7 +1,8 @@
+import { existsSync } from 'node:fs';
 import { findMachineTools, type FoundTool } from '../commands/discover.js';
 import { VERSION } from '../version.js';
 import { BASELINE_RULES, SERVICES, mcpWriteRule, type Category, type RuleDef } from './catalog.js';
-import { collectConnections, collectMcp, collectProcessEnv, findRepos, inspectRepo, managedFiles, serviceForEnv } from './collect.js';
+import { collectConnections, collectMcp, collectProcessEnv, droidManagedFile, findRepos, inspectRepo, managedFiles, serviceForEnv } from './collect.js';
 import { SCAN_FORMAT, type EnvName, type FamilyStep, type Gap, type McpServer, type RepoFinding, type ScanEnv, type ScanReport, type ServiceFinding, type Suggestion } from './types.js';
 
 export const SIGNUP_URL = 'https://promptcompute.ai/signup?from=policyascode';
@@ -20,7 +21,7 @@ export function serviceForMcp(server: McpServer): string | undefined {
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'server';
 
 /** Tools that read their policy: those with a build target and a hook that enforces it. */
-const ENFORCED: Record<string, string> = { 'claude-code': 'enforced by a hook', codex: 'enforced by a hook' };
+const ENFORCED: Record<string, string> = { 'claude-code': 'enforced by a hook', codex: 'enforced by a hook', droid: 'enforced by a hook' };
 
 export function scan(env: ScanEnv): ScanReport {
   const notes: string[] = [];
@@ -133,6 +134,15 @@ function findGaps(a: { env: ScanEnv; tools: FoundTool[]; repos: RepoFinding[]; m
   }
   if (tools.some((t) => t.target === 'codex') && !managed.codex) {
     gaps.push({ kind: 'unmanaged-machine', text: 'Codex runs here with no managed requirements file.', fix: 'policyascode build --managed writes it.' });
+  }
+  if (tools.some((t) => t.target === 'droid')) {
+    const unhooked = repos.filter((r) => r.policy !== 'none' && r.droid && !r.droid.hook);
+    if (unhooked.length) {
+      gaps.push({ kind: 'no-hook', text: `${label(unhooked.length, 'repo with', 'repos with')} a .factory folder and a POLICY.md ${unhooked.length === 1 ? 'has' : 'have'} no Droid hook: ${unhooked.slice(0, 5).map((r) => r.name).join(', ')}.`, fix: 'Run "policyascode build --target droid" in each.' });
+    }
+    if (!a.env.repoOnly && !existsSync(droidManagedFile(a.env.platform))) {
+      gaps.push({ kind: 'unmanaged-machine', text: 'Factory Droid runs here with no system settings file, so a person can turn a project hook off.', fix: 'policyascode build --managed writes one for an administrator to review and install.' });
+    }
   }
   const bare = repos.filter((r) => r.policy === 'none');
   if (bare.length) {

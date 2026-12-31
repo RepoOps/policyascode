@@ -335,6 +335,7 @@ policyascode learn --write
 | Flag | Meaning |
 |---|---|
 | `--days <n>` | Read sessions from the last `n` days. Default 14. A busy machine can hold gigabytes of logs a week, so a longer window takes longer. |
+| `--droid-sessions` | Also read Factory Droid's sessions for this repository. Without it they are not read. |
 | `--allow` | Also suggest `auto_approve` rules for commands a person approved often; see [Allow rules](#allow-rules). |
 | `--write` | Add the suggested rules and tests to `POLICY.md` in a section named "Suggested by policyascode learn". Without it, `learn` only prints. |
 

@@ -26,6 +26,7 @@ export const MACHINE_TOOLS: ToolSpec[] = [
   { target: 'claude-code', label: 'Claude Code', home: ['.claude', '.claude.json'], bins: ['claude'] },
   { target: 'codex', label: 'Codex', home: ['.codex'], bins: ['codex'] },
   { target: 'cursor', label: 'Cursor', home: ['.cursor'], bins: ['cursor', 'cursor-agent'] },
+  { target: 'droid', label: 'Factory Droid', home: ['.factory'], bins: ['droid'] },
   { target: 'copilot', label: 'GitHub Copilot', home: ['.copilot', '.config/github-copilot'], bins: ['copilot'], extensions: ['github.copilot'] },
   { label: 'Gemini CLI', home: ['.gemini/settings.json'], bins: ['gemini'] },
   { label: 'goose', home: ['.config/goose', 'AppData/Roaming/Block/goose'], bins: ['goose'] },
