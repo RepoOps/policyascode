@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { check, runHookFull, type HookInput } from '../src/hook/claude-code.js';
+import { mcpReadings } from '../src/hook/core.js';
 import { checkDroid, cmdReading, runDroidHook } from '../src/hook/droid.js';
 import { droidPermissions, prefixMatches } from '../src/targets/droid/rules.js';
 import { cleanup, cli, policyFrom, read, tempDir } from './helpers.js';
@@ -119,6 +120,7 @@ describe('Droid tool shapes give the Claude Code verdicts', () => {
     ['grep in .env', 'Grep', { pattern: 'KEY', glob: '.env' }, 'Grep', { pattern: 'KEY', glob_pattern: '.env' }],
     ['fetch pastebin', 'WebFetch', { url: 'https://pastebin.com/x' }, 'FetchUrl', { url: 'https://pastebin.com/x' }],
     ['MCP delete', 'mcp__tracker__delete_issue', { id: 1 }, 'tracker___delete_issue', { id: 1 }],
+    ['MCP delete, the name a live Droid sends', 'mcp__tracker__delete_issue', { id: 1 }, 'tracker__delete_issue', { id: 1 }],
     ['write a POLICY.md', 'Write', { file_path: 'POLICY.md' }, 'Create', { file_path: 'POLICY.md' }],
   ];
   it.each(pairs)('%s', (_name, claudeTool, claudeInput, droidTool, droidInput) => {
@@ -178,6 +180,26 @@ describe('Droid hook', () => {
     const opened = repo(POLICY.replace('- id: no-pastebin', '- id: automations\n  match: { action: droid.tool.createautomation }\n  effect: auto_approve\n- id: no-pastebin'));
     expect(effect(opened, 'CreateAutomation', {})).toBeUndefined();
     for (const d of [dir, catchAll, opened]) cleanup(d);
+  });
+
+  // Droid 1.44.1 sends an MCP tool as <server>__<tool>, two underscores, seen live on 2026-12-31.
+  it('reads an MCP tool name as a live Droid sends it, and takes the strictest way a name can be read', () => {
+    const rules = (yaml: string) => repo(POLICY.replace('- id: no-pastebin', `${yaml}\n- id: no-pastebin`));
+    const open = repo();
+    expect(effect(open, 'promptreports__whoami', {})).toBeUndefined();
+    const dir = rules('- id: no-send\n  match: { action: mcp.mail.send_message }\n  effect: deny\n- id: ask-merge\n  match: { action: "mcp.code_host.*" }\n  effect: require_approval\n  approvers: [role:maintainer]');
+    for (const tool of ['mail__send_message', 'mail___send_message', 'code_host__merge']) {
+      const run = runDroidHook(JSON.stringify(call(dir, tool, {})));
+      expect(run.code, tool).toBe(2);
+      expect(run.err, tool).not.toContain('does not know the Droid tool');
+    }
+    expect(effect(dir, 'mail__read_message', {})).toBeUndefined();
+    // "vault__keys__delete" reads as server vault or server vault__keys: a deny on either reading holds
+    const both = rules('- id: vault-ok\n  match: { action: "mcp.vault.*" }\n  effect: auto_approve\n- id: no-delete\n  match: { action: mcp.vault__keys.delete }\n  effect: deny');
+    expect(effect(both, 'vault__keys__delete', {})).toBe('deny');
+    expect(mcpReadings('a___b')).toEqual([['a', 'b'], ['a', '_b'], ['a_', 'b']]);
+    expect(mcpReadings('mcp__a__b')).toEqual([['a', 'b']]);
+    for (const d of [open, dir, both]) cleanup(d);
   });
 
   it('passes tools that touch nothing a rule names', () => {

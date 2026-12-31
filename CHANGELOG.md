@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- The Droid hook reads MCP tool names as a live Droid sends them, `<server>__<tool>`, as well as `<server>___<tool>`. Before, every such call was denied as an unknown tool and no `mcp.<server>.<tool>` rule applied.
 - A refusal carries the matched rule's own note. Without one, it says that the text it quotes is the note of the whole section, so advice about another rule does not read as this rule's.
 - The `AGENTS.md` block for Factory Droid no longer states testing status. Files an assistant reads hold the rules and what enforces them; status stays in the build output and the docs.
 

@@ -1,7 +1,7 @@
 /**
  * The Factory Droid PreToolUse hook (https://docs.factory.com/harness/hooks.md). Droid sends one
  * tool call as JSON on stdin (`tool_name`, `tool_input`, `cwd`) with its own tool names: `Execute`,
- * `Create`, `Edit`, `ApplyPatch`, `FetchUrl` and `<server>___<tool>` for MCP. This turns each call
+ * `Create`, `Edit`, `ApplyPatch`, `FetchUrl` and, for MCP, `<server>__<tool>` (or `<server>___<tool>`). This turns each call
  * into the shape the shared check in core.ts reads.
  *
  * - A deny rule, a require_approval rule, a built-in protection and a broken policy all deny. A
@@ -37,7 +37,7 @@ export interface DroidRun {
 export function fromDroid(input: HookInput): boolean {
   const tool = String(input.tool_name ?? '');
   if (['Execute', 'Create', 'ApplyPatch', 'FetchUrl'].includes(tool)) return true;
-  if (!tool.startsWith('mcp__') && /.___./.test(tool)) return true;
+  if (!tool.startsWith('mcp__') && /.__./.test(tool)) return true;
   return typeof input.permission_mode === 'string' && /^(off|spec|auto-(low|medium|high))$/.test(input.permission_mode);
 }
 
@@ -126,7 +126,7 @@ export function droidCalls(input: HookInput): Mapped {
       return query ? { calls: [as('WebSearch', { query })] } : unreadable('query');
     }
     default:
-      if (/.___./.test(tool) || /^mcp__.+?__.+$/.test(tool)) return { calls: [as(tool, ti)] };
+      if (/.__./.test(tool)) return { calls: [as(tool, ti)] };
       return { calls: [as('droid.tool', { tool })] };
   }
 }

@@ -294,12 +294,9 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     out.push({ action: `droid.tool.${key}`, args: { tool: name }, dir: cwd, closed: true });
     return out;
   }
-  // mcp__<server>__<tool> (Claude Code, Codex), or <server>___<tool> (Factory Droid).
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool) ?? /^(.+?)___(.+)$/.exec(tool);
-  if (mcp) {
-    const seg = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
-    const server = mcp[1]!;
-    const name = mcp[2]!;
+  // Each way the name reads is checked as its own action, so the strictest rule over all of them decides.
+  const seg = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
+  for (const [server, name] of mcpReadings(tool)) {
     out.push({ action: `mcp.${seg(server)}.${seg(name)}`, args: { server, tool: name, input: ti } });
     // Plugin servers are named plugin_<plugin>_<server>. Names can hold "_", so try each split:
     // a rule on mcp.github.* also covers mcp__plugin_github_github__create_issue.
@@ -309,6 +306,27 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
         const s = parts.slice(i).join('_');
         out.push({ action: `mcp.${seg(s)}.${seg(name)}`, args: { server: s, tool: name, input: ti } });
       }
+    }
+  }
+  return out;
+}
+
+const MAX_READINGS = 24;
+
+/**
+ * The server and tool an MCP tool name can stand for. Claude Code and Codex send mcp__<server>__<tool>. Factory documents
+ * <server>___<tool> and Droid 1.44.1 sends <server>__<tool>, and either part may hold "_", so such a name can read more than one
+ * way: every way is returned, for the caller to hold to the strictest rule.
+ */
+export function mcpReadings(tool: string): Array<[string, string]> {
+  const prefixed = /^mcp__(.+?)__(.+)$/.exec(tool);
+  if (prefixed) return [[prefixed[1]!, prefixed[2]!]];
+  const out: Array<[string, string]> = [];
+  for (let i = tool.indexOf('__', 1); i > 0 && out.length < MAX_READINGS; i = tool.indexOf('__', i + 1)) {
+    for (const width of [3, 2]) {
+      if (width === 3 && tool[i + 2] !== '_') continue;
+      const name = tool.slice(i + width);
+      if (name) out.push([tool.slice(0, i), name]);
     }
   }
   return out;
