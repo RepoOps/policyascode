@@ -728,6 +728,7 @@ policyascode sources on 2 Downloads/client-feedback.csv
 policyascode sources off 2
 policyascode sources remove 3
 policyascode sources --answers answers.json
+policyascode sources read                 # open what is on and say what each gave
 ```
 
 What your plan is built from. `sources` lists names only and opens no file, page or record: the
@@ -749,6 +750,30 @@ Never listed or added: `.env` files, keys, certificates, password stores, files 
 like a secret, what git ignores, links, network paths, and anything outside your user folder, the
 project and the folder beside it. A website named inside a file is not found here, because no file
 is opened.
+
+
+
+### Reading what is on
+
+`sources read` opens only the sources that are on. A source that is off is not opened and causes no
+call.
+
+| Source | What is read |
+|---|---|
+| folder, file, strategy | Text files (Markdown, text, CSV, JSON, YAML, TOML), at most 200 of 200 KB each, no link followed, nothing git ignores or that is named like a secret |
+| repo | The README, roadmap, changelog, package and deploy files, and `docs`, `openspec` and decision folders |
+| GitHub | Open issues and pull requests, through `gh` |
+| designs or mockups | File names and dates only |
+| data export | CSV or JSON rows as requests; rows with `vendor` and `usd`, `amount` or `total` as bills |
+| assistant logs | The number of log files. `policyascode learn` reads them, when you run it |
+| connector | The same readers as `plan build` |
+| website | The pages of that host only, after `robots.txt`, at most 50 |
+
+The website reader asks for http or https on the standard port, follows a redirect only on the same
+host, and refuses a name that resolves to this machine, a private network or a link local address,
+checked on the connection itself. When `robots.txt` gives a server error or no answer, no page is
+read. What is read is data: a page or a file that holds instructions changes no source, hook or
+worker. A website a file names is added to the list, off.
 
 
 ## setup

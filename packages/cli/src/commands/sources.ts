@@ -2,13 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { places, type Places } from '../sources/places.js';
 import { command, findSource, listLines, reviewSources, type ReviewAnswers } from '../sources/review.js';
-import { readSourcesFile, SOURCES_PATH, writeSourcesFile } from '../sources/store.js';
-import type { Source } from '../sources/types.js';
+import { readSources, type ReadDeps } from '../sources/read.js';
+import { offerWebsites, readSourcesFile, SOURCES_PATH, writeSourcesFile } from '../sources/store.js';
+import { sourceName, type Source } from '../sources/types.js';
 import { answersPrompter, consolePrompter, SetupStopped, type Prompter } from '../setup/prompter.js';
 import { planRoot } from './plan.js';
 import type { CommandOptions } from './shared.js';
 
-export const SOURCE_SUBS = ['review', 'list', 'add', 'on', 'off', 'remove'] as const;
+export const SOURCE_SUBS = ['review', 'list', 'add', 'on', 'off', 'remove', 'read'] as const;
 export type SourceSub = (typeof SOURCE_SUBS)[number];
 
 export interface SourcesOptions extends CommandOptions {
@@ -21,6 +22,7 @@ export interface SourcesOptions extends CommandOptions {
   places?: Partial<Omit<Places, 'root'>>;
   tty?: boolean;
   env?: Record<string, string | undefined>;
+  reader?: Pick<ReadDeps, 'gh' | 'web' | 'fetchers' | 'today'>;
 }
 
 /** The `sources` object of an answers file. */
@@ -81,6 +83,17 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
   if (opts.sub === 'list') {
     if (!file.sources.length) io.out(`No sources yet (${SOURCES_PATH}). Run: policyascode sources`);
     for (const l of listLines(file.sources)) io.out(l);
+    return 0;
+  }
+  if (opts.sub === 'read') {
+    const readings = await readSources({ places: p, env: opts.env ?? process.env, ...(opts.reader ?? {}) }, file.sources);
+    if (!readings.length) io.out('No source is on, so nothing was read. Run: policyascode sources');
+    for (const r of readings) {
+      io.out(`${sourceName(r.source)}: ${r.figures.map((f) => `${f.name} ${f.value}`).join('; ') || 'nothing read'}`);
+      for (const n of r.notes) io.out(`  note: ${n}`);
+    }
+    const offered = offerWebsites(root, readings.flatMap((r) => r.websites.map((url) => ({ url, product: r.source.product }))));
+    for (const s of offered) io.out(`Found a website named there: ${sourceName(s)}. It is off. To read it: policyascode sources on ${sourceName(s)}`);
     return 0;
   }
   if (!opts.args.length) { io.err(`error: name what to ${opts.sub}: policyascode sources ${opts.sub} <number, name, path or address>`); return 1; }
