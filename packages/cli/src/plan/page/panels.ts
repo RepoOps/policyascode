@@ -121,7 +121,7 @@ const factoryMeasures: Render = (d, s) => {
 const factoryTuning: Render = (d, s) => {
   if (!d.factory.tuning.length) return empty('No tuning log yet. Changes a tuner suggests go in <code>openspec/factory/tuning.jsonl</code>.');
   const rows = d.factory.tuning.slice(-opt(s, 'top', 10)).reverse().map((t) => [
-    { head: 'when', v: Date.parse(t.at), html: when(t.at) }, { head: 'change', html: inline(t.change) }, { head: 'kept', html: t.kept ? 'kept' : 'reverted' }, { head: 'note', html: inline(t.note) },
+    { head: 'when', v: Date.parse(t.at), html: when(t.at) }, { head: 'change', html: inline(t.change) }, { head: 'kept', html: t.step ?? (t.kept ? 'kept' : 'reverted') }, { head: 'note', html: inline(t.note) },
   ] as Col[]);
   return tbl(s, ['When', 'Change', 'Result', 'Note'], rows, 'factory-tuning');
 };
