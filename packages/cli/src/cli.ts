@@ -81,7 +81,8 @@ Commands:
               may be used, add what was not found and remove what you do not want. Writes
               openspec/sources.json, which holds no credential. Never lists .env files, keys,
               password stores or ignored files. sources list, add <what>, on <n>, off <n>,
-              remove <n>. --answers <file> (JSON, sources.on, add, off, remove) asks nothing.
+              remove <n>. sources read opens only what is on: files, repos through gh, the pages of a
+              website you named (robots.txt obeyed, at most 50), exports and connectors. --answers <file> (JSON, sources.on, add, off, remove) asks nothing.
   doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
               also lists each setup step as done, skipped or not started, and each panel of the master
               plan page as full or empty with the command that fills it.
@@ -298,7 +299,7 @@ export interface MainDeps {
   /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
   setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'today' | 'machine' | 'fetchers' | 'work'>;
   /** sources: the user folder, the git reads and a prompter, so a test stays in its own folder. */
-  sources?: Pick<import('./commands/sources.js').SourcesOptions, 'prompter' | 'places' | 'tty' | 'env'>;
+  sources?: Pick<import('./commands/sources.js').SourcesOptions, 'prompter' | 'places' | 'tty' | 'env' | 'reader'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
   onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
 }
