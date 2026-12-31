@@ -1,8 +1,13 @@
-import { DEFAULT_PANELS, SECTION_TITLES } from './layout.js';
+import { renderCustom } from './custom.js';
+import { SECTION_TITLES } from './layout.js';
+import { panelDef, REGISTRY } from './registry.js';
 import { esc, markdown } from './html.js';
 import { PANELS } from './panels.js';
 import { css, SORT_SCRIPT } from './style.js';
-import type { PlanData } from './types.js';
+import type { PanelSetting, PlanData } from './types.js';
+
+/** A panel the page can draw: a custom one, or a built in one by its id or a former id. */
+const drawn = (p: PanelSetting): boolean => Boolean(p.custom) || Boolean(PANELS[panelDef(p.id)?.id ?? p.id]);
 
 const SECTION_ORDER = ['readiness', 'factory', 'plan'];
 
@@ -14,13 +19,13 @@ export function renderPage(d: PlanData, embed = ''): string {
   const L = d.layout;
   const sections = [...new Set([...SECTION_ORDER, ...L.panels.map((p) => p.section)])];
   const body = sections.map((sec) => {
-    const panels = L.panels.filter((p) => p.section === sec && p.visible && PANELS[p.id]);
+    const panels = L.panels.filter((p) => p.section === sec && p.visible && drawn(p));
     if (!panels.length) return '';
-    return `<section id="${esc(sec)}"><h2>${esc(SECTION_TITLES[sec] ?? sec)}</h2><div class="grid">${panels.map((p) => `<div class="panel ${p.place}" id="panel-${esc(p.id)}"><h3>${esc(p.title)}</h3>${(PANELS[p.id] as (typeof PANELS)[string])(d, p)}</div>`).join('')}</div></section>`;
+    return `<section id="${esc(sec)}"><h2>${esc(SECTION_TITLES[sec] ?? sec)}</h2><div class="grid">${panels.map((p) => `<div class="panel ${p.place}" id="panel-${esc(p.id)}"><h3>${esc(p.title)}</h3>${p.custom ? renderCustom(d, p.custom, p.id) : (PANELS[panelDef(p.id)?.id ?? p.id] as (typeof PANELS)[string])(d, p)}</div>`).join('')}</div></section>`;
   }).join('\n');
   const notes = L.notes.length ? `<section id="notes"><h2>${SECTION_TITLES.notes}</h2><div class="grid">${L.notes.map((n) => `<div class="panel note" id="note-${esc(n.id)}"><h3>${esc(n.title)}</h3>${markdown(n.markdown)}</div>`).join('')}</div></section>` : '';
-  const known = new Set(L.panels.map((p) => p.id));
-  const offered = DEFAULT_PANELS.filter((p) => !known.has(p.id));
+  const known = new Set(L.panels.map((p) => panelDef(p.id)?.id ?? p.id));
+  const offered = REGISTRY.filter((p) => !known.has(p.id));
   const hidden = L.panels.filter((p) => !p.visible).length;
   return `<!DOCTYPE html>
 <html lang="en">

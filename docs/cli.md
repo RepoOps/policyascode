@@ -469,8 +469,11 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 
 ```
 policyascode plan page [--out <file>] [--cwd <dir>]
+policyascode plan page --from <file> [--out <file>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
+policyascode plan layout [list|add|remove|move|hide|show|set] [<panel>] [flags]
+policyascode plan layout --serve [--port <n>]
 policyascode plan value
 ```
 
@@ -528,11 +531,63 @@ The block is written with every object's keys sorted and has no clock in it, so 
 
 A field with a wrong value stops the build and names the field. A field you leave out takes the default. The page and the data block both carry the layout, and the file is part of the record that `plan restore` rebuilds, so changing the file changes the page and a second build of the same inputs is still byte identical.
 
+### The panel registry
+
+The renderer keeps one registry of its panels. Each entry has a stable id, an options schema (the option names a panel reads, their types and limits), the place and section a new layout gives it, the parts of the plan data it needs (tasks, flow, factory runs, measures or tuning log), the renderer version it arrived in, and a list of former ids. A layout that still uses a former id is drawn as the renamed panel, and its order is not touched. No panel has been renamed yet, so no list holds one. `plan layout list` shows the version each panel arrived in, and the footer of the page lists the registry panels your layout does not name as offered, not added.
+
+A panel your layout names with a wrong option (a value out of range, or the wrong type for an option the panel reads) stops the build and names the field.
+
+### Custom panels
+
+A custom panel shows any plan field or factory measure as a table, a tile or a chart, with no code. It is a panel in the layout file with a `custom` object:
+
+```json
+{ "id": "cost-and-open", "title": "Cost and open tasks", "section": "plan", "place": "full", "options": {},
+  "custom": { "show": "tile", "sources": ["measure:cost per task", "plan:open"] } }
+```
+
+- `show` is `table` (a figure and a value per row), `tile` (one tile per figure) or `chart` (one bar per figure that is a number, scaled to the largest; a figure that is not a number is named and left out).
+- Each source is `plan:<field>` or `measure:<name>`. The plan fields are `total`, `done`, `open`, `ready`, `waiting`, `people`, `dependencies` and `changes` (open tasks in each change). A measure is a name in `openspec/factory/measures.json`; one that is not there shows "not in the record".
+- The panel says where each figure came from. A measure is typed by a person or a worker and not checked, and the panel says so. A custom panel takes no options, and its id may not be a built in panel id or a former one.
+
+### plan layout
+
+`plan layout` changes `openspec/master-plan.layout.json` one step at a time. Each change prints the diff of the file before it writes, and `--dry-run` prints it and writes nothing.
+
+| Command | What it does |
+|---|---|
+| `plan layout` or `plan layout list` | Lists the panels in order: shown or hidden, section and place, the version each arrived in, its options, and the registry panels not in the layout. `--json` prints the same. Writes nothing. |
+| `plan layout add <panel>` | Adds a built in panel at the end, or at `--to <n>`. `--title`, `--section` and `--place` change what it starts with. |
+| `plan layout add <id> --source plan:open --source measure:cost --as chart` | Adds a custom panel. Repeat `--source` for more figures; `--as` is `table`, `tile` or `chart`. |
+| `plan layout remove <panel>` | Takes a panel out of the layout. A built in panel is then offered again in the footer. |
+| `plan layout move <panel> --to <n>` | Moves the panel to position n (1 is first). |
+| `plan layout hide <panel>` and `show <panel>` | Hides or shows a panel and keeps its place. |
+| `plan layout set <panel> --set top=5 --set sort=-Task` | Sets options, checked against the panel's schema. `--title`, `--place` and `--section` set those too. |
+
+`plan layout --serve` starts a small page for the same changes: drag a panel (or use Up and Down), tick it shown or hidden, edit its options, add a built in panel, choose Show the change to see the diff, then Save. A file opened from disk cannot write itself, so the editor runs from the command. It listens on `127.0.0.1` only, on a port it picks and prints (`--port <n>` chooses one), sends nothing out, and answers only a request that carries the token in the printed address and names that address as its host. It writes one file, the layout file, after the same checks the command applies. Press Ctrl+C to stop it.
+
+### Guardrails
+
+A layout may hide or move any panel, but not what keeps the page honest. A layout that does is refused, with the reason, by `plan page`, `plan layout`, the editor and `plan page --from`:
+
+- The freshness line (the commit the page was built from and when) is in the summary panel, so the summary panel cannot be hidden or left out.
+- The labels that mark an approximate or typed figure, the sample data marker and the notice of the fixed limits of the tuner cannot be switched off: an option such as `showLabels`, `hideLabels`, `typed`, `approximate`, `sample`, `limits` or `hideFreshness` on any panel is refused.
+- When the factory record has a tuning log (the tuner is on), the tuning log panel, which is where the tuner's notice belongs, cannot be hidden or left out.
+
+### Refreshing a file
+
+`plan page --from <file>` draws a master plan file again with the renderer installed here, from the file alone: it re-renders the data block with the layout saved in it, so a file made earlier gets the current panels. It reads no repo, no git history and no layout file, so it works in any folder. The file must verify first, so a hand edited file is refused, and so is a file made by a newer renderer than the one installed. The data and the layout stay as they were; the renderer version, the hash and the snapshot id change, because the version is part of the record. The file is rewritten in place, or written to `--out`, and only when it carries this tool's generator tag. A second run changes nothing.
+
 | Option | What it does |
 |---|---|
-| `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. |
+| `--out <file>` | Write the page here, relative to the plan folder, instead of `openspec/master-plan.html`. With `--from`, write the refreshed file here, relative to the folder you run in. |
+| `--from <file>` | `plan page`: draw this master plan file again with the installed renderer. |
+| `--serve`, `--port <n>` | `plan layout`: run the editor on 127.0.0.1, on port n or one it picks. |
+| `--dry-run` | `plan layout`: print the diff and write nothing. |
+| `--source <s>`, `--as <show>`, `--to <n>`, `--set name=value`, `--title`, `--section`, `--place` | `plan layout`: the details of an add, move or set. |
+| `--json` | `plan layout list`: print the layout as JSON. |
 
-Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `verify` finds the file changed, or `restore` refuses.
+Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `verify` finds the file changed, `restore` refuses, `--from` refuses a file, or a layout change is refused.
 
 ## update
 

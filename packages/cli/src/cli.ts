@@ -96,10 +96,19 @@ Commands:
               Rebuild the source files (openspec/ and POLICY.md) from the data block of a file
               that verifies, into <folder>. Refuses a file that fails, and never overwrites a
               file that holds other content.
+  plan layout [list|add|remove|move|hide|show|set] [panel]
+              Change openspec/master-plan.layout.json: list the panels, add a built in one or your
+              own (--source plan:<field> or measure:<name>, --as table|tile|chart), remove, move
+              (--to <n>), hide, show, or set options (--set name=value, --title, --place,
+              --section). It prints the diff of the file before it writes; --dry-run writes
+              nothing. --serve starts a page on 127.0.0.1 to drag panels and save, --port picks
+              the port. The summary panel, with the freshness line, cannot be hidden.
   plan page   Write master-plan.html from openspec/changes/*/tasks.md: what is done and open, the
               tasks ready to start, the pace and a timeline from git history, and the factory
               record if openspec/factory has one. Offline, no account, no network. A second run on
-              the same inputs changes nothing. --out <file> sets where it is written.
+              the same inputs changes nothing. --out <file> sets where it is written. --from <file> draws
+              a file again with the installed renderer from the data and layout inside it, with no
+              repo needed.
   plan value  Write proposals into openspec/value.json for each outcome an open task names and the
               file does not weigh. It never changes a weight, a launch flag or a date.
   sandbox     Print the Claude Code sandbox settings a policy gives (denied paths and hosts for
@@ -231,6 +240,8 @@ export interface MainDeps {
   update?: Pick<UpdateOptions, 'fetch' | 'registry' | 'run' | 'confirm' | 'installed' | 'installKind' | 'release'>;
   github?: RolesGithub;
   pulls?: PullRequestOpener;
+  /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
+  onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
 }
 
 export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = {}): Promise<number> {
@@ -264,6 +275,17 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         'include-personal': { type: 'boolean' },
         managed: { type: 'boolean' },
         out: { type: 'string' },
+        from: { type: 'string' },
+        serve: { type: 'boolean' },
+        port: { type: 'string' },
+        'dry-run': { type: 'boolean' },
+        source: { type: 'string', multiple: true },
+        as: { type: 'string' },
+        to: { type: 'string' },
+        set: { type: 'string', multiple: true },
+        title: { type: 'string' },
+        section: { type: 'string' },
+        place: { type: 'string' },
         'managed-dir': { type: 'string' },
         'managed-dir-windows': { type: 'string' },
         'managed-node': { type: 'string' },
@@ -334,6 +356,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
+  const layoutFlags = [values.from, values.serve, values.port, values['dry-run'], values.source, values.as, values.to, values.set, values.title, values.section, values.place];
+  if (layoutFlags.some((v) => v !== undefined && v !== false) && command !== 'plan') {
+    io.err('error: --from, --serve, --port, --dry-run, --source, --as, --to, --set, --title, --section and --place work with plan');
+    return 1;
+  }
+  if (values.from !== undefined && positionals[1] !== undefined && positionals[1] !== 'page') {
+    io.err('error: --from works with plan page');
+    return 1;
+  }
   if (values.check && command !== 'update') {
     io.err('error: --check works with update');
     return 1;
@@ -399,8 +430,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles') && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next, work and roles`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles' || (command === 'plan' && positionals[1] === 'layout')) && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next, work, roles and plan layout`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -602,12 +633,23 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'value') {
-        io.err('error: plan takes page, verify, restore or value');
+      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value') {
+        io.err('error: plan takes page, verify, restore, layout or value');
+        return 1;
+      }
+      if (sub !== 'layout' && (values.serve || values.port !== undefined || values['dry-run'] || values.source !== undefined || values.as !== undefined || values.to !== undefined || values.set !== undefined || values.title !== undefined || values.section !== undefined || values.place !== undefined)) {
+        io.err('error: --serve, --port, --dry-run, --source, --as, --to, --set, --title, --section and --place work with plan layout');
+        return 1;
+      }
+      if (values.port !== undefined && !(Number.isInteger(Number(values.port)) && Number(values.port) >= 0 && Number(values.port) <= 65535)) {
+        io.err('error: --port must be a whole number from 0 to 65535');
         return 1;
       }
       const { planCommand } = await import('./commands/plan.js');
-      return planCommand({ ...opts, sub, args: positionals.slice(2), ...(values.out !== undefined ? { out: values.out } : {}) });
+      return planCommand({
+        ...opts, sub, args: positionals.slice(2), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}),
+        ...(sub === 'layout' ? { layout: { serve: Boolean(values.serve), dryRun: Boolean(values['dry-run']), json: Boolean(values.json), ...(values.port !== undefined ? { port: Number(values.port) } : {}), ...(values.source !== undefined ? { source: values.source } : {}), ...(values.as !== undefined ? { as: values.as } : {}), ...(values.to !== undefined ? { to: values.to } : {}), ...(values.set !== undefined ? { set: values.set } : {}), ...(values.title !== undefined ? { title: values.title } : {}), ...(values.section !== undefined ? { section: values.section } : {}), ...(values.place !== undefined ? { place: values.place } : {}), ...(deps.onServe ? { onServe: deps.onServe } : {}) } } : {}),
+      });
     }
     case 'next': {
       const { nextCommand } = await import('./commands/next.js');
