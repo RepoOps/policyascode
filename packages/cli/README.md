@@ -104,6 +104,8 @@ Most tools read a file as advice. When your team needs every rule to hold, for e
 claude mcp add --transport http promptreports https://mcp.promptreports.ai/mcp
 ```
 
+Approvals, rules and usage tools work with this sign-in today. Product tools need a signed agent key. The local signing server that holds it is coming.
+
 ## What is built, and what is coming
 
 Written for version 0.9.0, and rewritten at every release: a release is not made with this section out of date.

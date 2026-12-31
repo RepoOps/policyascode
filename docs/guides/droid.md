@@ -64,6 +64,8 @@ committed for everyone, so the command uses no variables, quotes or shell operat
 | Neither | `npx -y --prefer-offline policyascode@<version> hook droid` |
 | `--hook-command 'droid=<command>'` | your command |
 
+If you try it from source, set `--hook-command 'droid=<your local command>'`. The `npx` forms run the published policyascode, which has no Droid support until the next release.
+
 Droid runs a hook from its working folder, which can be a subfolder. In a monorepo where that
 subfolder has its own `package.json`, the local form may not find the package. The hook then
 fails, and Droid blocks the call.

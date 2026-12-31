@@ -442,6 +442,8 @@ It exits 0 whatever it finds, and 1 when the policy has errors.
 
 ## next
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 ```
 policyascode next [--owner | --agent] [--top <n>] [--json] [--write] [--cwd <dir>]
 ```
@@ -468,6 +470,8 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 
 ## brief
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 ```
 policyascode brief [--task <ref>] [--cwd <dir>] [--file <file>]
 ```
@@ -479,6 +483,8 @@ accepted, removes what looks like a secret and cuts the text at 4,000 characters
 gets the same text through its hooks ([Droid guide](guides/droid.md#the-briefing)).
 
 ## plan
+
+Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode plan page [--claims] [--out <file>] [--cwd <dir>]
@@ -671,6 +677,8 @@ Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `
 
 ## update
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 ```
 policyascode update --check [--cwd <dir>]
 policyascode update [--yes] [--cwd <dir>]
@@ -715,6 +723,8 @@ Exit codes: 0 on success and on "nothing to do"; 1 when a check refuses, a step 
 
 ## migrate
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 ```
 policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
 ```
@@ -724,6 +734,8 @@ Brings each versioned section of `POLICY.md` up to the version this package read
 `migrate` also carries the master plan layout, `openspec/master-plan.layout.json`, forward to the renderer this package has, when the file exists. A layout file is made for one renderer version (its `rendererVersion`). For each panel that arrived in a later version, `migrate` adds it at the end of the layout, marked `"new": true` (the page shows a New mark beside its title), hidden unless you pass `--new-panels visible` or answer yes when it asks whether to show them; `--yes` alone adds them hidden. A panel held under a former id is renamed to its current id, in the same place, with its title and options. It never moves, hides, shows or removes a panel, and never changes a title, an option, a note or the look. A panel you removed from the layout earlier is not added again, because it arrived before your file was made; the footer of the page still offers it. It prints the diff of the file and writes after a yes, like the sections of `POLICY.md`, and `git checkout` undoes it. `plan layout seen <panel>` clears the New mark.
 
 ## example
+
+Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode example [--out <file>] [--no-open] [--cwd <dir>]
@@ -738,6 +750,8 @@ The page goes to a new folder under the system temp folder, and the command prin
 The [guided setup](#setup) offers the same page before the first question of a first run. The answers key is `example.open`, and it is false with `--yes`. Without a terminal or in CI the setup prints the command and opens nothing.
 
 ## sources
+
+Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```sh
 policyascode sources                      # list what is there and choose, in a terminal
@@ -848,6 +862,8 @@ files with their sources, and strategy and owners to `openspec/strategy.json`.
 
 ## setup
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 ```
 policyascode setup [--step <name>] [--yes] [--answers <file>] [--no-pr] [--repo-only] [--cwd <dir>]
 policyascode setup --assistant [--answer <key>=<value>] | --prompt
@@ -868,7 +884,7 @@ The guided setup. It has eleven steps, in this order:
 | 8 `factory` | Only at the orchestration level. Creates the empty run record `openspec/factory/runs.jsonl` and `openspec/factory/measures.json` (each measure with its current figure, `no data` until workers run, and the share of the open list a worker can take alone from the plan), and sets the tuner of the `factory` section to `suggest`. A tuner you set to `apply` is left as it is. Shows every change before writing. | yes |
 | 9 `costs` | Asks each vendor's monthly bill as typed (`Claude 400, GitHub 500`) and writes `openspec/costs.json`, marked `source: typed`, `checked: false` and `approximate: true` on the file and on every vendor. Nothing is checked against a bill. No key is asked for: text that looks like a key or a token is refused, and a blank answer leaves the costs for the hosted keys of `npx promptreports` (the step is then skipped). The master plan page reads the file into its data block. | yes |
 | 10 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
-| 11 `next` | Says what to do first, lists the hooks on tool calls and offers to [time them](#the-hook-budget), and offers `npx promptreports`. Sends nothing. The setup ends here with the page written and the offer printed, and makes no network call of its own. | yes |
+| 11 `next` | Says what to do first, lists the hooks on tool calls and offers to [time them](#the-hook-budget), and offers `npx promptreports setup` (sign-in does not work yet in promptreports 0.1.3). Sends nothing. The setup ends here with the page written and the offer printed, and makes no network call of its own. | yes |
 
 The choice of the `level` step leaves steps out: rules only skips plan, value, workers, factory, costs and page, and rules and plan skips workers and factory (naming `--step <name>` runs one anyway). Each step shows the change it will write before it writes it, and asks to go ahead. A step can be skipped and run again, and it writes only its own part. The setup keeps `.policyascode/setup.json` with each step as `done` or `skipped` (no date and no name), so a run that stops (answer `q`, or end the input) picks up at the step it stopped on, and a second run on a finished repo prints `done` for each step and changes nothing. `--step <name>` runs one step even when it is done.
 
@@ -939,6 +955,8 @@ every new file is printed whole, not cut at 12 lines. Claude Code: tested with t
 (Sonnet, headless) up to the finished page on 2026-12-31. Codex, Cursor and Copilot: not tested.
 
 ## doctor
+
+Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode doctor [--time-hooks] [--file <path>] [--cwd <dir>]
@@ -1249,6 +1267,8 @@ sees. See
 
 ### Claims for your own sessions
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 `hook claude-code` also answers Claude Code's `SessionStart` event and, on the same `UserPromptSubmit` entry as the advice above, writes a claim for the session and tells it what the other sessions are doing. It is not added by `build`. Add both events to your own `.claude/settings.local.json`:
 
 ```json
@@ -1369,6 +1389,8 @@ Planned: Cedar output and the [Terraform provider](terraform.md).
 
 ## roles
 
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
 ```
 policyascode roles                              list the roles, their holders and the gaps
 policyascode roles assign <login> <role|all>    give a role
@@ -1411,6 +1433,8 @@ The commands that change the policy check the signed-in GitHub user against the 
 `POLICYASCODE_GITHUB_USER` names the signed-in user without calling GitHub, for CI and scripts.
 
 ## work
+
+Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode work [plan]            say what a run would start (the default)
