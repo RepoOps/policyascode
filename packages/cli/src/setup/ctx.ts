@@ -4,6 +4,9 @@ import type { PullRequestOpener, RolesGithub } from '../roles/github.js';
 import type { WorkDeps } from '../work/run.js';
 import type { MachineSnapshot } from '../work/orchestration.js';
 import type { Prompter } from './prompter.js';
+import type { Places } from '../sources/places.js';
+import type { ReadDeps } from '../sources/read.js';
+import type { ReviewAnswers } from '../sources/review.js';
 
 export interface SetupOptions extends CommandOptions {
   prompter: Prompter;
@@ -29,6 +32,12 @@ export interface SetupOptions extends CommandOptions {
   fetchers?: Fetchers;
   /** workers: how the floor probe starts the assistant. Left out, the real one. */
   work?: WorkDeps;
+  /** plan: the user folder and git reads of discovery, what reads the sources, and the source answers of an answers file. */
+  places?: Partial<Omit<Places, 'root'>>;
+  reader?: Pick<ReadDeps, 'gh' | 'web' | 'fetchers' | 'today'>;
+  reviewAnswers?: ReviewAnswers;
+  /** True when the person's assistant runs the setup: the sources are asked by name, and the draft is written during the run. */
+  assistant?: boolean;
   /** next: where the hook settings are read and how a hook is timed. Left out, this machine. */
   hooks?: import('../work/hooks.js').HookPlaces & { run?: import('../work/hooks.js').HookRunner };
 }

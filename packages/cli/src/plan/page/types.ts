@@ -156,6 +156,14 @@ export interface ClaimsSnapshot {
   rows: ClaimRow[];
 }
 
+export interface SourceRow {
+  name: string;
+  kind: string;
+  product: string;
+  figures: { name: string; value: string }[];
+  notes: string[];
+}
+
 export interface OmittedFile {
   path: string;
   reason: string;
@@ -177,6 +185,12 @@ export interface PlanData {
   /** The decision records and strategy notes of the repo, by path and title. They are indexed, not restored. */
   index: { decisions: IndexEntry[]; strategy: IndexEntry[] };
   settings: PlanSettings;
+  /** The accepted sources and what each gave. Present only when the plan has an openspec/sources.json. */
+  sources?: SourceRow[];
+  /** The setup interview, by question. Present only when the plan has an openspec/interview.json. */
+  interview?: { label: string; answer: string | null }[];
+  /** The strategy and owner parts a person kept from a draft. */
+  strategy?: { title: string; lines: string[]; horizons: string[]; from: string }[];
   /** Who is working on what at build time. Present only when the build took a snapshot (`plan page --claims`). */
   claims?: ClaimsSnapshot;
   /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */

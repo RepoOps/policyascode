@@ -2,6 +2,7 @@ import { burnDown, priority, type Ranked } from '../rank.js';
 import { BANNED_ACTIONS, HARD_LIMITS, TUNABLE } from '../../work/limits.js';
 import { costsOf, summarize } from './factory.js';
 import { sampleSources, tunerIsOn } from './guard.js';
+import { interviewPanel, sourcesPanel, strategyPanel } from './sources-panel.js';
 import { barsSvg, paceOf, series } from './flow.js';
 import { empty, esc, inline, n0, n1, table as rawTable, tile, usd, when, type Col } from './html.js';
 import type { PanelSetting, PlanData } from './types.js';
@@ -200,6 +201,6 @@ const changes: Render = (d, s) => {
 
 export const PANELS: Readonly<Record<string, Render>> = {
   summary, burndown: burndownPanel, timeline, 'start-next': startNext, 'for-a-person': forAPerson,
-  'factory-summary': factorySummary, 'factory-hours': factoryHours, 'factory-runs': factoryRuns,
+  sources: sourcesPanel, interview: interviewPanel, strategy: strategyPanel, 'factory-summary': factorySummary, 'factory-hours': factoryHours, 'factory-runs': factoryRuns,
   'factory-measures': factoryMeasures, 'factory-tuning': factoryTuning, 'factory-costs': factoryCosts, changes, 'working-now': workingNow,
 };

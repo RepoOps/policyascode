@@ -15,6 +15,8 @@ export interface Prompter {
   confirm(key: string, question: string, def: boolean): Promise<boolean>;
   ask(key: string, question: string, def: string): Promise<string>;
   close?(): void;
+  /** Drops a stored answer, so the question is asked again. Only the assistant prompter keeps answers. */
+  forget?(key: string): void;
 }
 
 /** Flattens `{ roles: { assign: { jo: "approver" } } }` to `{ "roles.assign.jo": "approver" }`. */

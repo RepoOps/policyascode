@@ -5,7 +5,7 @@ import { EXAMPLE_IS, writeExample } from '../commands/example.js';
 import { diffCommand } from '../commands/diff.js';
 import { initCommand } from '../commands/init.js';
 import { nextCommand } from '../commands/next.js';
-import { originRepo, PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
+import { PAGE_PATH, planCommand, planRoot } from '../commands/plan.js';
 import { renderTable, rolesCommand } from '../commands/roles.js';
 import { loadOrReport, POLICY_FILE, type CommandOptions, type Io } from '../commands/shared.js';
 import { gitRoot } from '../hook/claude-code.js';
@@ -19,7 +19,12 @@ import { analyze, assign, atLeast, canHold, isRoleName, readRoles, ROLE_IDS, rol
 import { realGithub } from '../roles/github.js';
 import { COORDINATION_REPO, measureWorkers, orchestrationSection, parseLevel, readMachine, readOrchestration, SCOPES, type Level, type OrchestrationSettings, type Scope } from '../work/orchestration.js';
 import { FACTORY_SCHEMA, FACTORY_SOURCES, readFactory, WORK_SCHEMA, type FactorySource } from '../work/section.js';
-import { buildProposals, renderProposals, writeBuild } from '../plan/build/build.js';
+import { buildFromSources, buildLines } from '../sources/build.js';
+import { places } from '../sources/places.js';
+import { interview } from '../sources/interview.js';
+import { applyKept, draftFlow } from '../sources/plan-flow.js';
+import { reviewSources, type ReviewAnswers } from '../sources/review.js';
+import { readSourcesFile } from '../sources/store.js';
 import { readValue, VALUE_PATH } from '../work/value.js';
 import { VERSION } from '../version.js';
 import { canOpen, openFile } from '../shared/open.js';
@@ -29,7 +34,7 @@ import type { Ctx, Outcome, SetupOptions } from './ctx.js';
 import { costsStep, COSTS_PATH, factoryStep, MEASURES_PATH, valueStep, workersStep } from './later.js';
 import { SetupStopped } from './prompter.js';
 import { readState, writeState, type SetupState } from './state.js';
-import { NOT_AVAILABLE, STEPS, isStepId, type StepId, type StepInfo } from './steps.js';
+import { NOT_AVAILABLE, STEPS, isStepId, stepInfo, type StepId, type StepInfo } from './steps.js';
 
 export { showChange } from './diff.js';
 
@@ -235,74 +240,88 @@ async function roles(c: Ctx): Promise<Outcome> {
   return failed ? 'skipped' : 'done';
 }
 
-/** The telemetry sources written into the factory section, so `plan build` reads only what the person turned on. */
-async function chooseSources(c: Ctx): Promise<FactorySource[]> {
+/** What a person said to the sources question, as names to turn on and places to add. "all" names nothing. */
+function namedSources(said: string): ReviewAnswers {
+  const on: string[] = [];
+  const add: string[] = [];
+  for (const part of said.split(';').map((p) => p.trim()).filter(Boolean)) {
+    if (/^add\s+/i.test(part)) add.push(part.replace(/^add\s+/i, ''));
+    else if (!/^none$/i.test(part)) on.push(part);
+  }
+  return { on, add };
+}
+
+/** A connector a person turned on is also listed in the factory section, which is what `plan build` and the dashboards read. */
+async function recordConnectors(c: Ctx, on: FactorySource[]): Promise<void> {
   const path = join(c.cwd, c.file);
-  if (!existsSync(path)) return [];
+  if (!on.length || !existsSync(path)) return;
   const text = readFileSync(path, 'utf8');
   const got = frontMatterOf(text, c.file);
-  if (!('fm' in got)) return [];
+  if (!('fm' in got)) return;
   const fm = got.fm;
-  const have = readFactory(fm);
-  c.io.out('Telemetry to read, all off until you turn one on. Each source is read only by plan build, only when listed in the factory section.');
-  const on: FactorySource[] = [];
-  for (const s of FACTORY_SOURCES) if (await c.opts.prompter.confirm(`plan.telemetry.${s}`, `Read ${s}?`, have.sources.includes(s))) on.push(s);
-  if (on.join() === have.sources.join()) return on;
-  const factory0 = typeof fm.factory === 'object' && fm.factory !== null && !Array.isArray(fm.factory) ? (fm.factory as Record<string, unknown>) : {};
-  const next = { ...factory0, schema: FACTORY_SCHEMA, sources: on };
-  if (on.length === 0) delete (next as Record<string, unknown>).sources;
+  if (on.join() === readFactory(fm).sources.join()) return;
+  const before = typeof fm.factory === 'object' && fm.factory !== null && !Array.isArray(fm.factory) ? (fm.factory as Record<string, unknown>) : {};
   let after: string;
   try {
-    after = setSectionInPolicy(text, 'factory', next);
+    after = setSectionInPolicy(text, 'factory', { ...before, schema: FACTORY_SCHEMA, sources: on });
   } catch {
-    return have.sources;
+    return;
   }
   showChange(c.io, c.file, text, after);
-  if (!(await c.opts.prompter.confirm('plan.sources.write', `Write the sources to ${c.file}?`, true))) return have.sources;
+  if (!(await c.opts.prompter.confirm('plan.sources.write', `Write the sources to ${c.file}?`, true))) return;
   writeFileSync(path, after);
-  return on;
 }
 
 /**
- * Step plan (wp-201 29.2): adopt the plan in openspec/changes, or build one as proposals from the README, the docs, the decision records,
- * GitHub issues and pull requests when asked, and the telemetry sources the person turned on. Every line carries its source and is a
- * proposal for a person to review, never accepted work.
+ * Step plan (wp-201 29.2 and 43): adopt the plan in openspec/changes, or build one from the sources the person says yes to. Discovery
+ * lists names only, every source is off until a yes, and every proposed line names its source. Nothing is accepted work until a yes.
  */
 async function plan(c: Ctx): Promise<Outcome> {
   const root = planRoot(c.cwd);
   let tasks = readPlan(root);
-  if (tasks.length === 0) {
-    c.io.out('No plan found yet. A plan is openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
-    if (!(await c.opts.prompter.confirm('plan.build', 'Build one from your README, docs and decision records, as proposals you review?', true))) {
-      c.io.out('Skipped. Write the file, or run: policyascode plan build. Then: policyascode setup --step plan');
-      return 'skipped';
-    }
-    const sources = await chooseSources(c);
-    const origin = originRepo(root);
-    const github = origin !== null && (await c.opts.prompter.confirm('plan.github', `Read the open issues and pull requests of ${origin} with gh?`, !c.opts.nonInteractive));
-    const result = await buildProposals({
-      root, repos: github && origin ? [origin] : [], sources, fetchers: c.opts.fetchers ?? {}, env: process.env, today: c.opts.today ?? new Date().toISOString().slice(0, 10), repoName: basename(root),
-    });
-    for (const n of result.notes) c.io.out(`note: ${n}`);
-    if (result.proposals.length === 0) {
-      c.io.out('Nothing to build a plan from: no README tasks, no docs with open items, no decision records, no issues read. Write openspec/changes/<change>/tasks.md, then: policyascode setup --step plan');
-      return 'skipped';
-    }
-    c.io.out(`${result.proposals.length} proposal${result.proposals.length === 1 ? '' : 's'}, each with the source it came from:`);
-    showChange(c.io, 'openspec/changes/proposed-plan/tasks.md', undefined, renderProposals(result.proposals));
-    if (!(await c.opts.prompter.confirm('plan.write', 'Write these as proposals?', true))) return 'skipped';
-    const w = writeBuild(root, result);
-    c.io.out(`Wrote ${w.folder}/tasks.md. They are proposals, not accepted work: review them, and delete the first line of the file to accept it.`);
-    if (w.folder && (await c.opts.prompter.confirm('plan.accept', 'Accept all of them as the plan now? Say no to review them first.', false))) {
-      const file = join(root, w.folder, 'tasks.md');
-      const text = readFileSync(file, 'utf8');
-      if (text.startsWith(PROPOSAL_MARK)) writeFileSync(file, text.slice(PROPOSAL_MARK.length).replace(/^\r?\n/, ''));
-      c.io.out(`Accepted: the marker line is gone from ${w.folder}/tasks.md.`);
-    }
-    tasks = readPlan(root);
-    if (tasks.length === 0) {
-      c.io.out('The plan has no accepted task yet, so the value, the ranking and the page wait. Review the proposals, then: policyascode setup --step plan');
-      return 'skipped';
+  // --step plan opens the review again, so a new source can be turned on or one removed
+  if (tasks.length === 0 || c.forced) {
+    if (tasks.length === 0) c.io.out('No plan found yet. A plan is openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing".');
+    if (!(await c.opts.prompter.confirm('plan.build', 'Choose what a plan is built from, and get proposals you review?', tasks.length === 0))) {
+      if (tasks.length === 0) {
+        c.io.out('Skipped. Write the file, or run: policyascode sources. Then: policyascode setup --step plan');
+        return 'skipped';
+      }
+    } else {
+      const where = places(root, c.opts.places);
+      c.io.out(`Step ${stepInfo('plan').n} of ${STEPS.length}: sources`);
+      const byName = c.opts.assistant ? async () => namedSources(await c.opts.prompter.ask('sources.on', 'Which sources may be read? Say each by name or number, separated by ";", "add <path or address>" for one not listed, or "none".', 'none')) : undefined;
+      const reviewed = await reviewSources({
+        places: where, io: c.io, prompter: c.opts.prompter, nonInteractive: byName ? true : (c.opts.nonInteractive ?? false), env: process.env,
+        ...(c.opts.reviewAnswers ? { answers: c.opts.reviewAnswers } : {}), ...(byName ? { choose: byName } : {}),
+      });
+      const on = reviewed.file.sources.filter((s) => s.on);
+      c.io.out('Step 2: a short interview. Six questions; skip any, and the page shows that part as not filled in.');
+      const answers = await interview(root, c.opts.prompter);
+      if (!on.length) c.io.out('Nothing was turned on, so nothing was read. Turn a source on with policyascode sources, or start from a blank plan.');
+      else {
+        await recordConnectors(c, FACTORY_SOURCES.filter((f) => on.some((s) => s.at === `connector:${f}`)));
+        const built = await buildFromSources({ places: where, env: process.env, today: c.opts.today ?? new Date().toISOString().slice(0, 10), ...(c.opts.fetchers ? { fetchers: c.opts.fetchers } : {}), ...(c.opts.fetchers?.gh ? { gh: c.opts.fetchers.gh } : {}), ...(c.opts.reader ?? {}) });
+        for (const l of buildLines(built)) c.io.out(l);
+        const kept = await draftFlow({ root, prompter: c.opts.prompter, io: c.io, readings: built.readings, answers, assistant: c.opts.assistant ?? false, again: 'policyascode setup --step plan' });
+        const fresh = built.proposed;
+        for (const f of built.files.filter((x) => fresh.includes(x))) showChange(c.io, f, undefined, readFileSync(join(root, f), 'utf8'));
+        if (fresh.length && (await c.opts.prompter.confirm('plan.accept', 'Accept all of them as the plan now? Say no to review them first.', false))) {
+          for (const f of fresh) {
+            const file = join(root, f);
+            const text = readFileSync(file, 'utf8');
+            if (text.startsWith(PROPOSAL_MARK)) writeFileSync(file, text.slice(PROPOSAL_MARK.length).replace(/^\r?\n/, ''));
+            c.io.out(`Accepted: the marker line is gone from ${f}.`);
+          }
+        }
+        // written after the last question, so a run that stops part way asks again
+        applyKept(root, kept, c.io);
+      }
+      tasks = readPlan(root);
+      if (tasks.length === 0) {
+        c.io.out('The plan has no accepted task yet, so the value and the ranking wait. Review the proposals, or add a source, then: policyascode setup --step plan');
+        return 'skipped';
+      }
     }
   }
   const changes = new Set(tasks.map((t) => t.change)).size;
@@ -312,8 +331,8 @@ async function plan(c: Ctx): Promise<Outcome> {
 
 async function page(c: Ctx): Promise<Outcome> {
   const root = planRoot(c.cwd);
-  if (readPlan(root).length === 0) {
-    c.io.out('No plan to draw yet (step 4). Run policyascode setup --step plan, then this step.');
+  if (readPlan(root).length === 0 && !readSourcesFile(root).sources.some((s) => s.on)) {
+    c.io.out('No plan to draw yet (step 5). Run policyascode setup --step plan, then this step.');
     return 'skipped';
   }
   const lay = readLayout(root);
@@ -502,13 +521,13 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
   } catch (e) {
     if (e instanceof SetupStopped) {
       writeState(cwd, state);
-      opts.io.out('Stopped. Run policyascode setup to pick up where it stopped.');
+      opts.io.out(opts.assistant ? 'Waiting for the person.' : 'Stopped. Run policyascode setup to pick up where it stopped.');
       return 0;
     }
     throw e;
   } finally {
     opts.prompter.close?.();
   }
-  if (opts.step === undefined) opts.io.out('Setup finished. Run policyascode doctor to see what each panel of the master plan still needs.');
+  if (opts.step === undefined && !opts.assistant) opts.io.out('Setup finished. Run policyascode doctor to see what each panel of the master plan still needs.');
   return 0;
 }

@@ -5,7 +5,7 @@ import { setupCommand } from '../src/commands/setup.js';
 import { doctorCommand } from '../src/commands/doctor.js';
 import { main } from '../src/cli.js';
 import { readRoles, type Permission } from '../src/roles/index.js';
-import { fakeWork, gh, MACHINE, pulls, scripted, sink } from './setup-fixture.js';
+import { fakeWork, gh, MACHINE, PLACES, pulls, scripted, sink } from './setup-fixture.js';
 import { parsePolicy } from '../src/parse/index.js';
 import { answersPrompter, flattenAnswers } from '../src/setup/prompter.js';
 import { readState, STATE_PATH, writeState } from '../src/setup/state.js';
@@ -42,7 +42,7 @@ function snapshot(dir: string, rel = ''): Record<string, string> {
 
 const PEOPLE: Record<string, Permission> = { alice: 'admin', jo: 'write', kim: 'triage' };
 
-const seams = { machine: MACHINE, work: fakeWork() };
+const seams = { machine: MACHINE, work: fakeWork(), places: PLACES() };
 
 const run = async (dir: string, extra: Partial<Parameters<typeof setupCommand>[0]> = {}) => {
   const s = sink();
@@ -165,7 +165,7 @@ describe('setup, resumable and skippable', () => {
     const dir = fresh();
     const r = await run(dir);
     expect(r.out).toContain('No plan found yet.');
-    expect(r.out).toContain('Nothing to build a plan from');
+    expect(r.out).toContain('Nothing was turned on, so nothing was read');
     expect(readState(dir)).toMatchObject({ plan: 'skipped', page: 'skipped', rules: 'done' });
     expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(false);
   });

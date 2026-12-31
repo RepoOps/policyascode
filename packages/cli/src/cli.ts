@@ -76,7 +76,10 @@ Commands:
               own part. It remembers where it stopped in .policyascode/setup.json. --step <name> runs
               one step. --yes takes every default and --answers <file> (JSON, keys such as
               rules.write) gives the rest, with no terminal. Offline: it sends nothing, and the one
-              word floor probe in the workers step starts the assistant only when you say yes.
+              word floor probe in the workers step starts the assistant only when you say yes. The plan
+              step asks which sources may be read, six interview questions and whether your assistant
+              may draft. --assistant lets your coding assistant walk the setup in chat, one question
+              at a time (--answer <key>=<value>); --prompt prints the text to paste into it.
   example     Write an example of a complete setup, one page you can open from disk, and open it.
               It is a mockup with made up data: parts are marked planned, not released or account
               only, and it is not what this version builds from your repo. It goes to a new folder
@@ -88,7 +91,9 @@ Commands:
               may be used, add what was not found and remove what you do not want. Writes
               openspec/sources.json, which holds no credential. Never lists .env files, keys,
               password stores or ignored files. sources list, add <what>, on <n>, off <n>,
-              remove <n>. sources read opens only what is on: files, repos through gh, the pages of a
+              remove <n>. sources build reads what is on and writes proposals, each naming its source.
+              sources interview asks six questions; sources draft asks your own assistant for a draft
+              you keep part by part. sources read opens only what is on: files, repos through gh, the pages of a
               website you named (robots.txt obeyed, at most 50), exports and connectors. --answers <file> (JSON, sources.on, add, off, remove) asks nothing.
   doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
               also lists each setup step as done, skipped or not started, and each panel of the master
@@ -306,7 +311,7 @@ export interface MainDeps {
   /** plan build: fetchers, environment and date a test passes in place of the real ones. */
   planBuild?: { fetchers: import('./plan/build/types.js').Fetchers; env?: Record<string, string | undefined>; today?: string };
   /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
-  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'env' | 'today' | 'machine' | 'fetchers' | 'work'>;
+  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'env' | 'today' | 'machine' | 'fetchers' | 'work' | 'places' | 'reader'>;
   /** example: the browser opener, whether there is a terminal, and the environment. */
   example?: Pick<ExampleOptions, 'open' | 'tty' | 'env'>;
   /** sources: the user folder, the git reads and a prompter, so a test stays in its own folder. */
@@ -401,6 +406,9 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         author: { type: 'string' },
         models: { type: 'string' },
         probe: { type: 'boolean' },
+        assistant: { type: 'boolean' },
+        answer: { type: 'string', multiple: true },
+        prompt: { type: 'boolean' },
         lean: { type: 'boolean' },
         claims: { type: 'boolean' },
         'claude-command': { type: 'string' },
@@ -534,6 +542,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if (values['no-open'] && command !== 'example') {
     io.err('error: --no-open works with example');
+    return 1;
+  }
+  if ((values.assistant || values.prompt || values.answer !== undefined) && command !== 'setup') {
+    io.err('error: --assistant, --answer and --prompt work with setup');
     return 1;
   }
   if (values['time-hooks'] && command !== 'doctor') {
@@ -739,7 +751,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     case 'setup': {
       const { setupCommand } = await import('./commands/setup.js');
       return setupCommand({
-        ...opts, yes: Boolean(values.yes), repoOnly: Boolean(values['repo-only']), 
+        ...opts, yes: Boolean(values.yes), repoOnly: Boolean(values['repo-only']),
+        ...(values.assistant ? { assistant: true } : {}), ...(values.answer !== undefined ? { answer: values.answer } : {}), ...(values.prompt ? { prompt: true } : {}),
         ...(values['no-pr'] ? { noPr: true } : {}), ...(values.answers !== undefined ? { answers: values.answers } : {}), ...(values.step !== undefined ? { step: values.step } : {}),
         ...(deps.github ? { github: deps.github } : {}), ...(deps.pulls ? { pulls: deps.pulls } : {}), ...(deps.setup ?? {}),
       });
@@ -767,6 +780,14 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions') {
         io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims or sessions');
         return 1;
+      }
+      if ((sub === 'run' && values.go) || sub === 'up') {
+        const { workersRefusal } = await import('./setup/assistant.js');
+        const refused = workersRefusal(cwdForSetup);
+        if (refused) {
+          io.err(`error: ${refused}`);
+          return 1;
+        }
       }
       if (values.model !== undefined && sub !== 'probe') {
         io.err('error: --model works with work probe');

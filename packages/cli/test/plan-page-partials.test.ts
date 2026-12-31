@@ -132,7 +132,7 @@ describe('35.6: the costs panel', () => {
     expect(Object.keys(def?.options ?? {}).sort()).toEqual(['columns', 'sort', 'top']);
     expect(optionProblem(def!, 'top', 0)).toContain('1 or more');
     expect(optionProblem(def!, 'labels', false)).toContain('has no option');
-    expect(REGISTRY.filter((p) => p.arrived === 2).map((p) => p.id)).toEqual(['factory-costs']);
+    expect(REGISTRY.filter((p) => p.arrived === 2).map((p) => p.id)).toEqual(['factory-costs', 'sources', 'interview', 'strategy']);
   });
 
   it('shows typed bills labeled typed and approximate, and never checked', () => {

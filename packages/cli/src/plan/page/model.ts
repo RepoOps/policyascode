@@ -3,6 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readHistory } from '../history.js';
 import { readPlan } from '../tasks.js';
+import { readStrategy } from '../../sources/draft.js';
+import { QUESTIONS, readInterview } from '../../sources/interview.js';
+import { readReadFile } from '../../sources/build.js';
+import { readSourcesFile, SOURCES_PATH } from '../../sources/store.js';
+import { KIND_LABEL, sourceId, sourceName } from '../../sources/types.js';
 import { readFactory } from './factory.js';
 import { flowFromHistory } from './flow.js';
 import { embed, seal } from './record.js';
@@ -43,11 +48,24 @@ export function planCommit(root: string): PlanData['commit'] {
   return sha && at ? { sha: sha.slice(0, 10), at: new Date(at).toISOString(), subject: subject.join('\t').slice(0, 140) } : null;
 }
 
+/** The accepted sources with what was read from each. A source that is off or removed is left out, with its figures. */
+function sourceRows(root: string): PlanData['sources'] {
+  if (!existsSync(join(root, SOURCES_PATH))) return undefined;
+  const read = new Map(readReadFile(root).sources.map((s) => [s.id, s]));
+  return readSourcesFile(root).sources.filter((s) => s.on).map((s) => {
+    const r = read.get(sourceId(s));
+    return { name: sourceName(s), kind: KIND_LABEL[s.kind], product: s.product, figures: r?.figures ?? [], notes: r?.notes ?? ['Not read yet. Run policyascode sources build.'] };
+  });
+}
+
 /** Everything the page is drawn from, read from `root`. Reads files and runs `git log`; sends nothing. */
 export function buildData(root: string, layout: Layout = readLayout(root).layout, o: { claims?: ClaimsSnapshot | null } = {}): PlanData {
   const tasks = readPlan(root);
   const history = readHistory(root, SINCE_DAYS);
   const { files, omitted } = readSources(root);
+  const sources = sourceRows(root);
+  const answers = readInterview(root);
+  const strategy = readStrategy(root);
   return {
     schema: DATA_SCHEMA,
     rendererVersion: RENDERER_VERSION,
@@ -62,6 +80,9 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     index: readIndex(root),
     settings: readSettings(root),
     ...(o.claims ? { claims: o.claims } : {}),
+    ...(sources ? { sources } : {}),
+    ...(answers ? { interview: QUESTIONS.map((q) => ({ label: q.label, answer: answers[q.id] ?? null })) } : {}),
+    ...(strategy ? { strategy: strategy.map(({ title, lines, horizons, from }) => ({ title, lines, horizons, from })) } : {}),
   };
 }
 
