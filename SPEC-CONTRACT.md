@@ -76,6 +76,10 @@ note that PromptReports will still hold it for a person.
 | cursor | `.cursor/rules/policy.mdc` | prose + rules summary, `alwaysApply: true` |
 | copilot | `.github/copilot-instructions.md` (managed block) | prose + rules summary |
 
+Added after v0.1: `droid` (Factory Droid) writes the shared `AGENTS.md` block, a `PreToolUse`
+hook in `.factory/hooks.json` and `permissionRules` in `.factory/settings.json`. Its hook only
+denies, and denies what it cannot read and tools it does not know.
+
 A managed block is delimited by `<!-- policyascode:begin -->` / `<!-- policyascode:end -->` and
 starts with a header naming the policy, the merged-policy sha256 digest and "edit POLICY.md,
 not this file". Text outside the block is never touched.

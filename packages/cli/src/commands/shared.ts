@@ -36,8 +36,8 @@ export interface CommandOptions {
   envWord?: string;
   /** build and diff: the command the claude-code hook entry runs. */
   hookCommand?: string;
-  /** build and diff: the command the codex or cursor hook entry runs, by target. */
-  hookCommands?: { codex?: string; cursor?: string };
+  /** build and diff: the command the codex, cursor or droid hook entry runs, by target. */
+  hookCommands?: { codex?: string; cursor?: string; droid?: string };
   /** build and diff: leave "onFailure": "block" out of the claude-code hook entry. */
   hookFailOpen?: boolean;
   /** build, diff and watch: install the experimental Cursor hooks. */
@@ -65,7 +65,7 @@ export function onPath(name: string): boolean {
   return false;
 }
 
-export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string }; hookFailOpen?: boolean; cursorHook?: boolean; reportRefusals?: boolean } = {}): TargetContext {
+export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string; droid?: string }; hookFailOpen?: boolean; cursorHook?: boolean; reportRefusals?: boolean } = {}): TargetContext {
   return {
     cwd,
     ...(opts.hookCommand !== undefined ? { hookCommand: opts.hookCommand } : {}),
@@ -238,7 +238,7 @@ export interface Compiled {
 export function compileAll(policy: MergedPolicy, ctx: TargetContext, targets: Target[]): Compiled[] {
   return targets.map((target) => {
     try {
-      return { target, files: target.compile(policy, ctx) };
+      return { target, files: target.compile(policy, { ...ctx, targets: targets.map((t) => t.name) }) };
     } catch (e) {
       if (e instanceof TargetError) throw new TargetError(`${target.name}: ${e.message}`);
       throw e;

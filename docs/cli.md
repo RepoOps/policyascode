@@ -189,11 +189,11 @@ policyascode build --target json
 
 | Flag | Meaning |
 |---|---|
-| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
-| `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=` or `cursor=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
+| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, `droid` (next release), or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
+| `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=`, `cursor=` or `droid=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
 | `--report-refusals` | Also run the claude-code hook on `Stop` and `SessionEnd` when `.claude/settings.json` has a `Read(...)` or `Edit(...)` deny entry, to report the calls those entries refused (see [`hook`](#hook)). It costs one hook run per turn. Later builds keep it; `--no-report-refusals` takes the entries out. Works with `build --managed` too. |
-| `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
+| `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code and Droid, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
 | `--managed` | Write the device-management form of the Claude Code and Codex files instead of the repo files. See below. |
 
 `build` validates the policy, merges the `extends` chain, and writes the files for each
@@ -1155,7 +1155,12 @@ it, and a person cannot approve their own request.
 policyascode hook claude-code
 policyascode hook codex
 policyascode hook cursor
+policyascode hook droid
 ```
+
+`hook droid` (next release) is the Factory Droid hook that `build --target droid` installs. It
+only denies, with a JSON decision, exit code 2 and the reason on stderr. See the
+[Droid guide](guides/droid.md).
 
 Claude Code runs `hook claude-code` before each tool call; `build` adds it to `.claude/settings.json`. It
 reads one `PreToolUse` call as JSON on standard input, checks it against the `POLICY.md`

@@ -1,7 +1,9 @@
 import { CODEX_ACTIONS, hookChecks } from '../../hook/actions.js';
-import type { MergedPolicy, MergedRule } from '../../types.js';
+import type { MergedPolicy } from '../../types.js';
 import { VERSION } from '../../version.js';
-import { GENERATED_LINE, renderBody, upsertBlock, type OutputFile, type Target, type TargetContext } from '../common.js';
+import { CODEX_RECORD_RE as RECORD_RE, agentsBody, hasDroidHook, isDroidOnlyFile } from '../agents-md.js';
+import { GENERATED_LINE, upsertBlock, type OutputFile, type Target, type TargetContext } from '../common.js';
+import { droidHookRules } from '../droid/rules.js';
 import { JsonDoc, NPX_VERSION, createdHooksBefore, handlerLine, parseObject, pickInstall, recordedHooks, updateNestedHook, type HookHandler, type HookState } from '../hook-files.js';
 
 export const AGENTS_MD = 'AGENTS.md';
@@ -9,9 +11,6 @@ export const CODEX_HOOKS = '.codex/hooks.json';
 export const CODEX_STATE = '.policyascode/codex.json';
 /** Seconds Codex waits for the hook. */
 export const CODEX_HOOK_TIMEOUT = 60;
-
-/** Where the AGENTS.md block records the hook entry build wrote. */
-const RECORD_RE = /<!-- policyascode:codex-hooks (\{.*?\}) -->/;
 
 /** On POSIX shells: a hook that cannot run exits 2, which Codex treats as a deny. */
 const SH_BLOCK = ' || exit 2';
@@ -92,9 +91,8 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
   const hooked = new Set(codexHookRules(policy));
   const hooksText = ctx.read(CODEX_HOOKS);
   const agentsMd = ctx.read(AGENTS_MD);
-  const enforcedBy = (r: MergedRule) =>
-    hooked.has(r.id) ? `the policyascode PreToolUse hook in ${CODEX_HOOKS}${r.effect === 'require_approval' ? ' (Codex hooks cannot ask, so it denies the call and names the approvers)' : ''}` : undefined;
-  const body = renderBody(policy, { skipImportedFrom: (f) => f === AGENTS_MD, enforcedBy });
+  const droid = ctx.targets?.includes('droid') === true || hasDroidHook(ctx);
+  const body = agentsBody(policy, { codex: hooked, droid: new Set(droid ? droidHookRules(policy) : []) });
   const files: OutputFile[] = [];
   let hooksOut: string | undefined;
   let createdHooks = false;
@@ -143,7 +141,8 @@ function compile(policy: MergedPolicy, ctx: TargetContext): OutputFile[] {
 
 export const codex: Target = {
   name: 'codex',
-  detect: (ctx) => ctx.exists(AGENTS_MD) || ctx.exists('.codex'),
+  // An AGENTS.md that holds only what the droid target wrote says nothing about Codex.
+  detect: (ctx) => ctx.exists('.codex') || (ctx.exists(AGENTS_MD) && !isDroidOnlyFile(ctx.read(AGENTS_MD))),
   compile,
   enforces: (policy) => codexHookRules(policy),
   advises: (policy) => {

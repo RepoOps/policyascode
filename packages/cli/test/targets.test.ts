@@ -51,7 +51,7 @@ describe('targets', () => {
   afterAll(() => cleanup(dir));
 
   it('each target exports name, detect, compile, enforces and advises', () => {
-    expect(TARGETS.map((t) => t.name)).toEqual(['claude-code', 'codex', 'cursor', 'copilot', 'json']);
+    expect(TARGETS.map((t) => t.name)).toEqual(['claude-code', 'codex', 'cursor', 'copilot', 'json', 'droid']);
     for (const t of TARGETS) {
       expect(typeof t.detect).toBe('function');
       expect(typeof t.compile).toBe('function');
