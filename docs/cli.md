@@ -640,13 +640,52 @@ policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
 
 Brings each versioned section of `POLICY.md` up to the version this package reads. A section with a `schema` field (`roles/v1`, `gtm/v1`) has a version. A minor release never breaks a policy; a major release that changes a section ships a migration for it. `migrate` lists the sections that are behind, prints the diff of what it would write, and writes only after a yes or `--yes`. It changes the sections that are behind and nothing else in the file, and `git checkout -- POLICY.md` undoes it. It makes no network call. A section that is newer than the package reads is left alone with a note to run `update`, and a section that is behind with no migration between the versions is an error that says to edit it by hand. This release ships no migration, because no section has had a major change.
 
+## setup
+
+```
+policyascode setup [--step <name>] [--yes] [--answers <file>] [--no-pr] [--repo-only] [--cwd <dir>]
+npx policyascode            (in a repo with no POLICY.md, at a terminal)
+```
+
+The guided setup. It has ten steps, in this order:
+
+| Step | What it does | Built |
+|---|---|---|
+| 1 `look` | Finds the repo, the GitHub sign in and permission, any POLICY.md and `openspec/`. Writes nothing. | yes |
+| 2 `rules` | Writes POLICY.md from the repo (the code of `init`), then the agent files (the code of `build`). An existing POLICY.md is left as it is. | yes |
+| 3 `roles` | Prints who holds each role and offers a role to each member of the repo who has none, through `roles assign`. | yes |
+| 4 `plan` | Reads the plan in `openspec/changes`. Building a plan from repos and issues is not in this version. | reads only |
+| 5 `value` | Names the outcomes and sets weights. | not in this version |
+| 6 `workers` | Sizes the workers, the time budget, the models and the context limits. | not in this version |
+| 7 `factory` | Turns on the run record, the measures and the tuner. | not in this version |
+| 8 `costs` | Enters each vendor bill. | not in this version |
+| 9 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
+| 10 `next` | Says what to do first and offers `npx promptreports`. Sends nothing. | yes |
+
+Each step shows the change it will write before it writes it, and asks to go ahead. A step can be skipped and run again, and it writes only its own part. The setup keeps `.policyascode/setup.json` with each step as `done` or `skipped` (no date and no name), so a run that stops (answer `q`, or end the input) picks up at the step it stopped on, and a second run on a finished repo prints `done` for each step and changes nothing. A step that depends on code that is not in this version says so, is recorded as skipped, and is offered again once the version has it. `--step <name>` runs one step even when it is done.
+
+With no command, `policyascode` starts the setup when there is no POLICY.md (or a setup stopped part way) and you are at a terminal. In any other case a bare run is `init`, as before.
+
+**No terminal.** `--yes` takes the default for every question. `--answers <file>` is a JSON file that gives the rest and implies `--yes`; a key it leaves out takes its default. Keys are the ones the steps ask, written dotted or nested:
+
+```json
+{
+  "rules": { "write": true, "build": true },
+  "roles": { "assign": { "jo": "approver" }, "pull_request": false },
+  "page": { "open": false },
+  "costs": { "run": false }
+}
+```
+
+The keys are `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own; the GitHub reads are the ones `roles` already makes through `gh`.
+
 ## doctor
 
 ```
 policyascode doctor [--file <path>] [--cwd <dir>]
 ```
 
-Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
+Says what is out of step in this repo and changes nothing: whether the version in use is inside the [pin](spec.md#the-version-pin), whether the policy loads, whether each versioned section is at the version this package reads (with the command to migrate one that is behind), and whether `.claude/settings.json` has the policyascode hook entry. It then lists the [guided setup](#setup): each step as done, skipped or not started (a step the repo already shows done counts as done), and each panel of the master plan page as full or empty. An empty panel names the step that fills it and the command to run, such as `policyascode setup --step value`; a step whose code is not in this version says so, and the panels only the hosted dashboard fills name `npx promptreports`. An empty panel is information, not a failure, and does not change the exit code. `ok` lines are fine, `warn` lines are worth a look, and a `FAIL` line (a version outside the pin, a policy that does not load) makes the exit code 1. The Claude Code hook gives the agent the same note about a section that is behind.
 
 ## sandbox
 
@@ -1055,6 +1094,8 @@ policyascode work focus [--days n] [--author who]   are the workers on the right
 policyascode work floor [--probe] [--lean] [--models a,b]    the tokens a session uses before its task
 policyascode work learn [--json]        the model learner: the cheapest model within the tolerance, for each class
 policyascode work context <log> [--json]   the context measures of one run, from its stream log
+policyascode work suggest [--days n] [--json]       the ways to raise output the record supports
+policyascode work tune [--json]                     one tick of the tuner: suggest, apply, keep or put back
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -1246,3 +1287,44 @@ policyascode work floor [--json]
 A headless assistant loads its instructions, skills and tool servers before it reads the task, so even a one word prompt uses tens of thousands of input tokens. `work floor --probe` sends the word `ok` as `claude -p --output-format json [--model m]` once for each model in `--models` (the assistant's default model when none is named) and stores, in `openspec/factory/floor.json`, the tokens it used before any work (new, read from the cache and written to the cache, added up as `floorTokens`), the output tokens, and the dollars the assistant reported, for each model. The probe is a real assistant call and costs a few cents; nothing runs it unless you pass `--probe`.
 
 Each entry is stored under the id of the worker setup it was measured on: the command, the permission mode and a hash of each of `CLAUDE.md`, `AGENTS.md`, `.mcp.json` and `.claude/settings.json` and `.claude/settings.local.json` that exist in the repo. Change one of them and the setup, and its id, change, so a floor is never shown for a setup it was not measured on. Measuring another model on the same setup adds to its entry. A probe that fails or reports no usage is stored as failed, never as zero tokens. `work floor` without `--probe` prints the floor stored for the current setup, or says there is none.
+
+### The dispatcher, the ways to raise output and the tuner
+
+**The dispatcher.** `work plan` and `work run` read `openspec/factory/runs.jsonl` and the suggestions below before they pick. The list is still the do-these-first list (what a task clears times the weight of its outcome and the rise of its date), and a launch critical task still goes first. Two things change the order among the rest. The first is cost: for each repo the dispatcher takes the dollars the reported runs there spent for each task they finished (failed and stopped runs spend money too, so they count in the spend) and divides it by the same figure for all repos. A task's score is divided by that factor, from 0.25 to 4, so the repo that is cheaper to clear comes first. A repo with fewer than two reported runs, or a record with no reported cost, has factor 1. The second is the open suggestions: while one aims at a cost measure (`cost-per-task`, `cost-per-pull-request` or `cost-per-outcome`), the factor counts twice. The task's rank in the factory record stays its place in the do-these-first list, so `work focus` still measures the workers against that list. Each pick says why in `work plan` and `--json`, and the same words are written to the run's line as `whyChosen`:
+
+```
+wp-2 1.1 [site]  add the import option (done when the test passes)
+    why: place 2 of the do-these-first list; it clears 1 task, score 1.00; site costs $1.00 a task to clear against 0.40 of the usual, cheaper; 1 higher ranked task passed over
+```
+
+**The ways to raise output.**
+
+```
+policyascode work suggest [--days n] [--json]
+```
+
+Reads the record (the last `--days` days, default the `factory` section's `window_days`) and lists what it supports, largest expected gain first, with the schema `policyascode-suggestions/v1` under `--json`. It needs three runs in the window and prints nothing it cannot support. Each suggestion has five fields:
+
+- `measure`: the measure it is meant to move, by its id in `work measures`.
+- `setting` and `also`: the setting it would change in POLICY.md, as a dotted path such as `work.workers`. A change in parallelism moves workers and batch size together, because a run starts the lesser of the two, so `also` lists the second move. Each move goes through the gate on its own.
+- `change`: the size, `from`, `to` and `delta`.
+- `bound`: the range from the `factory` section the change must stay inside (`source`, `min`, `max`), or, for a limit the package or a person owns, `person` with the reason.
+- `judge`: how it is judged, with the `measure`, the `direction` (`rise` or `fall`), the `kind` (`improve`: must move at least `minShift` the right way; `hold`: must not move the wrong way by more than `minShift`), `windowDays`, `minRuns` and the rule in words.
+
+The suggestions it makes today: more workers at once when tasks wait under an hour on the cap, at least 60% of pull requests pass their checks the first time and review is not slow (judged to hold tasks finished per worker hour); fewer when tasks wait 2 hours or more on the cap, or fewer than 40% pass their checks; a budget 10 minutes longer when a quarter of runs stop at the budget; 10 minutes shorter when 40% fail; and a higher pull request cap when tasks wait on it, which is only ever a proposal for a person.
+
+**The tuner.**
+
+```
+policyascode work tune [--json]
+```
+
+One tick, for a scheduler (cron, Task Scheduler or CI) to run as often as it likes: it is safe to run again before the window ends, and then only says it is waiting. The mode is `factory.tuner` in POLICY.md:
+
+- `off`: does nothing and writes nothing.
+- `suggest` (the default, and what a missing key means): picks the suggestion with the largest expected gain that the gate allows and writes it to `openspec/factory/tuning.jsonl` once a window. POLICY.md is not changed.
+- `apply`: does the same, then edits the number in the `work` section of POLICY.md (it adds a `work` section when there is none, and leaves one written inline alone), and logs `applied` with the measure before. Nothing else starts until the window ends. After `window_days` it reads the runs that ended since, compares the judged measure with the figure before and logs `kept`, or puts the old value back and logs `reverted`. With fewer runs after the change than the judge needs, or no figure before it, the change is not shown to help and is put back. It never puts back a value a person changed meanwhile, or one the range no longer allows; it logs `refused` and leaves the file alone.
+
+Every move goes through `reviewTunerChange`, and the tuner changes a setting only when that gate says `apply`. So it can change only `work.workers`, `work.budget_minutes` and `work.batch_size`, and only inside the `factory` ranges. A suggestion that leaves a range, or touches the pull request cap, the safe-task rules, the bans, a value weight, a launch flag, a needed-by date, the working hours, the cost ceiling, the repos or the `factory` section, is logged as `refused` with the proposal a person is asked to decide, once a window, whatever the mode. The tuner writes the working copy of POLICY.md and nothing else; it commits nothing and opens no pull request.
+
+The log has one line for each step, schema `policyascode-tuning/v1`: `at`, `step` (`suggested`, `applied`, `kept`, `reverted` or `refused`), `id` (the same on every line of one change), `suggestion`, `change` in words, `kept` (true only on the line that keeps a change), `note`, `mode`, `measure`, `moves` (`setting`, `from`, `to`), `windowDays`, and on an applied line `windowEndsAt`, `judge` and the figure `before`, and on a closing line the figure `after`. `plan page` reads the same file and shows each step in its tuning log.

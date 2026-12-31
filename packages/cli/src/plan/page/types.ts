@@ -77,6 +77,8 @@ export interface TuningEntry {
   change: string;
   kept: boolean;
   note: string;
+  /** The step of the tuner this line records: suggested, applied, kept, reverted or refused. Left out of a line written by hand. */
+  step?: string;
 }
 
 export interface FactoryData {
