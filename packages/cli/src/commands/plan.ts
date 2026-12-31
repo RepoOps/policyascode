@@ -1,5 +1,8 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parsePolicy } from '../parse/index.js';
+import { readFactory as readFactorySection, sourcesOn } from '../work/section.js';
 import { gitRoot } from '../hook/claude-code.js';
 import { guardLayout } from '../plan/page/guard.js';
 import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layout.js';
@@ -11,13 +14,15 @@ import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
-  sub: 'page' | 'verify' | 'restore' | 'layout' | 'value';
+  sub: 'page' | 'verify' | 'restore' | 'layout' | 'value' | 'build';
   /** page: where to write. Default openspec/master-plan.html. */
   out?: string;
   /** page: draw this file again with the installed renderer, from the file alone. */
   from?: string;
   /** layout: the flags of the layout actions. */
   layout?: import('./plan-layout.js').LayoutFlags;
+  /** build: what to read. Nothing is read from GitHub unless a repo, an org or --github is named. */
+  build?: { repos: string[]; org?: string; github: boolean; fetchers?: import('../plan/build/types.js').Fetchers; env?: Record<string, string | undefined>; today?: string };
   /** verify and restore: the file and, for restore, the folder. */
   args?: string[];
 }
@@ -52,6 +57,7 @@ export function savePage(root: string, rel: string, text: string, io: CommandOpt
 export async function planCommand(opts: PlanOptions): Promise<number> {
   const io = opts.io;
   if (opts.sub === 'verify' || opts.sub === 'restore') return verifyOrRestore(opts);
+  if (opts.sub === 'build') return buildCommand(opts);
   if (opts.sub === 'layout') return (await import('./plan-layout.js')).layoutCommand(opts);
   if (opts.from !== undefined) return refreshFile(opts);
   const root = planRoot(opts.cwd);
@@ -153,4 +159,59 @@ function valueProposals(opts: PlanOptions, root: string): number {
     io.err(`error: ${(e as Error).message}`);
     return 1;
   }
+}
+
+/** owner/name of the origin remote of the clone at `root`, or null. */
+function originRepo(root: string): string | null {
+  const r = spawnSync('git', ['-C', root, 'remote', 'get-url', 'origin'], { encoding: 'utf8', windowsHide: true });
+  if (r.status !== 0) return null;
+  const m = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/.exec(r.stdout);
+  return m?.[1] ?? null;
+}
+
+/**
+ * plan build: writes the proposals the repo's own files, its GitHub issues and pull requests and the telemetry sources turned on in
+ * POLICY.md add up to. The files are read here; GitHub is read through gh only for the repos named; a telemetry source is read only
+ * when the factory section lists it. Nothing it writes is accepted work, and no existing task line is touched.
+ */
+async function buildCommand(opts: PlanOptions): Promise<number> {
+  const io = opts.io;
+  const b = opts.build ?? { repos: [], github: false };
+  const root = planRoot(opts.cwd);
+  const file = opts.file ?? 'POLICY.md';
+  let fm: Record<string, unknown> = {};
+  try {
+    if (existsSync(join(root, file))) fm = parsePolicy(readFileSync(join(root, file), 'utf8'), file).frontMatter;
+  } catch {
+    io.err(`warning: ${file} could not be read, so no telemetry source is on`);
+  }
+  const sources = sourcesOn(readFactorySection(fm));
+  const { buildProposals, writeBuild } = await import('../plan/build/build.js');
+  const { realGh } = await import('../plan/build/gh.js');
+  const fetchers = b.fetchers ?? {};
+  let repos = [...b.repos];
+  for (const r of repos) if (!/^[\w.-]+\/[\w.-]+$/.test(r)) { io.err(`error: "${r}" is not owner/name`); return 1; }
+  if (b.org) {
+    if (!/^[\w.-]+$/.test(b.org)) { io.err(`error: "${b.org}" is not an organization name`); return 1; }
+    const list = (fetchers.gh ?? realGh).orgRepos(b.org);
+    if (!list) { io.err(`error: could not list the repos of ${b.org} with gh`); return 1; }
+    repos.push(...list);
+  }
+  if (b.github) {
+    const o = originRepo(root);
+    if (!o) { io.err('error: --github needs a clone whose origin is on GitHub'); return 1; }
+    repos.push(o);
+  }
+  repos = [...new Set(repos)];
+  const result = await buildProposals({
+    root, repos, sources, fetchers, env: b.env ?? process.env, today: b.today ?? new Date().toISOString().slice(0, 10), repoName: basename(root),
+  });
+  const w = writeBuild(root, result);
+  for (const n of result.notes) io.out(`note: ${n}`);
+  io.out(`sources on: ${sources.length ? sources.join(', ') : 'none'}${repos.length ? `; GitHub read for ${repos.join(', ')}` : '; GitHub not read'}`);
+  if (w.folder) io.out(`wrote ${w.folder}/tasks.md: ${result.proposals.length} proposal${result.proposals.length === 1 ? '' : 's'}, each with its source. Review them; delete the first line of the file to accept it.`);
+  else io.out('no new proposals.');
+  if (result.alreadyInPlan) io.out(`${result.alreadyInPlan} already in the plan, left alone.`);
+  if (w.intake !== 'none') io.out(`${w.intake === 'wrote' ? 'wrote' : 'kept'} openspec/factory/intake.json: ${result.lines.length} line${result.lines.length === 1 ? '' : 's'} for the factory dashboards.`);
+  return 0;
 }

@@ -60,6 +60,27 @@ export function parseMeasures(raw: string): Record<string, string> | null {
   return out;
 }
 
+/**
+ * intake.json, which `plan build` writes from the telemetry sources the user turned on: { schema, lines: [{ source, name, value, note }] }.
+ * Each line shows as a measure named "name (from source)", so the dashboard says where the figure came from. Pure on its text.
+ */
+export function parseIntake(raw: string): Record<string, string> | null {
+  let o: unknown;
+  try { o = JSON.parse(raw); } catch { return null; }
+  const rows = o && typeof o === 'object' ? (o as { lines?: unknown }).lines : null;
+  if (!Array.isArray(rows)) return null;
+  const out: Record<string, string> = {};
+  for (const r of rows as Record<string, unknown>[]) {
+    if (!r || typeof r.source !== 'string' || typeof r.name !== 'string' || typeof r.value !== 'string') continue;
+    out[`${r.name.slice(0, 100)} (from ${r.source.slice(0, 20)})`] = `${r.value.slice(0, 80)}${typeof r.note === 'string' && r.note ? ` (${r.note.slice(0, 100)})` : ''}`;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+function readIntake(path: string): Record<string, string> | null {
+  return existsSync(path) && statSync(path).isFile() ? parseIntake(readFileSync(path, 'utf8')) : null;
+}
+
 /** Reads openspec/factory under `root`. Reads files only. */
 export function readFactory(root: string): FactoryData {
   const dir = join(root, 'openspec', 'factory');
@@ -68,7 +89,9 @@ export function readFactory(root: string): FactoryData {
   const runs = runLines.map(parseRun);
   const tuning = tuneLines.map(parseTuning);
   const mpath = join(dir, 'measures.json');
-  const measures = existsSync(mpath) && statSync(mpath).isFile() ? parseMeasures(readFileSync(mpath, 'utf8')) : null;
+  const typed = existsSync(mpath) && statSync(mpath).isFile() ? parseMeasures(readFileSync(mpath, 'utf8')) : null;
+  const intake = readIntake(join(dir, 'intake.json'));
+  const measures = typed || intake ? { ...(typed ?? {}), ...(intake ?? {}) } : null;
   const good = runs.filter((r): r is FactoryRun => r !== null).sort((a, b) => a.at.localeCompare(b.at) || a.task.localeCompare(b.task) || a.worker.localeCompare(b.worker)).slice(-MAX_RUNS);
   const tune = tuning.filter((t): t is TuningEntry => t !== null).sort((a, b) => a.at.localeCompare(b.at) || a.change.localeCompare(b.change)).slice(-MAX_TUNING);
   return {
