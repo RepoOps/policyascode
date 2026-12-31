@@ -113,7 +113,7 @@ describe('the record file', () => {
     cleanup(dir);
   });
   it('reads a missing file as empty', () => {
-    expect(readRecords(join(tempDir(), 'none.jsonl'))).toEqual({ records: [], skipped: 0 });
+    expect(readRecords(join(tempDir(), 'none.jsonl'))).toEqual({ records: [], sessions: [], skipped: 0 });
   });
 });
 

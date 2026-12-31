@@ -59,6 +59,8 @@ export interface GithubChecks {
   openPrCount: (dir: string) => number | null;
   openPrNames: (dir: string, ref: string) => boolean | null;
   greenOnMain: (dir: string) => boolean | null;
+  /** For `work measures --compare`. */
+  mergedPulls?: typeof import('./github.js').mergedPulls;
   /** The pull request a worker branch opened, with its checks and reviews. Left out, the record has no pull request. */
   pullRequestFor?: (dir: string, branch: string) => PullRequestFacts | null;
 }

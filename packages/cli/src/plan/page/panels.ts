@@ -102,17 +102,24 @@ const forAPerson: Render = (d, s) => {
 
 const NO_FACTORY = 'No factory record yet. Workers write `openspec/factory/runs.jsonl`, one line per run; until a worker has run, this panel has nothing to show.';
 
+/** One line under the worker figures: what the recorded sessions add up to, kept out of those figures. */
+function sessionLine(d: PlanData): string {
+  const t = d.factory.sessionTotals;
+  if (!t) return '';
+  return `<p class="meta">Recorded sessions, not counted in the worker figures: ${n0(t.interactive)} interactive and ${n0(t.agents)} agent, ${n0(t.tokens)} tokens, ${t.costUsd === null ? 'no cost reported' : usd(t.costUsd)}.</p>`;
+}
+
 const factorySummary: Render = (d, s) => {
   const f = summarize(d.factory.runs, opt(s, 'window', 7));
-  if (!f) return empty(NO_FACTORY);
+  if (!f) return d.factory.sessionTotals ? sessionLine(d) : empty(NO_FACTORY);
   return `<div class="tiles">${[
     tile(n0(f.runs), 'worker runs', `Runs from ${f.windowFrom} to ${f.windowTo}, read from openspec/factory/runs.jsonl.`),
     tile(n0(f.finished), 'tasks finished'),
     tile(f.finishedPerWorkerHour === null ? 'none' : n1(f.finishedPerWorkerHour), 'tasks finished per worker hour', 'Finished runs over the hours all runs took.'),
-    tile(usd(f.costUsd), 'cost in the window', 'The costUsd of each run, added up.'),
+    tile(f.costedRuns ? usd(f.costUsd) : 'none', 'cost in the window', 'The costUsd of each run, added up.'),
     tile(f.costPerFinished === null ? 'none' : usd(f.costPerFinished), 'cost per task finished'),
     tile(`${n0(f.stopped)} and ${n0(f.failed)}`, 'runs stopped and failed'),
-  ].join('')}</div><p class="meta">Window: ${esc(f.windowFrom)} to ${esc(f.windowTo)}, UTC.${d.factory.skipped ? ` ${d.factory.skipped} line(s) of the record could not be read and were left out.` : ''}</p>`;
+  ].join('')}</div><p class="meta">Window: ${esc(f.windowFrom)} to ${esc(f.windowTo)}, UTC.${d.factory.skipped ? ` ${d.factory.skipped} line(s) of the record could not be read and were left out.` : ''}</p>${sessionLine(d)}`;
 };
 
 const factoryHours: Render = (d, s) => {
@@ -126,14 +133,26 @@ const factoryHours: Render = (d, s) => {
 <div class="legend">${parts.map(([n, m, c]) => `<span><i style="background:${c}"></i>${esc(n)} ${pct(m)}%</span>`).join('')}</div>`;
 };
 
+/** The newest sessions with a source label, in their own table so they are never read as worker runs. */
+function sessionTable(d: PlanData, s: PanelSetting): string {
+  const list = d.factory.sessions ?? [];
+  if (!list.length) return '';
+  const rows = list.slice(-opt(s, 'top', 15)).reverse().map((r) => [
+    { head: 'when', v: Date.parse(r.at), html: when(r.at) }, { head: 'source', html: `<span class="chip">${esc(r.source)}</span>` }, { head: 'repo', html: esc(r.repo) },
+    { head: 'task', html: esc(r.task) }, { head: 'result', html: esc(r.result) }, { head: 'minutes', v: r.minutes, html: n0(r.minutes) },
+    { head: 'tokens', v: r.tokens ?? 0, html: r.tokens === null ? '' : n0(r.tokens) }, { head: 'cost', v: r.costUsd ?? 0, html: r.costUsd === null ? '' : usd(r.costUsd) },
+  ] as Col[]);
+  return `<h4>Sessions and their agents</h4>${rawTable(['When', 'Source', 'Repo', 'Task', 'Result', 'Minutes', 'Tokens', 'Cost'], rows, 'factory-sessions')}`;
+}
+
 const factoryRuns: Render = (d, s) => {
-  if (!d.factory.runs.length) return empty(NO_FACTORY);
+  if (!d.factory.runs.length) return sessionTable(d, s) || empty(NO_FACTORY);
   const rows = d.factory.runs.slice(-opt(s, 'top', 15)).reverse().map((r) => [
     { head: 'when', v: Date.parse(r.at), html: when(r.at) }, { head: 'worker', html: esc(r.worker) }, { head: 'repo', html: esc(r.repo) },
     { head: 'task', html: esc(r.task) }, { head: 'outcome', html: `<span class="chip">${r.outcome}</span>` },
-    { head: 'minutes', v: r.minutes, html: n0(r.minutes) }, { head: 'cost', v: r.costUsd, html: usd(r.costUsd) },
+    { head: 'minutes', v: r.minutes, html: n0(r.minutes) }, { head: 'cost', v: r.costUsd, html: r.costUnknown ? 'not reported' : usd(r.costUsd) },
   ] as Col[]);
-  return tbl(s, ['When', 'Worker', 'Repo', 'Task', 'Outcome', 'Minutes', 'Cost'], rows, 'factory-runs');
+  return `${tbl(s, ['When', 'Worker', 'Repo', 'Task', 'Outcome', 'Minutes', 'Cost'], rows, 'factory-runs')}${sessionTable(d, s)}`;
 };
 
 const factoryMeasures: Render = (d, s) => {

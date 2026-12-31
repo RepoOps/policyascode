@@ -51,8 +51,60 @@ export interface RouteNote {
   source: 'floor' | 'route' | 'default' | 'assistant' | 'learned' | 'explore';
 }
 
+/** Who did the work of a line: a worker the factory started, a person's interactive session, or an agent (a subagent or a headless run). */
+export type RunKind = 'worker' | 'interactive' | 'agent';
+
+export const SESSION_SCHEMA = 'policyascode-factory-session/v1';
+
+export interface SessionPullRequest {
+  number: number;
+  url: string;
+  /** owner/name, or '' when not known. */
+  repo: string;
+}
+
+/**
+ * One assistant session or subagent that a person turned recording on for (work/session-record.ts). It sits in the same file as the
+ * worker runs under its own schema, and readRecords returns it apart, so no worker measure ever counts it. A version that does not know
+ * the schema skips the line.
+ */
+export interface SessionRecord {
+  schema: typeof SESSION_SCHEMA;
+  /** assistant:session, or assistant:session:agent. A later line with the same id replaces an earlier one. */
+  runId: string;
+  kind: 'interactive' | 'agent';
+  assistant: 'claude-code' | 'droid';
+  user: string;
+  organization: string | null;
+  sessionId: string;
+  parentSessionId: string | null;
+  agentId: string | null;
+  agentType: string | null;
+  model: string | null;
+  tokens: TokenCounts | null;
+  /** Model responses. */
+  turns: number | null;
+  startedAt: string;
+  endedAt: string;
+  /** Wall clock from the first to the last line of the session, idle time included. */
+  durationMs: number;
+  repo: string;
+  branch: string;
+  taskRefs: string[];
+  pullRequests: SessionPullRequest[];
+  /** pull-request when one is linked, unfinished for a subagent the assistant says did not finish, else ended. Whether the work was good is not known. */
+  result: 'pull-request' | 'ended' | 'unfinished';
+  /** Dollars, or null. Never guessed. */
+  costUsd: number | null;
+  /** assistant: the assistant reported it (a session figure includes its subagents). price: a configured price times the tokens. */
+  costSource: 'assistant' | 'price' | null;
+  factoryCredits?: number;
+}
+
 export interface RunRecord {
   schema: typeof RECORD_SCHEMA;
+  /** Left out of a line written before sessions were recorded: it is a worker run. */
+  kind?: 'worker';
   /** One id per run. A later line with the same runId replaces an earlier one when the record is read, so a run can be updated by appending. */
   runId: string;
   taskRef: string;
@@ -171,7 +223,7 @@ export function parseClaudeOutput(text: string): UsageFacts {
 }
 
 /** Appends one line. The line is written in one call to a file opened for append, so two workers finishing together do not mix their lines. A torn last line is closed first. */
-export function appendRecord(file: string, rec: RunRecord): void {
+export function appendRecord(file: string, rec: RunRecord | SessionRecord): void {
   mkdirSync(dirname(file), { recursive: true });
   let prefix = '';
   if (existsSync(file)) {
@@ -191,15 +243,19 @@ export function appendRecord(file: string, rec: RunRecord): void {
 }
 
 export interface ReadResult {
+  /** Worker runs only. Every worker measure reads these. */
   records: RunRecord[];
+  /** Interactive sessions and their agents, kept apart. */
+  sessions: SessionRecord[];
   /** Lines that were not read: blank lines are not counted, a line that is not JSON, not a run record or from a newer schema is. */
   skipped: number;
 }
 
 /** Reads the record, one line at a time, and keeps going past a bad line. Where two lines share a runId the later one wins. */
 export function readRecords(file: string): ReadResult {
-  if (!existsSync(file)) return { records: [], skipped: 0 };
+  if (!existsSync(file)) return { records: [], sessions: [], skipped: 0 };
   const byId = new Map<string, RunRecord>();
+  const sessions = new Map<string, SessionRecord>();
   let skipped = 0;
   for (const raw of readFileSync(file, 'utf8').split('\n')) {
     const line = raw.trim();
@@ -211,18 +267,67 @@ export function readRecords(file: string): ReadResult {
       skipped++;
       continue;
     }
-    const rec = coerce(v);
+    const session = coerceSession(v);
+    if (session) {
+      sessions.set(session.runId, session);
+      continue;
+    }
+    const rec = coerceRun(v);
     if (!rec) {
       skipped++;
       continue;
     }
     byId.set(rec.runId, rec);
   }
-  return { records: [...byId.values()], skipped };
+  return { records: [...byId.values()], sessions: [...sessions.values()], skipped };
+}
+
+/** A session line of this schema version, or null. */
+export function coerceSession(v: unknown): SessionRecord | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  if (r.schema !== SESSION_SCHEMA) return null;
+  const runId = str(r.runId);
+  const sessionId = str(r.sessionId);
+  const startedAt = str(r.startedAt);
+  const endedAt = str(r.endedAt);
+  if (!runId || !sessionId || !startedAt || !endedAt || Number.isNaN(Date.parse(startedAt)) || Number.isNaN(Date.parse(endedAt))) return null;
+  const t = r.tokens && typeof r.tokens === 'object' ? (r.tokens as Record<string, unknown>) : null;
+  return {
+    schema: SESSION_SCHEMA,
+    runId,
+    kind: r.kind === 'agent' ? 'agent' : 'interactive',
+    assistant: r.assistant === 'droid' ? 'droid' : 'claude-code',
+    user: str(r.user) ?? '',
+    organization: str(r.organization),
+    sessionId,
+    parentSessionId: str(r.parentSessionId),
+    agentId: str(r.agentId),
+    agentType: str(r.agentType),
+    model: str(r.model),
+    tokens: t ? { new: num(t.new) ?? 0, cached: num(t.cached) ?? 0, cacheWritten: num(t.cacheWritten) ?? 0, output: num(t.output) ?? 0 } : null,
+    turns: num(r.turns),
+    startedAt,
+    endedAt,
+    durationMs: num(r.durationMs) ?? Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)),
+    repo: str(r.repo) ?? '',
+    branch: str(r.branch) ?? '',
+    taskRefs: Array.isArray(r.taskRefs) ? r.taskRefs.filter((x): x is string => typeof x === 'string') : [],
+    pullRequests: Array.isArray(r.pullRequests)
+      ? r.pullRequests.flatMap((p: unknown) => {
+          const q = p && typeof p === 'object' ? (p as Record<string, unknown>) : null;
+          return q && num(q.number) !== null ? [{ number: q.number as number, url: str(q.url) ?? '', repo: str(q.repo) ?? '' }] : [];
+        })
+      : [],
+    result: r.result === 'pull-request' || r.result === 'unfinished' ? r.result : 'ended',
+    costUsd: num(r.costUsd),
+    costSource: r.costSource === 'assistant' || r.costSource === 'price' ? r.costSource : null,
+    ...(num(r.factoryCredits) === null ? {} : { factoryCredits: num(r.factoryCredits)! }),
+  };
 }
 
 /** Accepts a line of this schema version or an earlier one, and fills fields an earlier version did not have. Anything else is null. */
-function coerce(v: unknown): RunRecord | null {
+export function coerceRun(v: unknown): RunRecord | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
   const m = typeof r.schema === 'string' ? /^policyascode-factory-run\/v(\d+)$/.exec(r.schema) : null;
@@ -238,6 +343,7 @@ function coerce(v: unknown): RunRecord | null {
   const mach = r.machine && typeof r.machine === 'object' ? (r.machine as Record<string, unknown>) : null;
   return {
     schema: RECORD_SCHEMA,
+    ...(r.kind === 'worker' ? { kind: 'worker' as const } : {}),
     runId: str(r.runId) ?? `${taskRef}@${startedAt}`,
     taskRef,
     outcomeRef: str(r.outcomeRef),
@@ -334,6 +440,7 @@ export function buildRecord(f: RunFacts): RunRecord {
   const reviewWait = f.pr?.createdAt && f.pr.mergedAt ? Date.parse(f.pr.mergedAt) - Date.parse(f.pr.createdAt) : null;
   return {
     schema: RECORD_SCHEMA,
+    kind: 'worker',
     runId: f.runId,
     taskRef: f.taskRef,
     outcomeRef: f.outcomeRef ?? null,

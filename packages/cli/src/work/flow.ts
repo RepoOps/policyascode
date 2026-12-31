@@ -95,7 +95,7 @@ export interface FlowReport {
   noEffectPlans: string[];
 }
 
-const median = (xs: number[]): number | null => {
+export const median = (xs: number[]): number | null => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;

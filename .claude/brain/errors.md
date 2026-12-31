@@ -19,3 +19,11 @@ What broke, the fix, and the check that keeps it fixed. One entry per problem, n
   program runs, by design (`docs/guides/claude-code.md`, "Shell commands are read best effort").
 - Fix: write "publish to npm" in prose, or write the file with the Write tool.
 - Check: none. It is a false match, and the rule is right to stay broad.
+
+## The plan page did not show the runs `work` wrote, and `plan page --out` failed with an absolute path
+
+- What broke: found on 2026-12-31. The page's factory reader took only a short `{at, worker, outcome, minutes}` line, so every
+  line `work` appended to `openspec/factory/runs.jsonl` was counted as unreadable and no run panel showed it. Apart from that,
+  `savePage` used `join(root, rel)`, which turns an absolute `--out` into `C:\repo\C:\...` on Windows.
+- Fix: the reader takes the lines `work` writes as well (`plan/page/factory.ts`), and `savePage` uses `resolve`.
+- Check: `npx vitest run test/session-record.test.ts` (the `plan page --out` case) and the page cases in it.

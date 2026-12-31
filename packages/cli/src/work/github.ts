@@ -24,6 +24,20 @@ export function openPrCount(dir: string): number | null {
   return rows ? rows.length : null;
 }
 
+export interface MergedPull {
+  number: number;
+  createdAt: string;
+  mergedAt: string;
+}
+
+/** The most merged pull requests one read asks for. A period with this many may be short of some. */
+export const MERGED_LIMIT = 1000;
+
+/** The pull requests of the repo at `dir` merged on or after `since` (YYYY-MM-DD). */
+export function mergedPulls(dir: string, since: string): MergedPull[] | null {
+  return json<MergedPull[]>(gh(dir, ['pr', 'list', '--state', 'merged', '--search', `merged:>=${since}`, '--limit', String(MERGED_LIMIT), '--json', 'number,createdAt,mergedAt']));
+}
+
 /** Whether an open pull request's title starts with the task, for example "wp-1 2.3:". */
 export function openPrNames(dir: string, ref: string): boolean | null {
   const rows = json<{ title: string }[]>(gh(dir, ['pr', 'list', '--state', 'open', '--search', `${ref} in:title`, '--limit', '30', '--json', 'title']));

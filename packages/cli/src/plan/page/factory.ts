@@ -1,12 +1,16 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { coerceRun, coerceSession, type RunRecord, type SessionRecord } from '../../work/record.js';
+import { sessionTotals } from '../../work/session-record.js';
 import { parsePolicy } from '../../parse/index.js';
 import { readFactory as readFactorySection } from '../../work/section.js';
-import type { FactoryData, FactoryRun, LearnerMove, TuningEntry } from './types.js';
+import type { FactoryData, FactoryRun, LearnerMove, PageSession, TuningEntry } from './types.js';
 
 // The factory record a person or a worker keeps in openspec/factory/: runs.jsonl (one line per worker run), measures.json (named
 // figures) and tuning.jsonl (changes a tuner suggested and whether they were kept). All three are optional. A missing record is
 // an empty panel that says so; nothing is invented.
+//
+// runs.jsonl also holds the lines `work` writes (work/record.ts) and the session lines a person turned on (work/session-record.ts).
 //
 // runs.jsonl line:   {"at":"2026-12-30T10:00:00Z","worker":"w1","repo":"app","task":"wp-1 2.3","outcome":"finished","minutes":42,"costUsd":2.4}
 // tuning.jsonl line (the tuner also writes step, id, moves and the measures before and after): {"at":"2026-12-30T10:00:00Z","change":"raise workers from 3 to 4","kept":true,"note":"cap not reached"}
@@ -34,6 +38,48 @@ export function parseRun(line: string): FactoryRun | null {
   const costUsd = r.costUsd === undefined ? 0 : num(r.costUsd);
   if (!isTime(r.at) || typeof r.outcome !== 'string' || !OUTCOMES.has(r.outcome) || minutes === null || costUsd === null) return null;
   return { at: new Date(r.at).toISOString(), worker: text(r.worker, 40), repo: text(r.repo, 80), task: text(r.task, 80), outcome: r.outcome as FactoryRun['outcome'], minutes, costUsd, ...(r.sample === true ? { sample: true as const } : {}) };
+}
+
+/** A line `work` wrote, as the page's run. Pure. */
+function fromRecord(r: RunRecord): FactoryRun {
+  return {
+    at: r.endedAt,
+    worker: r.adapter ?? r.vendor,
+    repo: r.repo.slice(0, 80),
+    task: r.taskRef.slice(0, 80),
+    outcome: r.outcome === 'merged' || r.outcome === 'open' ? 'finished' : r.outcome === 'stopped-at-budget' ? 'stopped' : 'failed',
+    minutes: Math.max(0, Date.parse(r.endedAt) - Date.parse(r.startedAt)) / 60_000,
+    costUsd: r.costUsd ?? 0,
+    ...(r.costUsd === null ? { costUnknown: true as const } : {}),
+  };
+}
+
+const pageSession = (s: SessionRecord): PageSession => ({
+  at: s.endedAt,
+  source: `${s.kind}, ${s.assistant}`,
+  repo: s.repo.slice(0, 80),
+  task: s.taskRefs.join(', ').slice(0, 120),
+  result: `${s.result}${s.pullRequests.map((p) => ` #${p.number}`).join('')}`.slice(0, 120),
+  minutes: s.durationMs / 60_000,
+  tokens: s.tokens ? s.tokens.new + s.tokens.cached + s.tokens.cacheWritten + s.tokens.output : null,
+  costUsd: s.costUsd,
+});
+
+/** The runs and the sessions of the record. A later line with the same id replaces an earlier one. */
+function readLines(raw: readonly string[]): { runs: (FactoryRun | null)[]; sessions: SessionRecord[] } {
+  const typed: (FactoryRun | null)[] = [];
+  const recorded = new Map<string, FactoryRun>();
+  const sessions = new Map<string, SessionRecord>();
+  for (const line of raw) {
+    let o: unknown;
+    try { o = JSON.parse(line); } catch { typed.push(null); continue; }
+    const s = coerceSession(o);
+    if (s) { sessions.set(s.runId, s); continue; }
+    const r = coerceRun(o);
+    if (r) recorded.set(r.runId, fromRecord(r));
+    else typed.push(parseRun(line));
+  }
+  return { runs: [...typed, ...recorded.values()], sessions: [...sessions.values()] };
 }
 
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -165,7 +211,8 @@ export function readFactory(root: string): FactoryData {
   const dir = join(root, 'openspec', 'factory');
   const runLines = lines(join(dir, 'runs.jsonl'));
   const tuneLines = lines(join(dir, 'tuning.jsonl'));
-  const runs = runLines.map(parseRun);
+  const { runs, sessions: all } = readLines(runLines);
+  const sessions = all.sort((a, b) => a.endedAt.localeCompare(b.endedAt) || a.runId.localeCompare(b.runId));
   const tuning = tuneLines.map(parseTuning);
   const mpath = join(dir, 'measures.json');
   const typed = existsSync(mpath) && statSync(mpath).isFile() ? parseMeasures(readFileSync(mpath, 'utf8')) : null;
@@ -184,6 +231,7 @@ export function readFactory(root: string): FactoryData {
   return {
     present: runLines.length + tuneLines.length > 0 || measures !== null || learner.length > 0,
     runs: good,
+    ...(sessions.length ? { sessions: sessions.slice(-MAX_RUNS).map(pageSession), sessionTotals: sessionTotals(sessions) } : {}),
     skipped: runs.filter((r) => r === null).length + tuning.filter((t) => t === null).length,
     measures: measures && Object.keys(measures).length ? measures : null,
     tuning: tune,
@@ -202,6 +250,8 @@ export interface FactorySummary {
   failed: number;
   workerHours: number;
   costUsd: number;
+  /** Runs in the window whose cost is a reading. */
+  costedRuns: number;
   finishedPerWorkerHour: number | null;
   costPerFinished: number | null;
   /** Worker minutes by outcome. */
@@ -219,14 +269,16 @@ export function summarize(runs: readonly FactoryRun[], days = 7): FactorySummary
   let cost = 0;
   for (const r of inside) { minutes[r.outcome] += r.minutes; cost += r.costUsd; }
   const finished = inside.filter((r) => r.outcome === 'finished').length;
+  const known = inside.filter((r) => !r.costUnknown);
+  const knownFinished = known.filter((r) => r.outcome === 'finished').length;
   const workerHours = (minutes.finished + minutes.stopped + minutes.failed) / 60;
   return {
     windowFrom, windowTo, runs: inside.length, finished,
     stopped: inside.filter((r) => r.outcome === 'stopped').length,
     failed: inside.filter((r) => r.outcome === 'failed').length,
-    workerHours, costUsd: cost,
+    workerHours, costUsd: cost, costedRuns: known.length,
     finishedPerWorkerHour: workerHours > 0 ? finished / workerHours : null,
-    costPerFinished: finished > 0 ? cost / finished : null,
+    costPerFinished: knownFinished > 0 ? known.reduce((a, r) => a + r.costUsd, 0) / knownFinished : null,
     minutes,
   };
 }
