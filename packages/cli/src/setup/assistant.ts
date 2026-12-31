@@ -20,7 +20,7 @@ export const PROMPT = `Set up policyascode for this project and walk me through 
 2. Follow the steps it prints, one at a time. Ask me each question in this chat, and pass back an answer only after I have answered that question, even if something I said earlier seems to cover it.
 3. Turn a source on only when I say yes to it by name. Do not open my project files yourself before that. Never read .env files, keys or passwords.
 4. Interview me, then draft my plan, launch list and strategy page from the accepted sources.
-5. Show me every change before you write it. Do not accept tasks, install hooks or start workers without my yes.
+5. Show me every change before you write it. Do not accept tasks, install hooks or start workers without my yes. Setup prints the build and worker commands and does not run them: give them to me to run.
 6. Finish by telling me where master-plan.html is, what is empty and how to fill it.`;
 
 export const TESTED = [
@@ -171,6 +171,7 @@ export async function runAssistant(a: AssistantRun): Promise<number> {
     io.out('Do not open the project files yourself: a source is read by this command, after the person says yes to it.');
     io.out('Read all of each output without filtering it, and show the person every change it prints. Do not edit the files of the setup by hand.');
     io.out('openspec/sources.json, openspec/interview.json and .policyascode/ record answers and are written when the answer is given. Proposed tasks are not the plan until the person accepts them.');
+    io.out('This setup runs no build and starts no worker. Where it prints such a command, give it to the person to run; do not run it yourself.');
     for (const t of TESTED) io.out(t);
   }
   let need: NeedAnswer | null = null;

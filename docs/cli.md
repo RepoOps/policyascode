@@ -859,12 +859,12 @@ The guided setup. It has eleven steps, in this order:
 | Step | What it does | Built |
 |---|---|---|
 | 1 `look` | Finds the repo, the GitHub sign in and permission, any POLICY.md and `openspec/`. Writes nothing. | yes |
-| 2 `rules` | Writes POLICY.md from the repo (the code of `init`), then the agent files (the code of `build`). An existing POLICY.md is left as it is. | yes |
+| 2 `rules` | Writes POLICY.md from the repo (the code of `init`), then the agent files (the code of `build`) after a yes at a terminal; an [unattended](#unattended-setup) setup prints the command. An existing POLICY.md is left as it is. | yes |
 | 3 `level` | The first run choice: `1` rules only, `2` rules and plan, or `3` rules, plan and orchestration, and for orchestration `machine` or `organization` (with the coordination repo as `owner/name`). It shows the change and writes the `orchestration` section of POLICY.md ([the spec](spec.md#the-orchestration-section)); for orchestration it also writes a `work` section of at most 3 workers, fewer on a small machine, when the file has none. Rules only skips the `plan` and `page` steps. A second run finds the section and changes nothing; `--step level` asks again. | yes |
 | 4 `roles` | Makes the person who runs it the team owner, holding all six roles, when the file has none (it checks that person has admin on the repo, and refuses otherwise), prints who holds each role, and offers each member of the repo who holds none the roles their GitHub permission allows (`write` for the six roles, `admin` for the team owner), through `roles assign`. A member with `triage` or less is named and offered nothing. | yes |
 | 5 `plan` | Adopts the plan in `openspec/changes`. With none, runs the [source review](#sources): lists what is there by name, all off, and after your yes reads the sources you turned on and writes proposals, each naming its source. A connector you turn on is also written to the `factory` section after showing the change. It accepts none: they stay behind the marker line until you delete it (or answer `plan.accept`), so the step is skipped until the plan has an accepted task. `--step plan` opens the review again. | yes |
 | 6 `value` | For each outcome an open task names, asks a weight from 1 to 5 (a blank answer leaves it unweighed and only a proposal), whether it is launch critical, and then the tasks needed by a date. Writes `openspec/value.json` after showing the change. A weight, a flag and a date are a person's call: nothing here fills one in for you. | yes |
-| 7 `workers` | Only at the orchestration level of the `level` step. Reads this machine's cores and memory, asks the ceiling (up to 3, the trial limit; lower it if you like), and sets the worker count under it from what the machine can carry. Then the time budget, the pull request cap (1 to 6, never raised), extra risky words (the safe task rules and the bans are printed; a file adds to them and never removes one), the providers allowed (`anthropic` only by default), a routing table (an ordinary model, a floor model for high risk and a model for low risk; the defaults are the assistant's own short names `sonnet`, `opus` and `haiku`) and the context limits. Writes the `work` and `models` sections (the context limits are `models.context`) after showing the change, and records the ceiling in `orchestration.max_workers` when the first run choice wrote that section. Then, only when you say yes (it is off with `--yes`), sends one word to the assistant on the low risk model, which costs a few cents, and stores the fixed floor in `openspec/factory/floor.json` (`work floor --probe`). | yes |
+| 7 `workers` | Only at the orchestration level of the `level` step. Reads this machine's cores and memory, asks the ceiling (up to 3, the trial limit; lower it if you like), and sets the worker count under it from what the machine can carry. Then the time budget, the pull request cap (1 to 6, never raised), extra risky words (the safe task rules and the bans are printed; a file adds to them and never removes one), the providers allowed (`anthropic` only by default), a routing table (an ordinary model, a floor model for high risk and a model for low risk; the defaults are the assistant's own short names `sonnet`, `opus` and `haiku`) and the context limits. Writes the `work` and `models` sections (the context limits are `models.context`) after showing the change, and records the ceiling in `orchestration.max_workers` when the first run choice wrote that section. Then, only when you say yes at a terminal (an [unattended](#unattended-setup) setup prints the command), sends one word to the assistant on the low risk model, which costs a few cents, and stores the fixed floor in `openspec/factory/floor.json` (`work floor --probe`). | yes |
 | 8 `factory` | Only at the orchestration level. Creates the empty run record `openspec/factory/runs.jsonl` and `openspec/factory/measures.json` (each measure with its current figure, `no data` until workers run, and the share of the open list a worker can take alone from the plan), and sets the tuner of the `factory` section to `suggest`. A tuner you set to `apply` is left as it is. Shows every change before writing. | yes |
 | 9 `costs` | Asks each vendor's monthly bill as typed (`Claude 400, GitHub 500`) and writes `openspec/costs.json`, marked `source: typed`, `checked: false` and `approximate: true` on the file and on every vendor. Nothing is checked against a bill. No key is asked for: text that looks like a key or a token is refused, and a blank answer leaves the costs for the hosted keys of `npx promptreports` (the step is then skipped). The master plan page reads the file into its data block. | yes |
 | 10 `page` | Writes `master-plan.html` (the code of `plan page`) and offers to open it. | yes |
@@ -884,18 +884,34 @@ scope: the folder, except the hook timings under `~/.policyascode`, which you ar
 In a repository with `.factory/`, the `rules` step also says what Droid enforces and offers the
 droid target (`rules.droid`).
 
+### Unattended setup
+
+A setup is unattended when it runs with `--yes`, with an answers file, with `--assistant` or with
+no terminal. It runs no build and starts no assistant and no worker. In their place it prints the
+command, says it was not run, and records the step as not done, so the next run comes back to it:
+
+| What | Command it prints |
+|---|---|
+| The agent files (`rules`) | `npx policyascode build` |
+| The Factory Droid files (`rules`, in a repository with `.factory/`) | `npx policyascode build --target <names>`, with droid among the names |
+| The fixed floor (`workers`) | `npx policyascode work floor --probe --models <model>` |
+| Workers (`next`, at the orchestration level) | `npx policyascode work up` |
+
+The printed command also carries `--file`, `--cwd`, `--no-config` and `--no-target-packages` when
+the run needs them. No option or answer turns this off.
+
 **No terminal.** `--yes` takes the default for every question. `--answers <file>` is a JSON file that gives the rest and implies `--yes`; a key it leaves out takes its default. Keys are the ones the steps ask, written dotted or nested:
 
 ```json
 {
-  "rules": { "write": true, "build": true },
+  "rules": { "write": true },
   "roles": { "assign": { "jo": "approver" }, "pull_request": false },
   "page": { "open": false },
   "costs": { "run": false }
 }
 ```
 
-The keys are `example.open` (open the [example](#example) before the first question; false with `--yes`), `<step>.run` (go ahead with the step), `rules.write`, `rules.build`, `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `interview.<question>`, `interview.write_tasks` and `interview.write_weights` (both false), `draft.consent` (false), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (false with `--yes`), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
+The keys are `example.open` (open the [example](#example) before the first question; false with `--yes`), `<step>.run` (go ahead with the step), `rules.write`, `rules.build` and `rules.droid` (asked at a terminal only), `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes at a terminal. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `interview.<question>`, `interview.write_tasks` and `interview.write_weights` (both false), `draft.consent` (false), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (asked at a terminal only), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
 
 ### Setup with your assistant
 
@@ -908,8 +924,8 @@ policyascode setup --assistant --answer sources.on="README.md; add bookly.exampl
 Paste the prompt into your coding assistant in the project folder. Each run of
 `setup --assistant` does what it can, prints one question for the person and stops. An answer
 counts only for the question just asked. A source turns on only when it is named (there is no
-"all"), each change to a file is shown before its yes, and writing the agent files (which adds the
-hook) is its own question. The launch tasks and the weights made from the interview are shown and
+"all"), each change to a file is shown before its yes. The agent files (which add the hook) are shown,
+and you run the printed `build` command yourself ([unattended setup](#unattended-setup)). The launch tasks and the weights made from the interview are shown and
 asked about too. Nothing takes a default on its own, except going on to the next step.
 
 The package keeps the answers in `.policyascode/assistant.json`. At the start of each run it checks

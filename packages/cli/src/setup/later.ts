@@ -14,11 +14,12 @@ import { unsafeReason } from '../work/select.js';
 import { FLOOR_PATH, readFloor } from '../work/floor.js';
 import { loadValue, MAX_WEIGHT, MIN_WEIGHT, proposeValue, VALUE_SCHEMA, type ValueFile } from '../work/value.js';
 import type { Ctx, Outcome } from './ctx.js';
-import { setSections, showChange } from './diff.js';
+import { notRun, setSections, showChange } from './diff.js';
 
 // The later steps of the guided setup: value, workers, factory record and costs (wp-201 35.4 to 35.6). Each shows what it will write
 // before it writes it, asks every question through the prompter, writes only its own part, and changes nothing on a second run.
-// None of them makes a network call. The workers step can start the assistant for the one word floor probe, and only when asked.
+// None of them makes a network call. The workers step can start the assistant for the one word floor probe, and only
+// after a person at a terminal says yes.
 
 const isMap = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -287,7 +288,11 @@ export async function workersStep(c: Ctx): Promise<Outcome> {
     c.io.out(`The fixed floor is already measured: ${have.floorTokens} tokens on ${lowModel}.`);
     return 'done';
   }
-  const probe = await prompter.confirm('workers.probe', `Measure the fixed floor now? It sends one word to the assistant on ${lowModel}, a real call that costs a few cents.`, !c.opts.nonInteractive);
+  if (!c.attended) {
+    notRun(c, 'an unattended setup starts no assistant, so the fixed floor was not measured.', `work floor --probe --models ${lowModel}`);
+    return 'skipped';
+  }
+  const probe = await prompter.confirm('workers.probe', `Measure the fixed floor now? It sends one word to the assistant on ${lowModel}, a real call that costs a few cents.`, true);
   if (!probe) {
     c.io.out(`Not measured. Later: policyascode work floor --probe --models ${lowModel}`);
     return 'done';

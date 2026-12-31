@@ -75,8 +75,10 @@ Commands:
               step shows what it will write first, can be skipped and run again, and writes only its
               own part. It remembers where it stopped in .policyascode/setup.json. --step <name> runs
               one step. --yes takes every default and --answers <file> (JSON, keys such as
-              rules.write) gives the rest, with no terminal. Offline: it sends nothing, and the one
-              word floor probe in the workers step starts the assistant only when you say yes. The plan
+              rules.write) gives the rest, with no terminal. Offline: it sends nothing. The build of the
+              agent files, the one word floor probe and the start of workers happen only after a person
+              at a terminal says yes; with --yes, --answers, --assistant or no terminal, setup prints
+              those commands for you to run. The plan
               step asks which sources may be read, six interview questions and whether your assistant
               may draft. --assistant lets your coding assistant walk the setup in chat, one question
               at a time (--answer <key>=<value>); --prompt prints the text to paste into it.

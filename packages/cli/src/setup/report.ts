@@ -26,7 +26,7 @@ export function stepReports(cwd: string, file?: string): StepReport[] {
   return STEPS.map((step): StepReport => {
     const recorded: StepState | undefined = state[step.id];
     if (recorded === 'done') return { step, status: 'done', note: '' };
-    if (recorded === 'skipped') return { step, status: 'skipped', note: step.available ? 'you skipped it' : NOT_AVAILABLE };
+    if (recorded === 'skipped') return { step, status: 'skipped', note: step.available ? 'not done' : NOT_AVAILABLE };
     if (step.id !== 'look' && step.id !== 'next' && detectDone(cwd, step.id, file)) return { step, status: 'done', note: 'already in the repo' };
     return { step, status: 'not started', note: step.available ? '' : NOT_AVAILABLE };
   });

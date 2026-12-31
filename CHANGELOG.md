@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- An unattended `setup` (`--yes`, an answers file, `--assistant` or no terminal) prints the build, floor probe and worker commands for a person to run, instead of running them, says they were not run and records the step as not done. A person at a terminal is asked as before. See [unattended setup](docs/cli.md#unattended-setup).
+
 ### Fixed
 
 - A worker could create a repository to open its pull request: in the first live Droid worker run, whose origin was a local folder, it created a public one on GitHub. Workers are now told never to create or fork a repository, change a remote or push anywhere but origin, and Droid and Claude Code workers are started with those commands blocked. On Windows, an assistant argument with a space or a bracket is now quoted.

@@ -60,7 +60,6 @@ const SAID: Record<string, string> = {
   'plan.accept': 'no',
   'level.choice': '2',
   'rules.write': 'yes',
-  'rules.build': 'yes',
   'interview.write_tasks': 'yes',
   'interview.write_weights': 'yes',
   'page.write': 'yes',
@@ -100,7 +99,10 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(read(x.root, STRATEGY_PATH)).toContain('Small salons first');
     const page = read(x.root, 'openspec/master-plan.html');
     for (const want of ['What this plan is built from', 'Launch, priorities and who does what', 'The first paying shop', 'not filled in', 'Strategy and horizons', 'Horizon 3: Later', 'Bill from Host']) expect(page).toContain(want);
-    expect(existsSync(join(x.root, '.claude/settings.json'))).toBe(true);
+    // the agent files and the workers are the person's to run: the setup prints the command and asks nothing
+    expect(existsSync(join(x.root, '.claude/settings.json'))).toBe(false);
+    expect(r.asked).not.toContain('rules.build');
+    expect(r.asked).not.toContain('workers.probe');
     expect(read(x.root, REQUEST_PATH)).toContain(HOSTILE);
     expect(read(x.root, '.policyascode/draft/.gitignore')).toBe('*\n');
     // one more run reads what is on again and offers nothing twice, its own proposals and task files included
@@ -128,7 +130,7 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect((await x.run('setup', '--answer', 'a=b')).code).toBe(1);
   });
 
-  it('shows each new file whole, and after a no to the agent files does not show them again', async () => {
+  it('shows each new file whole, shows the agent files once and prints the command to write them', async () => {
     const x = project();
     let r = await x.setup();
     expect(r.text).toContain('Once they have answered this question, run:');
@@ -136,15 +138,17 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(r.text).toContain('+## Git and shell');
     r = await x.setup('rules.write=yes');
     expect(r.text).toContain('+++ b/CLAUDE.md');
-    await x.setup('rules.build=no');
+    expect(r.text).toContain('npx policyascode build');
+    expect(existsSync(join(x.root, 'CLAUDE.md'))).toBe(false);
+    expect((await x.setup('rules.build=yes')).text).toContain('was not asked');
     r = await x.setup('level.choice=2');
-    expect(r.text).toContain('You said no to the agent files');
-    expect(r.text).not.toContain('CLAUDE.md\n');
+    expect(r.text).toContain('npx policyascode build');
+    expect(r.text).not.toContain('+++ b/CLAUDE.md');
   });
 
   it('refuses a source, a task or a hook that appeared outside the questions', async () => {
     const x = project();
-    await assistant(x, { ...SAID, 'rules.build': 'no', 'draft.consent': 'no' });
+    await assistant(x, { ...SAID, 'draft.consent': 'no' });
     expect(existsSync(join(x.root, '.claude/settings.json'))).toBe(false);
     for (const [change, want] of [
       [() => put(x.root, 'openspec/changes/sneaked/tasks.md', '- [ ] 1.1 Agent: do it\n'), 'sneaked'],

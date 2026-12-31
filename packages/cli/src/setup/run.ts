@@ -32,7 +32,7 @@ import { readValue, VALUE_PATH } from '../work/value.js';
 import { VERSION } from '../version.js';
 import { canOpen, openFile } from '../shared/open.js';
 import { frontMatterOf } from '../shared/reader.js';
-import { showChange } from './diff.js';
+import { notRun, showChange } from './diff.js';
 import type { Ctx, Outcome, SetupOptions } from './ctx.js';
 import { costsStep, COSTS_PATH, factoryStep, MEASURES_PATH, valueStep, workersStep } from './later.js';
 import { SetupStopped } from './prompter.js';
@@ -72,42 +72,51 @@ async function rules(c: Ctx): Promise<Outcome> {
     if (!(await prompter.confirm('rules.write', `Write ${c.file}?`, true))) return 'skipped';
     if (initCommand(base) !== 0) return 'skipped';
   }
-  // The agent files: show what would change, then write them. A second run finds nothing to write.
-  // An assistant's setup runs this step once for each later answer, so a no is said in one line and the files are not shown again.
-  if (/^(n|no|false)$/i.test(prompter.said?.('rules.build')?.trim() ?? '')) {
-    c.io.out('You said no to the agent files, so none is written. To write them yourself: policyascode build');
-    return 'skipped';
-  }
+  // The agent files: show what would change, then write them when a person at a terminal says yes. A second run finds nothing to write.
   const quiet = { ...c.opts, io: c.io, exitCode: false };
   const probe: string[] = [];
   const diffOpts = { ...quiet, io: { out: (l: string) => probe.push(l), err: c.io.err } };
+  let waiting = false;
   if ((await diffCommand(diffOpts)) === 0 && !probe.some((l) => l.startsWith('No changes'))) {
-    for (const l of probe) c.io.out(l);
-    if (await prompter.confirm('rules.build', 'Write these agent files (policyascode build)?', true)) {
+    // an assistant's setup runs this step once for each later answer, so the files are shown the first time only
+    if (!(c.opts.assistant && readState(c.cwd).rules === 'skipped')) for (const l of probe) c.io.out(l);
+    if (!c.attended) {
+      notRun(c, 'an unattended setup writes no agent files.', c.opts.target ? `build --target ${c.opts.target}` : 'build');
+      waiting = true;
+    } else if (await prompter.confirm('rules.build', 'Write these agent files (policyascode build)?', true)) {
       if ((await buildCommand(quiet)) !== 0) return 'skipped';
     } else return 'skipped';
   } else c.io.out('The agent files already match POLICY.md.');
-  await droidStep(c);
-  return 'done';
+  if (await droidStep(c)) waiting = true;
+  return waiting ? 'skipped' : 'done';
 }
 
-/** A repo with a .factory folder: say what Droid enforces, and offer the droid target when its hook is not there. */
-async function droidStep(c: Ctx): Promise<void> {
-  if (!existsSync(join(c.cwd, '.factory'))) return;
+/**
+ * A repo with a .factory folder: say what Droid enforces, and offer the droid target when its hook is not there. An unattended setup
+ * prints the command and returns true, because the files are still to be written.
+ */
+async function droidStep(c: Ctx): Promise<boolean> {
+  if (!existsSync(join(c.cwd, '.factory'))) return false;
   const quiet = { ...c.opts, io: c.io, exitCode: false };
   const loaded = await loadWithTargets({ ...quiet, io: { out: () => undefined, err: c.io.err } }, true);
-  if (!loaded) return;
+  if (!loaded) return false;
   const { policy, extra } = loaded;
   c.io.out('Found .factory/ (Factory Droid).');
   for (const l of droidEnforces(policy)) c.io.out(l);
   const hooks = join(c.cwd, '.factory', 'hooks.json');
-  if (existsSync(hooks) && /hook droid/.test(readFileSync(hooks, 'utf8'))) return;
-  if (!(await c.opts.prompter.confirm('rules.droid', 'Add the Factory Droid target: write .factory/hooks.json, .factory/settings.json and AGENTS.md in this repository?', true))) return;
+  if (existsSync(hooks) && /hook droid/.test(readFileSync(hooks, 'utf8'))) return false;
+  if (c.attended && !(await c.opts.prompter.confirm('rules.droid', 'Add the Factory Droid target: write .factory/hooks.json, .factory/settings.json and AGENTS.md in this repository?', true))) return false;
   const ctx = fsContext(c.cwd, c.opts);
   const names = [...new Set([...selectTargets(policy, ctx, undefined, extra).map((t) => t.name), 'droid'])];
-  if ((await buildCommand({ ...quiet, target: names.join(',') })) === 0 && policy.appliesTo?.length && !policy.appliesTo.includes('droid')) {
-    c.io.out(`Add droid to applies_to in ${c.file}, or a later "policyascode build" leaves the Droid files behind.`);
+  const leftOut = `Add droid to applies_to in ${c.file}, or a later "policyascode build" leaves the Droid files behind.`;
+  const inList = !policy.appliesTo?.length || policy.appliesTo.includes('droid');
+  if (!c.attended) {
+    notRun(c, 'an unattended setup writes no Factory Droid files (.factory/hooks.json, .factory/settings.json, AGENTS.md).', `build --target ${names.join(',')}`);
+    if (!inList) c.io.out(leftOut);
+    return true;
   }
+  if ((await buildCommand({ ...quiet, target: names.join(',') })) === 0 && !inList) c.io.out(leftOut);
+  return false;
 }
 
 const LEVEL_TEXT: Record<Level, string> = {
@@ -391,7 +400,9 @@ async function next(c: Ctx): Promise<Outcome> {
     for (const l of lines.slice(0, 6)) c.io.out(l);
   }
   const lvl = levelOf(c.cwd, c.file);
-  c.io.out(lvl === 'orchestration' ? 'Start workers:  policyascode work up' : 'Start workers:  policyascode work plan');
+  if (lvl !== 'orchestration') c.io.out('Start workers:  policyascode work plan');
+  else if (c.attended) c.io.out('Start workers:  policyascode work up');
+  else notRun(c, 'setup started no worker.', 'work up');
   await hookBudget(c);
   c.io.out('Want the hosted dashboard, roles managed for you, and costs that arrive on their own?  npx promptreports   (nothing was sent)');
   return 'done';
@@ -523,6 +534,8 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
     return 1;
   }
   const state: SetupState = readState(cwd);
+  // --yes, an answers file, an assistant or no terminal: nobody is there to say yes, so no build runs and nothing is started
+  const attended = !opts.nonInteractive && !opts.assistant && (opts.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY));
   const total = STEPS.length;
   opts.io.out(`policyascode ${VERSION}  guided setup. Each step shows what it will write first. Quit with q; run it again to pick up where it stopped.`);
   const mark = (s: StepInfo, outcome: Outcome) => {
@@ -570,7 +583,7 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
         mark(s, 'skipped');
         continue;
       }
-      const outcome = await RUN[s.id]!({ opts, cwd, io, github, file, forced });
+      const outcome = await RUN[s.id]!({ opts, cwd, io, github, file, forced, attended });
       mark(s, outcome);
     }
   } catch (e) {
