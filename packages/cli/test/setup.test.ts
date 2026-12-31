@@ -1,0 +1,286 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setupCommand } from '../src/commands/setup.js';
+import { doctorCommand } from '../src/commands/doctor.js';
+import { main } from '../src/cli.js';
+import { readRoles, type Collaborator, type Permission } from '../src/roles/index.js';
+import type { PullRequestChange, PullRequestOpener, RolesGithub } from '../src/roles/github.js';
+import { parsePolicy } from '../src/parse/index.js';
+import { answersPrompter, flattenAnswers, SetupStopped, type Prompter } from '../src/setup/prompter.js';
+import { readState, STATE_PATH, writeState } from '../src/setup/state.js';
+import { panelReports, stepReports } from '../src/setup/report.js';
+import { cleanup, tempDir } from './helpers.js';
+import { planFolder } from './plan-fixture.js';
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) cleanup(d);
+});
+const fresh = (): string => {
+  const d = tempDir();
+  dirs.push(d);
+  return d;
+};
+const planned = (): string => {
+  const d = planFolder();
+  dirs.push(d);
+  return d;
+};
+
+const gh = (login: string | null, people: Record<string, Permission> | null): RolesGithub => ({
+  currentLogin: () => login,
+  collaborators: () => (people ? Object.entries(people).map(([l, permission]): Collaborator => ({ login: l, permission })) : null),
+});
+const pulls = (): PullRequestOpener & { made: PullRequestChange[] } => {
+  const made: PullRequestChange[] = [];
+  return { made, open: (_c, change) => (made.push(change), { url: 'https://github.com/o/r/pull/1' }) };
+};
+const sink = () => {
+  const out: string[] = [];
+  const err: string[] = [];
+  return { io: { out: (s: string) => out.push(s), err: (s: string) => err.push(s) }, text: () => out.join('\n'), errText: () => err.join('\n') };
+};
+
+/** Every file under a folder with its bytes, so a second run can be compared with the first. */
+function snapshot(dir: string, rel = ''): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of readdirSync(join(dir, rel)).sort()) {
+    const r = rel ? `${rel}/${name}` : name;
+    if (name === '.git') continue;
+    if (statSync(join(dir, r)).isDirectory()) Object.assign(out, snapshot(dir, r));
+    else out[r] = readFileSync(join(dir, r), 'utf8');
+  }
+  return out;
+}
+
+const PEOPLE: Record<string, Permission> = { alice: 'admin', jo: 'write', kim: 'triage' };
+const run = async (dir: string, extra: Partial<Parameters<typeof setupCommand>[0]> = {}) => {
+  const s = sink();
+  const code = await setupCommand({ cwd: dir, io: s.io, yes: true, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, today: '2026-12-30', ...extra });
+  return { code, out: s.text(), err: s.errText() };
+};
+
+/** A prompter that records each key it is asked and answers from a table, then the default. */
+function scripted(answers: Record<string, unknown> = {}, stopAt?: string): Prompter & { asked: string[] } {
+  const inner = answersPrompter(answers);
+  const asked: string[] = [];
+  const guard = (key: string) => {
+    asked.push(key);
+    if (key === stopAt) throw new SetupStopped();
+  };
+  return { asked, confirm: (k, q, d) => (guard(k), inner.confirm(k, q, d)), ask: (k, q, d) => (guard(k), inner.ask(k, q, d)) };
+}
+
+describe('setup, the whole path with no terminal', () => {
+  it('goes through every step on a fixture repo, writes each part and skips the steps this version cannot do', async () => {
+    const dir = planned();
+    const r = await run(dir, { answers: undefined });
+    expect(r.code).toBe(0);
+    for (const n of ['[1/10] Look', '[2/10] Rules', '[3/10] Roles', '[4/10] Plan', '[5/10] Value', '[6/10] Workers', '[7/10] Factory record', '[8/10] Costs', '[9/10] Page', '[10/10] Next']) expect(r.out).toContain(n);
+    expect(r.out).toContain('Value          not available in this version, skipped');
+    expect(r.out).toContain('npx promptreports   (nothing was sent)');
+    expect(existsSync(join(dir, 'POLICY.md'))).toBe(true);
+    expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
+    expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', roles: 'done', plan: 'done', value: 'skipped', workers: 'skipped', factory: 'skipped', costs: 'skipped', page: 'done', next: 'done' });
+    // The diff is printed before the file is written.
+    expect(r.out).toContain('+++ POLICY.md (new file');
+    // The roles section is there, held by the signed in user.
+    expect(readRoles(parsePolicy(readFileSync(join(dir, 'POLICY.md'), 'utf8')).frontMatter)?.team_owners).toEqual(['alice']);
+  });
+
+  it('changes nothing on a second run', async () => {
+    const dir = planned();
+    await run(dir);
+    const before = snapshot(dir);
+    const again = await run(dir);
+    expect(again.code).toBe(0);
+    expect(snapshot(dir)).toEqual(before);
+    expect(again.out).toContain('[2/10] Rules');
+    expect(again.out.match(/ done$/gm)?.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('asks nothing in the no terminal form beyond the answers file and its defaults', async () => {
+    const dir = planned();
+    const file = join(dir, 'answers.json');
+    writeFileSync(file, JSON.stringify({ rules: { build: false }, roles: { assign: { jo: 'approver' }, pull_request: false }, page: { open: false }, costs: { run: false } }));
+    const r = await run(dir, { yes: false, answers: 'answers.json' });
+    expect(r.code).toBe(0);
+    expect(r.err).toBe('');
+    // jo got the role from the file, and kim, with no answer, was left alone.
+    const roles = readRoles(parsePolicy(readFileSync(join(dir, 'POLICY.md'), 'utf8')).frontMatter)!;
+    expect(roles.holders.approver).toContain('jo');
+    expect(JSON.stringify(roles)).not.toContain('kim');
+    // build was declined, so no agent file was written.
+    expect(existsSync(join(dir, 'CLAUDE.md'))).toBe(false);
+    expect(readState(dir).rules).toBe('skipped');
+  });
+
+  it('prints the same diffs with and without the terminal', async () => {
+    const a = planned();
+    const b = planned();
+    const r1 = await run(a);
+    const s = sink();
+    await setupCommand({ cwd: b, io: s.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: scripted(), tty: true });
+    const diffLines = (t: string) => t.split('\n').filter((l) => l.startsWith('+') || l.startsWith('---')).join('\n');
+    expect(diffLines(s.text())).toBe(diffLines(r1.out));
+  });
+
+  it('rejects an answers file that is missing or is not JSON, and asks for a terminal otherwise', async () => {
+    const dir = planned();
+    expect((await run(dir, { yes: false, answers: 'nope.json' })).err).toContain('does not exist');
+    writeFileSync(join(dir, 'bad.json'), '{ nope');
+    expect((await run(dir, { yes: false, answers: 'bad.json' })).err).toContain('not valid JSON');
+    const r = await run(dir, { yes: false, tty: false });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain('no terminal');
+  });
+});
+
+describe('setup, resumable and skippable', () => {
+  it('stops where the person quits and resumes at that step without asking the finished ones again', async () => {
+    const dir = planned();
+    const first = scripted({}, 'plan.run');
+    const s1 = sink();
+    const code = await setupCommand({ cwd: dir, io: s1.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: first });
+    expect(code).toBe(0);
+    expect(s1.text()).toContain('Stopped.');
+    expect(readState(dir)).toMatchObject({ look: 'done', rules: 'done', roles: 'done' });
+    expect(readState(dir).plan).toBeUndefined();
+    const second = scripted();
+    const s2 = sink();
+    await setupCommand({ cwd: dir, io: s2.io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: second });
+    expect(second.asked).not.toContain('rules.write');
+    expect(second.asked).not.toContain('roles.run');
+    expect(second.asked).toContain('plan.run');
+    expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(true);
+    expect(s2.text()).toMatch(/\[2\/10\] Rules\s+done/);
+  });
+
+  it('records a skipped step, asks for it again on the next run, and runs one step by name', async () => {
+    const dir = planned();
+    const r = await run(dir, { prompter: answersPrompter({ 'roles.run': false }) });
+    expect(r.out).toContain('Skipped. Run policyascode setup --step roles');
+    expect(readState(dir).roles).toBe('skipped');
+    const p = scripted();
+    await setupCommand({ cwd: dir, io: sink().io, repoOnly: true, github: gh('alice', PEOPLE), pulls: pulls(), open: () => undefined, prompter: p });
+    expect(p.asked).toContain('roles.run');
+    expect(readState(dir).roles).toBe('done');
+    const one = await run(dir, { step: 'plan' });
+    expect(one.out).toContain('[4/10] Plan');
+    expect(one.out).not.toContain('[2/10]');
+    expect((await run(dir, { step: 'nope' })).err).toContain('is not a step');
+  });
+
+  it('leaves an existing POLICY.md alone and still offers the roles', async () => {
+    const dir = planned();
+    await run(dir);
+    const policy = readFileSync(join(dir, 'POLICY.md'), 'utf8');
+    writeState(dir, {});
+    const r = await run(dir);
+    expect(r.out).toContain('Left as it is.');
+    expect(readFileSync(join(dir, 'POLICY.md'), 'utf8')).toBe(policy);
+  });
+
+  it('says so and skips the plan and the page when the repo has no plan', async () => {
+    const dir = fresh();
+    const r = await run(dir);
+    expect(r.out).toContain('No plan found.');
+    expect(r.out).toContain('not available in this version. Write the file'.slice(0, 0) + 'Building a plan from your repos and issues is not available in this version');
+    expect(readState(dir)).toMatchObject({ plan: 'skipped', page: 'skipped', rules: 'done' });
+    expect(existsSync(join(dir, 'openspec/master-plan.html'))).toBe(false);
+  });
+});
+
+describe('setup through the cli', () => {
+  it('a bare run in an unconfigured repo is the setup when someone is at a terminal, and init otherwise', async () => {
+    const dir = planned();
+    const out: string[] = [];
+    const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) };
+    expect(await main(['--cwd', dir, '--repo-only'], io, { github: gh('alice', PEOPLE) })).toBe(0);
+    expect(out.join('\n')).toContain('wrote POLICY.md');
+    expect(existsSync(join(dir, STATE_PATH))).toBe(false);
+
+    const other = planned();
+    const o2: string[] = [];
+    const code = await main(['--cwd', other, '--repo-only'], { out: (l) => o2.push(l), err: (l) => o2.push(l) }, { github: gh('alice', PEOPLE), pulls: pulls(), setup: { tty: true, prompter: scripted(), open: () => undefined } });
+    expect(code).toBe(0);
+    expect(o2.join('\n')).toContain('guided setup');
+    expect(existsSync(join(other, STATE_PATH))).toBe(true);
+  });
+
+  it('setup --yes runs with no terminal, and --answers and --step belong to setup only', async () => {
+    const dir = planned();
+    const o: string[] = [];
+    const io = { out: (l: string) => o.push(l), err: (l: string) => o.push(l) };
+    expect(await main(['setup', '--yes', '--no-pr', '--cwd', dir, '--repo-only'], io, { github: gh('alice', PEOPLE), setup: { open: () => undefined } })).toBe(0);
+    expect(o.join('\n')).toContain('Setup finished');
+    expect(await main(['build', '--step', 'x'], io)).toBe(1);
+    expect(o.join('\n')).toContain('--answers and --step work with setup');
+  });
+});
+
+describe('doctor lists the setup', () => {
+  const say = async (dir: string) => {
+    const s = sink();
+    const code = await doctorCommand({ cwd: dir, io: s.io });
+    return { code, text: s.text() };
+  };
+
+  it('lists each step as done, skipped or not started, and each panel as full or empty with the command', async () => {
+    const dir = planned();
+    await run(dir);
+    writeState(dir, { look: 'done', rules: 'done', roles: 'done', plan: 'done', value: 'skipped', workers: 'done', factory: 'skipped', costs: 'done', page: 'done', next: 'done' });
+    const { text, code } = await say(dir);
+    expect(code).toBe(0);
+    expect(text).toMatch(/done\s+1 look, 2 rules, 3 roles, 4 plan, 6 workers, 8 costs, 9 page, 10 next/);
+    expect(text).toMatch(/skipped\s+5 value.*7 factory record/);
+    expect(text).toMatch(/empty  Value: set the value of each outcome and do these first: step 5, value, not available in this version\. Run: policyascode setup --step value/);
+    expect(text).toMatch(/empty  Efficiency: .*: step 7, factory record.*Run: policyascode setup --step factory/);
+    expect(text).toMatch(/full   Roles and hand off/);
+    expect(text).toMatch(/full   Costs: by vendor/);
+    expect(text).toMatch(/empty  Approver queue: needs promptreports step 6\. Run: npx promptreports/);
+  });
+
+  it('keeps the checks it had and does not fail for an empty panel', async () => {
+    const dir = planned();
+    await run(dir);
+    const { text, code } = await say(dir);
+    expect(code).toBe(0);
+    expect(text).toContain('policyascode ');
+    expect(text).toContain('guided setup (policyascode setup)');
+    expect(text).toContain('panels of the master plan page');
+  });
+
+  it('counts a step done from the repo when the setup never ran, and reports nothing started in an empty folder', () => {
+    const dir = planned();
+    writeFileSync(join(dir, 'POLICY.md'), '---\npolicy: x\nspec: "0.1"\n---\n');
+    const s = stepReports(dir);
+    expect(s.find((x) => x.step.id === 'rules')!.status).toBe('done');
+    expect(s.find((x) => x.step.id === 'plan')!.status).toBe('done');
+    expect(s.find((x) => x.step.id === 'value')!.status).toBe('not started');
+    const empty = stepReports(fresh());
+    expect(empty.filter((x) => x.status === 'done')).toEqual([]);
+    expect(panelReports(empty).every((p) => !p.full)).toBe(true);
+  });
+});
+
+describe('answers', () => {
+  it('flattens nested answers to dotted keys and reads booleans from words', async () => {
+    expect(flattenAnswers({ roles: { assign: { jo: 'approver' } }, 'rules.write': false })).toEqual({ 'roles.assign.jo': 'approver', 'rules.write': false });
+    const p = answersPrompter({ a: 'no', b: 'yes', c: 7 });
+    expect(await p.confirm('a', '', true)).toBe(false);
+    expect(await p.confirm('b', '', false)).toBe(true);
+    expect(await p.confirm('c', '', true)).toBe(true);
+    expect(await p.ask('c', '', 'x')).toBe('7');
+    expect(await p.ask('missing', '', 'x')).toBe('x');
+  });
+
+  it('keeps the state file free of dates and names so a second write is the same bytes', () => {
+    const dir = fresh();
+    mkdirSync(dir, { recursive: true });
+    expect(writeState(dir, { rules: 'done' })).toBe(true);
+    expect(writeState(dir, { rules: 'done' })).toBe(false);
+    expect(readFileSync(join(dir, STATE_PATH), 'utf8')).toBe('{\n  "schema": "policyascode-setup/v1",\n  "steps": {\n    "rules": "done"\n  }\n}\n');
+  });
+});

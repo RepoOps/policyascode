@@ -5,6 +5,7 @@ import type { PlanTask } from '../plan/tasks.js';
 import { applyPrices, claudeAdapter, invocation, type Adapter } from '../route/adapter.js';
 import type { ModelsSection } from '../route/models.js';
 import { chooseRoute, type RouteDecision } from '../route/route.js';
+import type { DispatchContext } from './dispatch.js';
 import { fileLeases, type LeaseStore } from './lease-store.js';
 import { workerPrompt } from './prompt.js';
 import { appendRecord, buildRecord, readRecords, RECORD_PATH, type MachineUse, type PullRequestFacts, type RouteNote, type RunFacts } from './record.js';
@@ -64,6 +65,8 @@ export interface WorkOptions {
   policyFile?: string;
   /** The value weights, launch flags and dates the ranking uses (openspec/value.json). Left out, every task has weight 1. */
   value?: ValueFile;
+  /** The factory record and the open ways to raise output, so the dispatcher orders by cost too and writes why it chose a task. Left out, the order is the do-these-first order. */
+  dispatch?: DispatchContext;
 }
 
 const storeOf = (o: Pick2<WorkOptions, 'leaseDir' | 'leases'>): LeaseStore => o.leases ?? fileLeases(o.leaseDir);
@@ -108,6 +111,7 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     only: o.only,
     extraRisky: o.extraRisky ?? [],
     ...(o.value ? { value: o.value } : {}),
+    ...(o.dispatch ? { dispatch: o.dispatch } : {}),
     today: o.today,
   });
 }
@@ -160,8 +164,8 @@ interface RunNote {
 }
 
 /** What a pick adds to the record: the outcome the task names, its place in the list and the tasks passed over for it. */
-function pickFacts(p: Pick): Pick2<RunFacts, 'outcomeRef' | 'outcomeKind' | 'rankAtStart' | 'passedOver'> {
-  return { outcomeRef: p.task.outcome ?? null, outcomeKind: p.task.outcomeKind ?? null, rankAtStart: p.rank || null, passedOver: p.passedOver ?? [] };
+function pickFacts(p: Pick): Pick2<RunFacts, 'outcomeRef' | 'outcomeKind' | 'rankAtStart' | 'passedOver' | 'whyChosen'> {
+  return { outcomeRef: p.task.outcome ?? null, outcomeKind: p.task.outcomeKind ?? null, rankAtStart: p.rank || null, passedOver: p.passedOver ?? [], whyChosen: p.why };
 }
 
 const routeNote = (r: RouteDecision): RouteNote => ({ class: r.class.key, model: r.model, effort: r.effort, provider: r.provider, source: r.source });

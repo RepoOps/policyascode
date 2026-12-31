@@ -7,7 +7,7 @@ import type { FactoryData, FactoryRun, TuningEntry } from './types.js';
 // an empty panel that says so; nothing is invented.
 //
 // runs.jsonl line:   {"at":"2026-12-30T10:00:00Z","worker":"w1","repo":"app","task":"wp-1 2.3","outcome":"finished","minutes":42,"costUsd":2.4}
-// tuning.jsonl line: {"at":"2026-12-30T10:00:00Z","change":"raise workers from 3 to 4","kept":true,"note":"cap not reached"}
+// tuning.jsonl line (the tuner also writes step, id, moves and the measures before and after): {"at":"2026-12-30T10:00:00Z","change":"raise workers from 3 to 4","kept":true,"note":"cap not reached"}
 
 const MAX_RUNS = 500;
 const MAX_TUNING = 200;
@@ -40,7 +40,8 @@ export function parseTuning(line: string): TuningEntry | null {
   if (!o || typeof o !== 'object') return null;
   const r = o as Record<string, unknown>;
   if (!isTime(r.at) || typeof r.change !== 'string' || typeof r.kept !== 'boolean') return null;
-  return { at: new Date(r.at).toISOString(), change: text(r.change), kept: r.kept, note: text(r.note) };
+  const step = typeof r.step === 'string' && /^[a-z]{3,12}$/.test(r.step) ? r.step : '';
+  return { at: new Date(r.at).toISOString(), change: text(r.change), kept: r.kept, note: text(r.note), ...(step ? { step } : {}) };
 }
 
 /** measures.json: an object of name to a string or number, or to { value, note }. Anything else is left out. Pure. */

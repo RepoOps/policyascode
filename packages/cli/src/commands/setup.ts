@@ -1,0 +1,59 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { answersPrompter, consolePrompter, type Prompter } from '../setup/prompter.js';
+import { runSetup, type SetupOptions } from '../setup/run.js';
+import type { CommandOptions } from './shared.js';
+
+export interface SetupCommandOptions extends CommandOptions {
+  /** Take every default (CI, an assistant). */
+  yes?: boolean;
+  /** A JSON file of answers by key. Implies --yes. */
+  answers?: string;
+  step?: string;
+  repoOnly?: boolean;
+  noPr?: boolean;
+  /** Seams for a test. */
+  prompter?: Prompter;
+  github?: SetupOptions['github'];
+  pulls?: SetupOptions['pulls'];
+  open?: SetupOptions['open'];
+  today?: string;
+  /** Whether stdin and stdout are a terminal. The real value is read when it is not given. */
+  tty?: boolean;
+}
+
+/** `policyascode setup`: the guided setup in a terminal, or with `--yes` and an answers file with no terminal at all. */
+export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
+  const nonInteractive = Boolean(opts.yes || opts.answers !== undefined);
+  let prompter = opts.prompter;
+  if (!prompter) {
+    if (nonInteractive) {
+      let answers: Record<string, unknown> = {};
+      if (opts.answers !== undefined) {
+        const path = resolve(opts.cwd, opts.answers);
+        if (!existsSync(path)) {
+          opts.io.err(`error: the answers file ${opts.answers} does not exist`);
+          return 1;
+        }
+        try {
+          const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
+          if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('the top level must be an object');
+          answers = raw as Record<string, unknown>;
+        } catch (e) {
+          opts.io.err(`error: the answers file ${opts.answers} is not valid JSON: ${(e as Error).message}`);
+          return 1;
+        }
+      }
+      prompter = answersPrompter(answers);
+    } else {
+      const tty = opts.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY);
+      if (!tty) {
+        opts.io.err('error: setup asks questions, and there is no terminal. Run it with --yes to take the defaults, or --answers <file> to give the rest, or run it in a terminal.');
+        return 1;
+      }
+      prompter = consolePrompter();
+    }
+  }
+  const { yes: _y, answers: _a, prompter: _p, tty: _t, ...rest } = opts;
+  return runSetup({ ...rest, prompter, nonInteractive });
+}

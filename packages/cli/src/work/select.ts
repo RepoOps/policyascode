@@ -1,5 +1,6 @@
 import { priority } from '../plan/rank.js';
 import type { PlanTask } from '../plan/tasks.js';
+import { costLean, dispatchOrder, repoCost, whyChosen, type DispatchContext } from './dispatch.js';
 import { HARD_LIMITS } from './limits.js';
 import type { ValueFile } from './value.js';
 
@@ -73,6 +74,8 @@ export interface SelectInput {
   value?: ValueFile;
   /** Today, YYYY-MM-DD, for the rise of a needed-by date. */
   today?: string;
+  /** The factory record and the open ways to raise output. With it, the list is ordered for the dispatcher (dispatch.ts) and each pick says why it was chosen. */
+  dispatch?: DispatchContext;
 }
 
 /** A higher ranked task a worker went past, and why. */
@@ -91,6 +94,8 @@ export interface Pick {
   rank: number;
   /** The tasks ranked above it that were passed over, with the reason for each. */
   passedOver: PassedOver[];
+  /** Why the dispatcher took this one, in words. Set only when the dispatcher had the factory record. */
+  why?: string;
 }
 
 export interface Selection {
@@ -105,9 +110,13 @@ const PASSED_KEPT = 10;
 
 /** Chooses up to `max` tasks, ranked by what they free, one per repo and one per change. Pure given the inputs. */
 export function selectWork(input: SelectInput): Selection {
-  const ranked = priority(input.tasks, { top: 1000, startTop: 100000, ...(input.value ? { value: input.value } : {}), ...(input.today ? { today: input.today } : {}) }).startNext;
+  const base = priority(input.tasks, { top: 1000, startTop: 100000, ...(input.value ? { value: input.value } : {}), ...(input.today ? { today: input.today } : {}) }).startNext;
+  const repoByRef = new Map(input.tasks.map((t) => [t.ref, input.repoOf(t)]));
+  const ranked = input.dispatch ? dispatchOrder(base, (ref) => repoByRef.get(ref) ?? '', input.dispatch) : base;
   const byRef = new Map(input.tasks.map((t) => [t.ref, t]));
-  const rankOf = new Map(ranked.map((r, i) => [r.ref, i + 1]));
+  // the place in the do-these-first list, not in the dispatcher's order: the factory record measures the first against the work done
+  const rankOf = new Map(base.map((r, i) => [r.ref, i + 1]));
+  const rowOf = new Map(ranked.map((r) => [r.ref, r]));
   let order = ranked.map((r) => ({ task: byRef.get(r.ref), frees: r.frees })).filter((x): x is { task: PlanTask; frees: number } => !!x.task);
   if (input.only?.length) {
     const want = new Map(input.only.map((r, i) => [r, i]));
@@ -148,7 +157,9 @@ export function selectWork(input: SelectInput): Selection {
     if (named === null) { skip('could not read whether a pull request names it', task.ref); continue; }
     if (named) { skip('an open pull request already names it', task.ref); continue; }
     const rank = rankOf.get(task.ref) ?? 0;
-    picks.push({ task, repo, frees, rank, passedOver: passed.filter((p) => p.rank < rank).slice(0, PASSED_KEPT) });
+    const passedOver = passed.filter((p) => p.rank < rank);
+    const chosen = input.dispatch ? chooseWhy(input.dispatch, rowOf.get(task.ref), repo, rank, frees, passedOver.length) : undefined;
+    picks.push({ task, repo, frees, rank, passedOver: passedOver.slice(0, PASSED_KEPT), ...(chosen ? { why: chosen } : {}) });
     repos.add(repo);
     changes.add(task.change);
   }
@@ -157,4 +168,8 @@ export function selectWork(input: SelectInput): Selection {
     candidates: order.length,
     skipped: [...skips.entries()].map(([reason, refs]) => ({ reason, count: refs.length, examples: refs.slice(0, 3) })).sort((a, b) => b.count - a.count),
   };
+}
+
+function chooseWhy(ctx: DispatchContext, row: { score: number; critical: boolean } | undefined, repo: string, rank: number, frees: number, passed: number): string {
+  return whyChosen({ rank, frees, score: row?.score ?? 0, critical: row?.critical ?? false, repo, cost: repoCost(ctx, repo), lean: costLean(ctx), suggestionIds: ctx.suggestions.map((s) => s.id), passed });
 }
