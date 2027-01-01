@@ -395,7 +395,7 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     }
     if (mine.length) {
       const t = sessionTotals(mine);
-      io.out(`Sessions, not counted in the worker measures: ${t.interactive} interactive and ${t.agents} agent, ${t.tokens.toLocaleString('en-US')} tokens, ${t.costUsd === null ? 'no cost reported' : `$${t.costUsd.toFixed(2)}`}.`);
+      io.out(`Sessions, not counted in the worker measures: ${t.interactive} interactive and ${t.agents} agent, ${t.withTask} with a plan task, ${t.tokens.toLocaleString('en-US')} tokens, ${t.costUsd === null ? 'no cost reported' : `$${t.costUsd.toFixed(2)}`}.`);
       const last = [...mine].sort((a, b) => a.endedAt.localeCompare(b.endedAt)).slice(-20);
       for (const s of last) {
         io.out(`  ${s.endedAt.slice(0, 16).replace('T', ' ')}  ${s.kind}/${s.assistant} [${s.repo}]  ${s.result}${s.pullRequests.map((p) => ` #${p.number}`).join('')}  ${s.taskRefs.join(', ') || 'no task id'}  ${s.model ?? 'model unknown'}  ${s.costUsd === null ? '' : `$${s.costUsd.toFixed(2)}`}`.trimEnd());
@@ -409,7 +409,7 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
   const open = tasks.filter((t) => !t.done);
   const plan = { open: open.length, takeable: open.filter((t) => t.kind === 'agent' && unsafeReason(t) === null).length };
   const history = opts.days !== undefined ? readHistory(root, opts.days) : null;
-  const m = computeMeasures(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), plan, tasks, history });
+  const m = computeMeasures(records, { now, ...(opts.days !== undefined ? { windowDays: opts.days } : {}), plan, tasks, history, sessions });
   if (opts.json) {
     io.out(JSON.stringify({ schema: 'policyascode-measures/v1', file: RECORD_PATH, skippedLines: skipped, definitions: MEASURES, ...m }, null, 2));
     return 0;
@@ -417,10 +417,10 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
   io.out(`Measures from ${m.runs} run${m.runs === 1 ? '' : 's'} in ${RECORD_PATH}${m.windowDays ? `, last ${m.windowDays} days` : ''}${skipped ? ` (${skipped} unreadable line${skipped === 1 ? '' : 's'} skipped)` : ''}:`);
   for (const d of MEASURES) {
     const v = m.values.find((x) => x.id === d.id)!;
-    io.out(`  ${d.name}: ${fmt(v.value, d.unit)}  (${v.n} ${d.id === 'worker-takeable-share' ? 'open tasks' : d.id === 'finished-name-outcome-share' ? 'finished tasks' : 'runs'}; ${d.unit})`);
+    io.out(`  ${d.name}: ${fmt(v.value, d.unit)}  (${v.n} ${d.id === 'worker-takeable-share' ? 'open tasks' : d.id === 'finished-name-outcome-share' ? 'finished tasks' : d.id === 'runs-with-task-share' ? 'runs and sessions' : 'runs'}; ${d.unit})`);
   }
   if (m.costEstimatedRuns) io.out(`${m.costEstimatedRuns} run${m.costEstimatedRuns === 1 ? '' : 's'} reported no cost and ${m.costEstimatedRuns === 1 ? 'is' : 'are'} left out of the cost measures.`);
-  if (sessions.length) io.out(`${sessions.length} interactive and agent session lines in the record are not in these measures. "work record" lists them.`);
+  if (sessions.length) io.out(`${sessions.length} interactive and agent session lines in the record count only in the share that names a plan task. "work record" lists them.`);
   return 0;
 }
 

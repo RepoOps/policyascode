@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { userInfo } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parsePolicy } from '../parse/index.js';
-import { readPlan } from '../plan/tasks.js';
+import { readPlan, type PlanTask } from '../plan/tasks.js';
 import { applyPrices } from '../route/adapter.js';
 import { readModels, type PriceEntry } from '../route/models.js';
 import { fileLeases } from './lease-store.js';
-import { liveClaims } from './claims.js';
+import { liveClaims, tasksNamed } from './claims.js';
 import { appendRecord, readRecords, RECORD_PATH, SESSION_SCHEMA, type SessionRecord } from './record.js';
 import type { SessionFacts } from './session-read.js';
 
@@ -101,6 +101,10 @@ export interface Recorder {
   file: string;
   user: string;
   refs: string[];
+  /** Every task of the plan, ticked ones too: a past session may name a task that is done now. */
+  plan: PlanTask[];
+  /** The task ids a prompt names, for the session readers. */
+  tasksIn: (prompt: string) => string[];
   prices: readonly PriceEntry[];
   common: string;
   folders: Map<string, { repo: string; mine: boolean }>;
@@ -121,7 +125,10 @@ export function openRecorder(settings: RecordSettings, policyFile = 'POLICY.md')
   } catch {
     /* no user database entry */
   }
-  return { settings, file: join(root, RECORD_PATH), user, refs: readPlan(root).map((t) => t.ref), prices, common: common ? same(resolve(root, common)) : '', folders: new Map() };
+  const plan = readPlan(root);
+  const asOpen = plan.map((t) => ({ ...t, done: false }));
+  const tasksIn = (prompt: string) => tasksNamed(prompt, asOpen).map((t) => t.ref);
+  return { settings, file: join(root, RECORD_PATH), user, refs: plan.map((t) => t.ref), plan, tasksIn, prices, common: common ? same(resolve(root, common)) : '', folders: new Map() };
 }
 
 function folderOf(rec: Recorder, cwd: string): { repo: string; mine: boolean } {
@@ -150,12 +157,13 @@ export function refsIn(text: string, refs: readonly string[]): string[] {
 }
 
 /**
- * The tasks a session worked on, from places that hold no message text: its claims, its branch name, and the subjects of the commits
- * made on that branch while it ran. A session on main gets only its claims, since the commits there are everyone's.
+ * The tasks a session worked on: the ids its prompts name, its claims, its branch name, and the subjects of the commits made on that
+ * branch while it ran. Only ids are kept. A session on main takes nothing from commits, since the commits there are everyone's. A
+ * subagent whose own prompt names a task is on that task, so it does not also take the claims of its session.
  */
 function tasksOf(rec: Recorder, f: SessionFacts): string[] {
-  const out = new Set<string>();
-  const common = git(f.cwd, ['rev-parse', '--git-common-dir']);
+  const out = new Set<string>((f.promptTasks ?? []).filter((t) => rec.refs.includes(t)));
+  const common = f.agentId && out.size ? '' : git(f.cwd, ['rev-parse', '--git-common-dir']);
   if (common) {
     for (const c of liveClaims(fileLeases(join(resolve(f.cwd, common), 'policyascode', 'leases')), f.endedMs)) {
       // a task claim is held under the task's ref; a session claim lists the tasks it named
@@ -236,6 +244,11 @@ export function saveSessions(rec: Recorder, records: readonly SessionRecord[]): 
       }
       out.updated++;
     } else out.added++;
+    // a subagent that names no task is part of its session's work
+    if (next.agentId && !next.taskRefs.length) {
+      const parent = have.get(`${next.assistant}:${next.sessionId}`);
+      if (parent?.taskRefs.length) next = { ...next, taskRefs: parent.taskRefs };
+    }
     appendRecord(rec.file, next);
     have.set(next.runId, next);
   }
@@ -245,6 +258,8 @@ export function saveSessions(rec: Recorder, records: readonly SessionRecord[]): 
 export interface SessionTotals {
   interactive: number;
   agents: number;
+  /** Sessions and subagents that carry a plan task id. */
+  withTask: number;
   tokens: number;
   /** Null when no session says. A session figure the assistant reported includes its subagents, so theirs are not added to it. */
   costUsd: number | null;
@@ -256,6 +271,7 @@ export function sessionTotals(sessions: readonly SessionRecord[]): SessionTotals
   return {
     interactive: sessions.filter((s) => s.kind === 'interactive').length,
     agents: sessions.filter((s) => s.kind === 'agent').length,
+    withTask: sessions.filter((s) => s.taskRefs.length > 0).length,
     tokens: sessions.reduce((a, s) => a + (s.tokens ? s.tokens.new + s.tokens.cached + s.tokens.cacheWritten + s.tokens.output : 0), 0),
     costUsd: costs.length ? costs.reduce((a, s) => a + s.costUsd!, 0) : null,
   };

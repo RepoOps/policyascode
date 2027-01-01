@@ -72,7 +72,7 @@ describe('recording sessions', () => {
     expect(main).toMatchObject({
       kind: 'interactive', assistant: 'claude-code', organization: 'org-9', sessionId: 's1', parentSessionId: null, model: 'claude-sonnet-x', turns: 2,
       tokens: { new: 20, cached: 200, cacheWritten: 10, output: 27 }, startedAt: at(0), endedAt: at(31), durationMs: 31 * 60_000,
-      taskRefs: ['wp-1 2.3'], pullRequests: [{ number: 5 }], result: 'pull-request', costUsd: 1.5, costSource: 'assistant',
+      taskRefs: ['wp-1 2.3', 'wp-1 2.4'], pullRequests: [{ number: 5 }], result: 'pull-request', costUsd: 1.5, costSource: 'assistant',
     });
     expect(sub).toMatchObject({ kind: 'agent', agentId: 'a1', agentType: 'Explore', parentSessionId: 's1', costUsd: null, costSource: null });
     expect(readFileSync(w.file, 'utf8')).not.toContain('SECRET');

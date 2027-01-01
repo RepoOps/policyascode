@@ -1452,6 +1452,7 @@ policyascode work outcomes [--days n]   the cost of the runs behind each outcome
 policyascode work focus [--days n] [--author who]   are the workers on the right work
 policyascode work floor [--probe] [--lean] [--models a,b]    the tokens a session uses before its task
 policyascode work learn [--json]        the model learner: the cheapest model within the tolerance, for each class
+policyascode work startup [--json]          what your own session loads, and what to trim
 policyascode work context <log> [--json]   the context measures of one run, from its stream log
 policyascode work suggest [--days n] [--json]       the ways to raise output the record supports
 policyascode work claims [--json]                   who is working on what: live session claims of this repo and the workspace
@@ -1532,6 +1533,12 @@ The lines are marked `interactive` or `agent` (a subagent, or a headless run), u
 The session logs are not a documented format. policyascode reads them as Claude Code 2.1.358 and Droid 1.44.1 write them, and leaves out what it cannot read. Codex is not read, because OpenAI does not document its session log format.
 
 `work measures --compare <days>` sets the last so many days against the days before: pull requests merged, with hours from opened to merged (read with `gh`; `--repos` names sibling repos, `--no-github-checks` skips it), and tasks closed, with days from added to ticked (read from the plan's git history).
+
+A session or subagent gets its plan task ids from the ids its prompts name, its claims, its branch and the commits on it. A subagent that names none takes its session's. With recording on, a session that starts with no task is asked once to name one, and a branch such as `build/wp-1-2.3` is claimed at the start. Nothing is blocked when there is no task. `work measures` shows the share of runs and sessions that name a plan task.
+
+### work startup
+
+`work startup` answers what your own sessions of this repo load before any work, and what to cut. It reads the newest Claude Code session logs of the folder: the input tokens of the first response, then the size of each part the log lists (instruction files, the memory index, deferred tool names and instructions for each tool server, skills by plugin, subagent types and what start hooks printed), and how often each server and skill group was called in the last 20 sessions. Tokens are estimated at one for each four characters. It prints names, sizes and counts only, never the content of a file, a prompt or a hook, and it changes no setting. `--json` prints `policyascode-startup/v1`. Droid and Codex logs are not read.
 
 ### work sessions
 

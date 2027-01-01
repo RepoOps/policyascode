@@ -9,6 +9,8 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - The factory record takes your own assistant sessions and their subagents, not only the workers `work` starts. `work record on` records Claude Code and Factory Droid sessions as they run, and `work record import --since <date>` reads past ones. It is off until you turn it on, stays on this machine and keeps no message text. Session lines are marked interactive or agent, are shown apart on the plan page and are not counted in any worker measure. See [sessions in the record](docs/cli.md#sessions-in-the-record).
+- `work startup` shows what your own session loads before its task (instruction files, memory index, tool servers, skills, start hooks), as sizes only, with what to trim and about how much each saves. It changes nothing.
+- Sessions and subagents get their plan task ids from their prompts as well as their claims, branch and commits. With recording on, a session with no task is asked once to name one, and `work measures` shows the share of runs and sessions that name a plan task.
 - `work measures --compare <days>` shows pull requests merged and tasks closed against the period before, with the time from opened to merged and from added to ticked.
 
 ### Fixed

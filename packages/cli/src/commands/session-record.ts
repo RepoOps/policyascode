@@ -112,7 +112,7 @@ export function sessionRecordCommand(opts: SessionRecordOptions, seams: SessionR
   let failed = 0;
   for (const log of sessionLogs(home, since)) {
     try {
-      const f = log.assistant === 'droid' ? readDroidSession(log.file) : readClaudeSession(log.file);
+      const f = log.assistant === 'droid' ? readDroidSession(log.file, rec) : readClaudeSession(log.file, rec);
       // a session with any activity in the range is recorded whole
       if (!f || f.endedMs < since || f.startedMs >= until) continue;
       const r = sessionRecord(rec, f);
@@ -121,6 +121,7 @@ export function sessionRecordCommand(opts: SessionRecordOptions, seams: SessionR
       failed++;
     }
   }
+  // a session starts before its subagents, so its tasks are stored before theirs are read
   found.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.runId.localeCompare(b.runId));
   const saved = saveSessions(rec, found);
   const t = sessionTotals(found);
@@ -143,9 +144,9 @@ function runHook(home: string, assistant: string | undefined, stdin: string): vo
   if (!path) return;
   const file = path.startsWith('~') ? join(home, path.slice(1)) : path;
   if (!existsSync(file)) return;
-  const f = assistant === 'droid' ? readDroidSession(file) : readClaudeSession(file);
-  if (!f) return;
   const rec = openRecorder(settings);
+  const f = assistant === 'droid' ? readDroidSession(file, rec) : readClaudeSession(file, rec);
+  if (!f) return;
   const r = sessionRecord(rec, f);
   if (r) saveSessions(rec, [r]);
 }

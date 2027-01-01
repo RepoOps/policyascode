@@ -32,6 +32,21 @@ export interface SessionFacts {
   /** Dollars the assistant reported for the whole session, or null. */
   costUsd: number | null;
   factoryCredits: number | null;
+  /** The plan task ids the prompts of this session or subagent name, as `ReadOptions.tasksIn` finds them. Only ids, never the text. */
+  promptTasks?: string[];
+}
+
+export interface ReadOptions {
+  /** Called with the text of each prompt; returns the task ids in it. The text is not kept. Left out, prompts are not read at all. */
+  tasksIn?: (prompt: string) => readonly string[];
+}
+
+/** The text of a prompt as typed or as handed to a subagent. Empty for a tool result and for what the assistant itself adds. */
+function promptText(content: unknown): string {
+  const raw = typeof content === 'string' ? content : Array.isArray(content) ? content.map((b) => (obj(b).type === 'text' ? str(obj(b).text) : '')).join('\n') : '';
+  const t = raw.replace(/<system-reminder\b[\s\S]*?<\/system-reminder\b[^>]*>/g, '').trim();
+  // commands, notifications and other wrappers start with a tag
+  return t.startsWith('<') ? '' : t;
 }
 
 type Row = Record<string, unknown>;
@@ -92,7 +107,7 @@ export function claudeSubagentFiles(sessionFile: string): string[] {
 }
 
 /** One Claude Code log, a session or a subagent. Null when it holds no model response, so there is nothing to record. */
-export function readClaudeSession(file: string): SessionFacts | null {
+export function readClaudeSession(file: string, o: ReadOptions = {}): SessionFacts | null {
   const agentFile = /^agent-(.+)\.jsonl$/.exec(basename(file));
   // a session log that has subagent files also repeats nothing of theirs; an older one holds them inline, and they are then its own
   const hasAgents = !agentFile && claudeSubagentFiles(file).length > 0;
@@ -100,6 +115,7 @@ export function readClaudeSession(file: string): SessionFacts | null {
   // one response is written as several lines with the same id and usage, so usage is kept once per id
   const usage = new Map<string, { model: string; t: TokenCounts }>();
   const prs = new Map<string, SessionPullRequest>();
+  const named = new Set<string>();
   let sessionId = '';
   let cwd = '';
   let branch = '';
@@ -113,6 +129,10 @@ export function readClaudeSession(file: string): SessionFacts | null {
     entry ||= str(r.entrypoint);
     // the last branch seen: a session often starts on main and then makes its own
     if (str(r.gitBranch) && str(r.gitBranch) !== 'HEAD') branch = str(r.gitBranch);
+    if (o.tasksIn && r.type === 'user' && r.isMeta !== true && r.isCompactSummary !== true && !(hasAgents && r.isSidechain === true)) {
+      const t = promptText(obj(r.message).content);
+      if (t) for (const ref of o.tasksIn(t)) named.add(ref);
+    }
     if (r.type === 'session-owner') organization = str(r.organizationUuid) || organization;
     else if (r.type === 'pr-link' && typeof r.prNumber === 'number') {
       prs.set(str(r.prUrl) || String(r.prNumber), { number: r.prNumber, url: str(r.prUrl), repo: str(r.prRepository) });
@@ -164,18 +184,19 @@ export function readClaudeSession(file: string): SessionFacts | null {
     organization: organization || null, cwd, branch,
     model: [...byModel.entries()].sort((a, b) => b[1] - a[1])[0]![0],
     tokens, turns: usage.size, startedMs: span.from, endedMs: span.to, pullRequests: [...prs.values()], unfinished,
-    costUsd: agentFile ? null : cost, factoryCredits: null,
+    costUsd: agentFile ? null : cost, factoryCredits: null, promptTasks: [...named],
   };
 }
 
 /** One Droid session. Its settings file holds the model and the session's own token counts (children are counted in their own files). */
-export function readDroidSession(file: string): SessionFacts | null {
+export function readDroidSession(file: string, o: ReadOptions = {}): SessionFacts | null {
   const span = new Span();
   let sessionId = '';
   let cwd = '';
   let organization = '';
   let calling = '';
   let turns = 0;
+  const named = new Set<string>();
   eachRow(file, (r) => {
     span.see(r.timestamp);
     if (r.type === 'session_start') {
@@ -184,6 +205,10 @@ export function readDroidSession(file: string): SessionFacts | null {
       organization = str(r.organizationId);
       calling = str(r.callingSessionId);
     } else if (r.type === 'message' && obj(r.message).role === 'assistant') turns++;
+    else if (o.tasksIn && r.type === 'message' && obj(r.message).role === 'user') {
+      const t = promptText(obj(r.message).content);
+      if (t) for (const ref of o.tasksIn(t)) named.add(ref);
+    }
   });
   if (!sessionId || !Number.isFinite(span.from)) return null;
   let settings: Row = {};
@@ -200,7 +225,7 @@ export function readDroidSession(file: string): SessionFacts | null {
     model: str(settings.model) || null,
     tokens: u ? { new: n(u.inputTokens), cached: n(u.cacheReadTokens), cacheWritten: n(u.cacheCreationTokens), output: n(u.outputTokens) } : null,
     turns: turns || null, startedMs: span.from, endedMs: span.to, pullRequests: [], unfinished: false, costUsd: null,
-    factoryCredits: u && typeof u.factoryCredits === 'number' ? u.factoryCredits : null,
+    factoryCredits: u && typeof u.factoryCredits === 'number' ? u.factoryCredits : null, promptTasks: [...named],
   };
 }
 
