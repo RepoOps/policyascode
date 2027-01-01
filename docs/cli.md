@@ -1300,12 +1300,14 @@ The hook stays quiet and fast: with a plain repo it makes a few local git calls 
 
 Run on 2026-12-31 in a scratch git repo with a bare remote, using real git: session A pushed a commit to `refs/policyascode/claims/<task>`, and session B's push of a different commit to the same ref was refused (non fast forward), while B's claim on another task was accepted. The same holds for `refs/policyascode/leases/<task>`, the namespace the code uses. So the mechanism works in git itself. The hook never forces a push, because a forced push would overwrite a claim. The test is `session-claims.test.ts`.
 
-Not tested, because they need accounts this project does not have: whether GitHub, GitLab, Bitbucket and Azure DevOps each accept a custom ref namespace and each refuse the second push of the same ref. Treat each as untested.
+Run on 2027-01-01 against a repository on github.com, without force: GitHub accepted a ref under `refs/policyascode/claims/` and one under `refs/policyascode/leases/`, refused a second push of each from a commit with no shared history (non fast forward, which the git client reports before it sends), and accepted a ref for another task. In six rounds of two pushes started at the same moment to one new ref, one push won each time and GitHub refused the other (`cannot lock ref ... reference already exists`). The test refs were deleted afterwards.
+
+Not tested, because they need accounts this project does not have: whether GitLab, Bitbucket and Azure DevOps each accept a custom ref namespace and each refuse the second push of the same ref. Treat each as untested.
 
 | Host | Accepts the custom namespace | Refuses a second push of one ref |
 | --- | --- | --- |
 | git itself (local bare remote), 2026-12-31 | yes | yes |
-| GitHub | untested | untested |
+| GitHub (github.com), 2027-01-01 | yes | yes |
 | GitLab | untested | untested |
 | Bitbucket | untested | untested |
 | Azure DevOps | untested | untested |
