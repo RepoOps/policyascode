@@ -67,7 +67,7 @@ in the repo or on the machine go into `applies_to`. For the others it points to
 [Other agents](guides/other-agents.md). Everything is read on your machine and nothing is
 sent.
 
-In the next release, `init` also writes a `roles` section in the front matter of `POLICY.md`, with all six roles and the team owner held by the person who ran it. It reads their GitHub login with `gh api user`, or from `POLICYASCODE_GITHUB_USER` when that is set, and it makes no other call. It prints the table of roles and the one command to add a second holder, `policyascode roles assign <github-login> <role>`. When no login can be found it writes the section with no holders and says how to fill it in. See [roles](#roles).
+`init` also writes a `roles` section in the front matter of `POLICY.md`, with all six roles and the team owner held by the person who ran it. It reads their GitHub login with `gh api user`, or from `POLICYASCODE_GITHUB_USER` when that is set, and it makes no other call. It prints the table of roles and the one command to add a second holder, `policyascode roles assign <github-login> <role>`. When no login can be found it writes the section with no holders and says how to fill it in. See [roles](#roles).
 
 `init` starts from what is already set. The `deny`, `ask` and `allow` entries in the shared
 `.claude/settings.json` become rules in a section named
@@ -189,7 +189,7 @@ policyascode build --target json
 
 | Flag | Meaning |
 |---|---|
-| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, `droid` (next release), or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
+| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, `droid`, or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
 | `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=`, `cursor=` or `droid=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
 | `--report-refusals` | Also run the claude-code hook on `Stop` and `SessionEnd` when `.claude/settings.json` has a `Read(...)` or `Edit(...)` deny entry, to report the calls those entries refused (see [`hook`](#hook)). It costs one hook run per turn. Later builds keep it; `--no-report-refusals` takes the entries out. Works with `build --managed` too. |
@@ -442,8 +442,6 @@ It exits 0 whatever it finds, and 1 when the policy has errors.
 
 ## next
 
-Next release. Not in policyascode 0.9.0, the version npm installs today.
-
 ```
 policyascode next [--owner | --agent] [--top <n>] [--json] [--write] [--cwd <dir>]
 ```
@@ -470,8 +468,6 @@ Exit codes: 0 on success, 1 when there is no plan, an option is wrong, or `--wri
 
 ## brief
 
-Next release. Not in policyascode 0.9.0, the version npm installs today.
-
 ```
 policyascode brief [--task <ref>] [--cwd <dir>] [--file <file>]
 ```
@@ -483,8 +479,6 @@ accepted, removes what looks like a secret and cuts the text at 4,000 characters
 gets the same text through its hooks ([Droid guide](guides/droid.md#the-briefing)).
 
 ## plan
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode plan page [--claims] [--out <file>] [--cwd <dir>]
@@ -677,8 +671,6 @@ Exit codes: 0 on success, 1 when there is no plan, the file would be replaced, `
 
 ## update
 
-Next release. Not in policyascode 0.9.0, the version npm installs today.
-
 ```
 policyascode update --check [--cwd <dir>]
 policyascode update [--yes] [--cwd <dir>]
@@ -723,8 +715,6 @@ Exit codes: 0 on success and on "nothing to do"; 1 when a check refuses, a step 
 
 ## migrate
 
-Next release. Not in policyascode 0.9.0, the version npm installs today.
-
 ```
 policyascode migrate [--yes] [--file <path>] [--cwd <dir>]
 ```
@@ -734,8 +724,6 @@ Brings each versioned section of `POLICY.md` up to the version this package read
 `migrate` also carries the master plan layout, `openspec/master-plan.layout.json`, forward to the renderer this package has, when the file exists. A layout file is made for one renderer version (its `rendererVersion`). For each panel that arrived in a later version, `migrate` adds it at the end of the layout, marked `"new": true` (the page shows a New mark beside its title), hidden unless you pass `--new-panels visible` or answer yes when it asks whether to show them; `--yes` alone adds them hidden. A panel held under a former id is renamed to its current id, in the same place, with its title and options. It never moves, hides, shows or removes a panel, and never changes a title, an option, a note or the look. A panel you removed from the layout earlier is not added again, because it arrived before your file was made; the footer of the page still offers it. It prints the diff of the file and writes after a yes, like the sections of `POLICY.md`, and `git checkout` undoes it. `plan layout seen <panel>` clears the New mark.
 
 ## example
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode example [--out <file>] [--no-open] [--cwd <dir>]
@@ -750,8 +738,6 @@ The page goes to a new folder under the system temp folder, and the command prin
 The [guided setup](#setup) offers the same page before the first question of a first run. The answers key is `example.open`, and it is false with `--yes`. Without a terminal or in CI the setup prints the command and opens nothing.
 
 ## sources
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```sh
 policyascode sources                      # list what is there and choose, in a terminal
@@ -861,8 +847,6 @@ here, so it cannot turn on a source, a hook or a worker. Then each part is shown
 files with their sources, and strategy and owners to `openspec/strategy.json`.
 
 ## setup
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode setup [--step <name>] [--yes] [--answers <file>] [--no-pr] [--repo-only] [--cwd <dir>]
@@ -975,8 +959,6 @@ every new file is printed whole, not cut at 12 lines. Claude Code: tested with t
 
 ## doctor
 
-Next release. Not in policyascode 0.9.0, the version npm installs today.
-
 ```
 policyascode doctor [--time-hooks] [--file <path>] [--cwd <dir>]
 ```
@@ -990,8 +972,6 @@ Says what is out of step in this repo and changes nothing: whether the version i
 `doctor --time-hooks` also runs each tool call hook's command once, with a sample call (a read of a file that is not there, or `echo`), and times it. It runs commands from the settings files, including the repo's, so use it only in a repo you trust. It names a hook that takes more than 2 seconds, warns at a third of its limit (before it starts to block, for a hook that fails closed), and says which one is over its limit, what each adds to one tool call, and the fix. A hook that states no limit is measured against 60 seconds. The figures are kept in `~/.policyascode/hook-times.json` and shown by later runs of `doctor` and `work sessions`. The [setup](#setup) asks the same at its last step, showing each command first; with `--yes` or an answers file it does not run them unless the answer `next.time_hooks` is true. Plugin hooks are not listed.
 
 ## service
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 The background service is off until a person turns it on at a terminal.
 
@@ -1282,7 +1262,7 @@ policyascode hook cursor
 policyascode hook droid
 ```
 
-`hook droid` (next release) is the Factory Droid hook that `build --target droid` installs. It
+`hook droid` is the Factory Droid hook that `build --target droid` installs. It
 only denies, with a JSON decision, exit code 2 and the reason on stderr. See the
 [Droid guide](guides/droid.md).
 
@@ -1324,8 +1304,6 @@ which sessions are the largest. Measured start of the built hook on a Windows 11
 0.6 to 0.9 seconds against the 6 second budget (the limit is 60).
 
 ### Claims for your own sessions
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 `hook claude-code` also answers Claude Code's `SessionStart` event and, on the same `UserPromptSubmit` entry as the advice above, writes a claim for the session and tells it what the other sessions are doing. It is not added by `build`. Add both events to your own `.claude/settings.local.json`:
 
@@ -1449,8 +1427,6 @@ Planned: Cedar output and the [Terraform provider](terraform.md).
 
 ## roles
 
-Next release. Not in policyascode 0.9.0, the version npm installs today.
-
 ```
 policyascode roles                              list the roles, their holders and the gaps
 policyascode roles assign <login> <role|all>    give a role
@@ -1493,8 +1469,6 @@ The commands that change the policy check the signed-in GitHub user against the 
 `POLICYASCODE_GITHUB_USER` names the signed-in user without calling GitHub, for CI and scripts.
 
 ## work
-
-Next release. Not in policyascode 0.9.0, the version npm installs today.
 
 ```
 policyascode work [plan]            say what a run would start (the default)
@@ -1669,7 +1643,7 @@ For each task `work` reads a class (kind, size, repo and risk) and picks a model
 
 ### Droid workers
 
-`droid` (next release) is the built in adapter for Factory Droid. Select it with `models.assistant: droid` in `POLICY.md`, then test it once:
+`droid` is the built in adapter for Factory Droid. Select it with `models.assistant: droid` in `POLICY.md`, then test it once:
 
 ```sh
 policyascode build --target droid      # commit and push what it writes
