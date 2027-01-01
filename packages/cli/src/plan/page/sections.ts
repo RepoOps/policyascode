@@ -305,13 +305,31 @@ const models: Render = (d) => {
   return `<p class="meta">The assistant is ${esc(section.assistant)}.${ceil ? ` Cost ceiling: ${esc(ceil)}.` : ' No cost ceiling is set.'} From the models section of <code>POLICY.md</code>.</p>${rows.length ? table(['Task class', 'Model', 'Effort'], rows, 'models-table') : empty('The models section names no model.')}`;
 };
 
+/** The live part of the machine panel: only on the page the background service writes. */
+const liveMachine = (d: Parameters<Render>[0]): string => {
+  const l = d.live;
+  if (!l) return '';
+  const head = l.serviceOn
+    ? `Updated ${when(l.at)} by the background service, every ${l.intervalMinutes} minutes. If that time is more than two of those old, the service is not running. Workers started by the service: ${l.workers ? 'yes' : 'no'}.`
+    : `The background service is off. These figures are from ${when(l.at)} and do not change. Turn it on with <code>policyascode service on</code>.`;
+  const m = l.machine;
+  const update = l.update ? `<p class="meta">${esc(l.update)}</p>` : '';
+  if (!m) return `<p class="meta">${head}</p>${update}${empty('The load could not be read at that time.')}`;
+  const r = m.load.reading;
+  const day = l.today.length ? ` Highest CPU in the last day: ${Math.max(...l.today.map((s) => s.cpuPercent))}% over ${n0(l.today.length)} reading(s).` : '';
+  const now = r ? `CPU ${Math.round(r.cpuPercent)}%, ${n0(r.memoryFreeMb)} MB free of ${n0(m.load.memoryTotalMb)} MB.` : 'The load could not be read.';
+  const rows = m.sessions.map((s) => [text('Session', s.id), text('Kind', s.kind), c('CPU', s.cpuPercent === null ? 'not measured' : `${s.cpuPercent}%`, s.cpuPercent ?? 0), num('Memory MB', s.memoryMb), text('State', s.state), text('Task', s.task || s.tool)]);
+  return `<p class="meta">${head}</p>${update}<p class="meta">${esc(m.banner)} ${now}${day}</p>${rows.length ? table(['Session', 'Kind', 'CPU', 'Memory MB', 'State', 'Task'], rows, 'live-sessions-table') : empty('No session or worker was running.')}`;
+};
+
 const machine: Render = (d) => {
+  const live = liveMachine(d);
   const limits = d.files['POLICY.md'] ? policyOf(d)?.frontMatter as Record<string, unknown> | undefined : undefined;
   const work = limits?.work as Record<string, unknown> | undefined;
   const facts = work ? Object.entries(work).filter(([, v]) => typeof v === 'number' || typeof v === 'string').map(([k, v]) => [text('Setting', k), text('Value', String(v))]) : [];
   const claims = d.claims?.rows.length ? `<p class="meta">${n0(d.claims.rows.length)} claim(s) held at ${when(d.claims.at)}.</p>` : '';
-  if (!facts.length && !claims) return empty('Nothing about this machine is in the plan. Run `policyascode setup --step workers` to size the workers, and build with `policyascode plan page --claims` to see the sessions at work. Live load is shown by `policyascode watch`, not by this file.');
-  return `${claims}${facts.length ? `<p class="meta">The limits of the <code>work</code> section of <code>POLICY.md</code>. Live load is shown by <code>policyascode watch</code>.</p>${table(['Setting', 'Value'], facts, 'machine-table')}` : ''}`;
+  if (!facts.length && !claims && !live) return empty('Nothing about this machine is in the plan. Run `policyascode setup --step workers` to size the workers, and build with `policyascode plan page --claims` to see the sessions at work. Live load is shown by `policyascode watch`, not by this file.');
+  return `${live}${claims}${facts.length ? `<p class="meta">The limits of the <code>work</code> section of <code>POLICY.md</code>. Live load is shown by <code>policyascode watch</code>.</p>${table(['Setting', 'Value'], facts, 'machine-table')}` : ''}`;
 };
 
 // ---- reference ----------------------------------------------------------------------------

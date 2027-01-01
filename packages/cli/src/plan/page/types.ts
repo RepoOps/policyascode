@@ -271,6 +271,8 @@ export interface PlanData {
   claims?: ClaimsSnapshot;
   /** When each task was added and finished, from the git history read for the flow. Absent with no history. */
   dates?: Record<string, TaskDates>;
+  /** What the background service measured, only on the live page it writes. */
+  live?: LiveMachine;
   /** Which of the files that carry the rules to an assistant are in the repo. */
   setup?: { files: string[] };
   /** The designs of the accepted design folders, by name and date. Present only when one gave a file. */
@@ -281,4 +283,22 @@ export interface PlanData {
   snapshot?: string;
   /** sha256 of the canonical form of everything above. Present once the record is sealed. */
   hash?: string;
+}
+
+/** What the background service measured at its last tick (wp-201 42.9). */
+export interface LiveMachine {
+  at: string;
+  intervalMinutes: number;
+  serviceOn: boolean;
+  /** True when the service may start workers in this repo. */
+  workers: boolean;
+  /** What `work sessions --json` reported, or null when it could not be read. */
+  machine: {
+    banner: string;
+    load: { reading: { cpuPercent: number; memoryFreeMb: number } | null; holding: boolean; memoryTotalMb: number };
+    sessions: { id: string; kind: string; tool: string; cpuPercent: number | null; memoryMb: number; state: string; task: string }[];
+  } | null;
+  today: { at: string; cpuPercent: number; memoryFreeMb: number }[];
+  /** The line about a newer version, or null. */
+  update: string | null;
 }

@@ -34,6 +34,7 @@ export interface SetupCommandOptions extends CommandOptions {
   hooks?: SetupOptions['hooks'];
   places?: SetupOptions['places'];
   reader?: SetupOptions['reader'];
+  scheduler?: SetupOptions['scheduler'];
   /** Whether stdin and stdout are a terminal. The real value is read when it is not given. */
   tty?: boolean;
 }
@@ -50,7 +51,7 @@ export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
       opts.io.err('error: --assistant takes each answer with --answer, never --yes or an answers file');
       return 1;
     }
-    return runAssistant({ cwd: opts.cwd, io: opts.io, given: answer ?? [], run: (prompter) => runSetup({ ...rest, prompter, assistant: true, nonInteractive: false }) });
+    return runAssistant({ cwd: opts.cwd, io: opts.io, ...(opts.places?.home ? { home: opts.places.home } : {}), given: answer ?? [], run: (prompter) => runSetup({ ...rest, prompter, assistant: true, nonInteractive: false }) });
   }
   if (answer?.length) {
     opts.io.err('error: --answer works with --assistant');

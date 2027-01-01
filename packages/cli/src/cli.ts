@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { slowStartLine } from './hook/slow-start.js';
+import { defaultConfirm } from './commands/confirm.js';
 import { existsSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,7 +80,8 @@ Commands:
               rules.write) gives the rest, with no terminal. Offline: it sends nothing. The build of the
               agent files, the one word floor probe and the start of workers happen only after a person
               at a terminal says yes; with --yes, --answers, --assistant or no terminal, setup prints
-              those commands for you to run. The plan
+              those commands for you to run, and workers start in that repository only after a
+              person says yes at a terminal. The plan
               step asks which sources may be read, six interview questions and whether your assistant
               may draft. --assistant lets your coding assistant walk the setup in chat, one question
               at a time (--answer <key>=<value>); --prompt prints the text to paste into it.
@@ -97,6 +100,11 @@ Commands:
               sources interview asks six questions; sources draft asks your own assistant for a draft
               you keep part by part. sources read opens only what is on: files, repos through gh, the pages of a
               website you named (robots.txt obeyed, at most 50), exports and connectors. --answers <file> (JSON, sources.on, add, off, remove) asks nothing.
+  service     The background service, off until a person turns it on at a terminal: service on
+              registers a tick every 5 minutes (--interval <n>) with Task Scheduler, launchd or systemd,
+              which measures load and sessions, rebuilds .policyascode/live/master-plan.html and runs
+              the tuner once a day. --start-workers also lets it start workers in this repository.
+              service off stops it and removes the entry. service status says what runs.
   doctor      Say what is out of step: the version pin, a section that is behind, the hook entry. It
               also lists each setup step as done, skipped or not started, and each panel of the master
               plan page as full or empty with the command that fills it.
@@ -325,7 +333,7 @@ mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
-const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'brief', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'brief', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'service', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 const HOOKS = ['claude-code', 'codex', 'cursor', 'droid'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -339,13 +347,21 @@ export interface MainDeps {
   /** plan build: fetchers, environment and date a test passes in place of the real ones. */
   planBuild?: { fetchers: import('./plan/build/types.js').Fetchers; env?: Record<string, string | undefined>; today?: string };
   /** Setup: a prompter, the browser opener and whether stdin and stdout are a terminal, so a test needs no terminal. */
-  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'env' | 'today' | 'machine' | 'fetchers' | 'work' | 'places' | 'reader'>;
+  setup?: Pick<SetupCommandOptions, 'prompter' | 'open' | 'tty' | 'env' | 'today' | 'machine' | 'fetchers' | 'work' | 'places' | 'reader' | 'scheduler'>;
   /** example: the browser opener, whether there is a terminal, and the environment. */
   example?: Pick<ExampleOptions, 'open' | 'tty' | 'env'>;
   /** sources: the user folder, the git reads and a prompter, so a test stays in its own folder. */
   sources?: Pick<import('./commands/sources.js').SourcesOptions, 'prompter' | 'places' | 'tty' | 'env' | 'reader'>;
   /** plan layout --serve: called with the running editor in place of waiting for Ctrl+C. */
   onServe?: (e: import('./plan/page/editor.js').Editor) => Promise<void>;
+  /** The user folder, for a test: where the service settings and the terminal yes for workers are kept. */
+  home?: string;
+  /** Asks at a terminal whether workers may start. Left out, asked only when there is a terminal. */
+  workersConfirm?: import('./commands/confirm.js').Confirm;
+  /** service: the scheduler, the question and the tick, so a test registers nothing. */
+  service?: Pick<import('./commands/service.js').ServiceOptions, 'scheduler' | 'confirm' | 'seams'>;
+  /** The seconds this process has run, for the slow start note of the managed hook. */
+  uptime?: () => number;
 }
 
 export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = {}): Promise<number> {
@@ -416,6 +432,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         agent: { type: 'boolean' },
         top: { type: 'string' },
         workers: { type: 'string' },
+        'start-workers': { type: 'boolean' },
+        interval: { type: 'string' },
         repos: { type: 'string' },
         org: { type: 'string' },
         github: { type: 'boolean' },
@@ -488,7 +506,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && !(command === 'service' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -592,6 +610,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if ((values.assistant || values.prompt || values.answer !== undefined) && command !== 'setup') {
     io.err('error: --assistant, --answer and --prompt work with setup');
+    return 1;
+  }
+  if ((values['start-workers'] || values.interval !== undefined) && command !== 'service') {
+    io.err('error: --start-workers and --interval work with service');
     return 1;
   }
   if (values['time-hooks'] && command !== 'doctor') {
@@ -717,6 +739,14 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     exitCode: Boolean(values['exit-code']),
     io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
   };
+  // The one line about a newer version, on the next command, only where a person turned the daily check on. It goes to
+  // stderr, so no output another program reads changes. Hooks, the MCP server and the service's own tick are left alone.
+  if (command !== 'hook' && command !== 'mcp' && command !== 'service' && command !== 'doctor' && command !== 'update') {
+    const { refreshNotice, noticeLine } = await import('./update/notice.js');
+    await refreshNotice({ installed: deps.update?.installed ?? VERSION, home: deps.home, ...(deps.update?.fetch ? { fetch: deps.update.fetch } : {}), ...(deps.update?.registry ? { registry: deps.update.registry } : {}) });
+    const newer = noticeLine(deps.update?.installed ?? VERSION, deps.home);
+    if (newer) io.err(newer);
+  }
   switch (command) {
     case 'init':
     case 'build': {
@@ -771,7 +801,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'doctor': {
       const { doctorCommand } = await import('./commands/doctor.js');
-      return doctorCommand({ ...opts, ...(values['time-hooks'] ? { timeHooks: true } : {}), ...(deps.hooks ? { hooks: deps.hooks } : {}) });
+      return doctorCommand({ ...opts, ...(deps.home ? { home: deps.home } : {}), ...(values['time-hooks'] ? { timeHooks: true } : {}), ...(deps.hooks ? { hooks: deps.hooks } : {}) });
     }
     case 'say': {
       const { sayCommand } = await import('./commands/say.js');
@@ -824,6 +854,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       return sourcesCommand({ ...opts, sub, args: positionals.slice(2), yes: Boolean(values.yes), ...(values.answers !== undefined ? { answers: values.answers } : {}), ...(deps.sources ?? {}) });
     }
+    case 'service': {
+      const sub = positionals[1] ?? 'status';
+      if (sub !== 'on' && sub !== 'off' && sub !== 'status' && sub !== 'tick') {
+        io.err('error: service takes on, off, status or tick');
+        return 1;
+      }
+      const { serviceCommand } = await import('./commands/service.js');
+      return serviceCommand({ ...opts, sub, workers: Boolean(values['start-workers']), ...(values.interval !== undefined ? { intervalMinutes: Number(values.interval) } : {}), ...(deps.home ? { home: deps.home } : {}), ...deps.service });
+    }
     case 'roles': {
       const sub = positionals[1] ?? 'list';
       if (!['list', 'assign', 'unassign', 'handoff', 'protect'].includes(sub)) {
@@ -841,7 +880,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       if ((sub === 'run' && values.go) || sub === 'up') {
         const { workersRefusal } = await import('./setup/assistant.js');
-        const refused = workersRefusal(cwdForSetup);
+        const typed = deps.workersConfirm ?? (process.stdin.isTTY && process.stdout.isTTY ? defaultConfirm : undefined);
+        const refused = await workersRefusal(cwdForSetup, typed, deps.home);
         if (refused) {
           io.err(`error: ${refused}`);
           return 1;
@@ -926,6 +966,11 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         ...(values.env ? { env: values.env } : {}),
       };
       let out: string;
+      // a managed hook blocks when it cannot decide: a slow start is said aloud, so load is not taken for a rule
+      if (values.managed) {
+        const slow = slowStartLine(deps.uptime?.() ?? process.uptime(), deps.home);
+        if (slow) io.err(slow);
+      }
       if (name === 'droid') {
         // A deny goes out twice: as JSON, and as exit code 2 with the reason on stderr, which
         // blocks even when something else wrote to stdout first.

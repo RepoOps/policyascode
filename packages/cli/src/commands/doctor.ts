@@ -1,3 +1,5 @@
+import { noticeLine } from '../update/notice.js';
+import { serviceLines } from './service.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitRoot } from '../hook/claude-code.js';
@@ -19,6 +21,8 @@ export type DoctorOptions = CommandOptions & {
   /** Run each tool call hook once and time it. */
   timeHooks?: boolean;
   hooks?: HookPlaces & { run?: HookRunner };
+  /** The user folder, for a test. */
+  home?: string | undefined;
 };
 
 export async function doctorCommand(opts: DoctorOptions): Promise<number> {
@@ -80,6 +84,17 @@ export async function doctorCommand(opts: DoctorOptions): Promise<number> {
     if (cost !== null) io.out(`      about ${cost} s is added to each tool call by the timed hooks`);
     if (reports.some((r) => r.runsPerCall && r.seconds === null)) io.out('      To time them, run: policyascode doctor --time-hooks (it runs each tool call hook once with a sample call)');
   }
+
+  io.out('');
+  io.out('what runs on this machine');
+  for (const l of serviceLines(root, opts.home)) io.out(`      ${l}`);
+  const claimHooks = ['.claude/settings.local.json', '.claude/settings.json'].some((f) => {
+    const p = join(root, f);
+    return existsSync(p) && /"SessionStart"[\s\S]*hook claude-code|hook claude-code[\s\S]*"SessionStart"/.test(readFileSync(p, 'utf8'));
+  });
+  io.out(`      claim and advice hooks: ${claimHooks ? 'on' : 'off'}`);
+  const newer = noticeLine(installed, opts.home);
+  if (newer) line('warn', newer);
 
   // The guided setup: each step as done, skipped or not started, and each panel of the master plan page as full or empty.
   for (const l of setupLines(opts.cwd, file)) io.out(l);

@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { planRoot } from '../commands/plan.js';
+import { gitRoot } from '../hook/claude-code.js';
 import type { Io } from '../commands/shared.js';
 import { PROPOSAL_MARK } from '../plan/tasks.js';
 import { readSourcesFile } from '../sources/store.js';
+import { isAllowed, setAllowed, UNATTENDED_PATH } from '../work/consent.js';
 import { sourceId } from '../sources/types.js';
 import { SetupStopped, type Prompter } from './prompter.js';
 
@@ -120,6 +122,8 @@ export interface AssistantRun {
   io: Io;
   /** `key=value`, each an answer the person gave. */
   given: readonly string[];
+  /** The user folder, for a test. */
+  home?: string;
   /** Runs the guided setup with the prompter. */
   run: (prompter: Prompter) => Promise<number>;
 }
@@ -152,6 +156,8 @@ export async function runAssistant(a: AssistantRun): Promise<number> {
     if (key === OUTSIDE) {
       if (YES.test(value.trim())) state.seen = look(cwd);
     } else state.answers[key] = value;
+    // a no takes back a yes typed at a terminal earlier; a yes here starts nothing on its own
+    if (key === WORKERS && NO.test(value.trim())) setAllowed(gitRoot(cwd) ?? cwd, false, a.home);
     state.pending = null;
   }
   if (state.seen) {
@@ -172,6 +178,7 @@ export async function runAssistant(a: AssistantRun): Promise<number> {
     io.out('Read all of each output without filtering it, and show the person every change it prints. Do not edit the files of the setup by hand.');
     io.out('openspec/sources.json, openspec/interview.json and .policyascode/ record answers and are written when the answer is given. Proposed tasks are not the plan until the person accepts them.');
     io.out('This setup runs no build and starts no worker. Where it prints such a command, give it to the person to run; do not run it yourself.');
+    io.out('Your yes to workers.start does not start workers: the person also says yes at their own terminal the first time they run "policyascode work up".');
     for (const t of TESTED) io.out(t);
   }
   let need: NeedAnswer | null = null;
@@ -195,9 +202,22 @@ export async function runAssistant(a: AssistantRun): Promise<number> {
   return code;
 }
 
-/** Why workers may not start here, or null. Only a repo an assistant has set up is held to it. */
-export function workersRefusal(cwd: string): string | null {
-  const s = readAssistantState(cwd);
-  if (!s || YES.test((s.answers[WORKERS] ?? '').trim())) return null;
-  return 'refused: nobody has said yes to starting workers here. If the person says yes: policyascode setup --assistant --answer workers.start=yes';
+/**
+ * Why workers may not start here, or null. A repo set up with nobody at a terminal (--yes, an answers file or an assistant) is held to
+ * it: only a yes typed at a terminal counts, because an assistant can pass any answer itself. `ask` is there only at a terminal.
+ */
+export async function workersRefusal(cwd: string, ask?: (question: string) => Promise<boolean | undefined>, home?: string): Promise<string | null> {
+  // the repository root too, so running from a folder inside it is held to the same
+  const root = gitRoot(cwd) ?? cwd;
+  const at = [cwd, root].find((d) => readAssistantState(d) || existsSync(join(d, UNATTENDED_PATH)));
+  if (at === undefined) return null;
+  const s = readAssistantState(at);
+  const no = s && NO.test((s.answers[WORKERS] ?? '').trim());
+  if (!no && isAllowed(root, home)) return null;
+  if (ask && (await ask(`This repository was set up with nobody at a terminal. Start workers in ${root}?`)) === true) {
+    setAllowed(root, true, home);
+    if (s && no) writeAssistantState(at, { ...s, answers: { ...s.answers, [WORKERS]: 'yes' } });
+    return null;
+  }
+  return 'refused: no person has said yes to starting workers here at a terminal. An answer passed by an assistant or an answers file does not count. Run "policyascode work up" yourself in a terminal and answer yes.';
 }

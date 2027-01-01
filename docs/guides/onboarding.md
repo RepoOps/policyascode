@@ -71,6 +71,16 @@ the hook off. See [Managed devices](managed-devices.md).
 machine. It is not written into a repo, because it names every other repo on the machine. A
 `--repo-only` scan does not write it.
 
+## Then the guided setup
+
+This is in the next release, not in 0.9.0.
+
+`npx policyascode` in a repository with no `POLICY.md` starts the guided setup: rules, roles, a plan
+built from the sources you turn on, workers if you want them, and one page for the plan. See
+[the quickstart](../quickstart.md#the-guided-setup) for the steps and the measured time, and
+[setup](../cli.md#setup) for every flag. To have your coding assistant walk it in chat, run
+`npx policyascode setup --prompt` and paste what it prints.
+
 ## Before you run it
 
 `scan` reads the most sensitive places on a machine, so check you are running the real package. The

@@ -112,7 +112,7 @@ describe('setup --assistant with a fake assistant (43.12 to 43.14)', { timeout: 
     expect(tasks()).toBe(before);
     expect(before).not.toContain('this project/openspec/changes');
     // no worker without a yes
-    expect((await x.run('work', 'up')).text).toContain('nobody has said yes to starting workers');
+    expect((await x.run('work', 'up')).text).toContain('no person has said yes to starting workers here at a terminal');
     expect((await x.run('work', 'run', '--go')).code).toBe(1);
   });
 
