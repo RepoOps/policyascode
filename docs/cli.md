@@ -456,7 +456,7 @@ A task is a line `- [ ] 2.3 Agent: promptcompute.ai: do the thing` (or `- [x]` w
 - the pace over the last 7 days and what clearing the open list in 30 days would take, when there is git history;
 - the tasks only a person can do that free the most other tasks, the biggest sittings (open owner and operator tasks grouped by repo, or by change), and the ready agent tasks, with the ones that free others first.
 
-A task frees another when the other's text says it waits on it (`after 2.1`, `waits on wp-1 2.4`, `blocked by`, `needs`, `until`, `once`), or its own text says `Unlocks 3.10, 3.11`. Only written dependencies count, so the ranking undercounts: a task that frees nothing here may still free something nobody wrote down. An agent task is ready when nothing written holds it back.
+A task frees another when the other's text says it waits on it (`after 2.1`, `waits on wp-1 2.4`, `builds on`, `blocked by`, `needs`, `until`, `once`), or its own text says `Unlocks 3.10, 3.11`. Only written dependencies count, so the ranking undercounts: a task that frees nothing here may still free something nobody wrote down. An agent task is ready when nothing written holds it back.
 
 | Option | What it does |
 |---|---|
@@ -1466,6 +1466,9 @@ Rules it follows on every run:
 
 - One worker per repo and one per change. At most `--workers` run at once (default 3).
 - It starts none in a repo whose main branch tests are not green, or whose open pull requests are within one of `--cap` (default 6). It reads both with `gh`; when `gh` cannot answer, it starts none. `--no-github-checks` skips both and says so.
+- It skips a task that waits on an unfinished task, by the same written words `next` reads (`after 2.1`, `waits on`, `builds on`, `needs`), or whose text says it is blocked, deferred or on hold.
+- It skips for 7 days a task a worker run did not build: its line carries the worker's dated `(YYYY-MM-DD worker: not built: ...` note, or its latest run in the factory record opened no pull request or stopped at its budget. Naming the task with `--tasks` overrides this one skip.
+- A worker runs the repo's tests, and its lint and typecheck where the repo defines them, and fixes what fails before it opens a pull request.
 - It skips a task an open pull request already names, a task another worker holds a lease on, and a task that already has a `worker/<task>` branch.
 - Each worker gets `--budget-minutes` (default 40). At the limit the worker and its children are stopped, what it wrote is saved as a checkpoint commit on its branch, and a `.checkpoint.json` is written next to its log.
 - A worker opens a pull request and stops. It does not merge, deploy, publish, switch anything on or touch secrets.

@@ -155,6 +155,7 @@ export function planWork(o: WorkOptions, tasks: readonly PlanTask[], gh: GithubC
     extraRisky: o.extraRisky ?? [],
     ...(o.value ? { value: o.value } : {}),
     ...(o.dispatch ? { dispatch: o.dispatch } : {}),
+    records: readRecords(o.recordFile ?? join(o.root, RECORD_PATH)).records,
     today: o.today,
   });
 }

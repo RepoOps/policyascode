@@ -134,7 +134,7 @@ What it says: ${t.text}
 ${o.plan ? `\nThe plan the work followed:\n${o.plan.trim()}\n` : ''}
 You are in the git worktree on branch ${o.branch}. Do these in order:
 1. Read the diff: git diff ${o.base}. Compare it with the task and the plan. Say what is missing or does not belong.
-2. Run the checks the repo asks for (the plan's Checks, and the repo's test command), and read their output.
+2. Run the checks the repo asks for (the plan's Checks, the repo's test command, and its lint and typecheck where it defines them), and read their output.
 3. If a check fails or the diff misses the task, fix the smallest thing that is wrong, commit it on ${o.branch} and push. Do not widen the work.
 4. Write ${VERIFY_FILE} with what you checked, and end your last message with one line: VERDICT: pass, or VERDICT: fail followed by the reason.
 
