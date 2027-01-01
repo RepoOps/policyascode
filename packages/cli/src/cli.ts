@@ -154,6 +154,10 @@ Commands:
               The assistant sessions, subagents and workers running on this machine, whoever started
               them, with CPU, memory, age and pause order, against what the machine has, and what each
               tool call hook costs. Reads this machine only. --json prints it all for a dashboard.
+  work startup
+              What a session of this repo loads before its task, from this machine's Claude Code logs:
+              instruction files, the memory index, skills, tool servers and start hooks, as sizes
+              only, with what to trim and about how much each saves. Changes nothing. --json prints it.
   work record The factory record: worker runs, and apart from them the assistant sessions recorded here.
   work record on|off|status|import
               Record your own Claude Code and Factory Droid sessions and their subagents in
@@ -831,8 +835,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions') {
-        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims or sessions');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions' && sub !== 'startup') {
+        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims, sessions or startup');
         return 1;
       }
       if ((sub === 'run' && values.go) || sub === 'up') {
@@ -855,6 +859,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         const { sessionRecordCommand } = await import('./commands/session-record.js');
         return sessionRecordCommand({ ...opts, action: recordAction, ...(positionals[3] ? { assistant: positionals[3] } : {}), json: Boolean(values.json), ...(values.since !== undefined ? { since: values.since } : {}), ...(values.until !== undefined ? { until: values.until } : {}), ...(values['all-repos'] ? { allRepos: true } : {}), ...(values.user !== undefined ? { user: values.user } : {}), ...(values.organization !== undefined ? { organization: values.organization } : {}) });
       }
+      if (sub === 'startup') return (await import('./commands/startup.js')).startupCommand({ ...opts, json: Boolean(values.json) });
       const { workCommand } = await import('./commands/work.js');
       return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.compare !== undefined ? { compare: Number(values.compare) } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }

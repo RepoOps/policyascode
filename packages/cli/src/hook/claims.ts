@@ -10,6 +10,7 @@ import { claimTasks, commonDirFs, duplicatesAcross, holderOf, liveClaims, SESSIO
 import { openLeases } from '../work/coordination.js';
 import { readOrchestration } from '../work/orchestration.js';
 import { fileLeases, type Claim, type LeaseStore, type Who } from '../work/lease-store.js';
+import { readSettings, refsIn } from '../work/session-record.js';
 import type { Lease } from '../work/lease.js';
 
 /**
@@ -310,8 +311,17 @@ function claimsHookUnsafe(input: Record<string, unknown>, root: string, file: st
   const named = tasksNamed(prompt, plan);
   const known = new Set(state.tasks);
   const taskRefs = new Set([...state.tasks, ...named.map((t) => t.ref)]);
-  const myTasks = plan.filter((t) => taskRefs.has(t.ref));
   const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+  // wp-201 44.74: at the start of a session a branch such as build/wp-1-2.3 says which task it is for
+  if (event === 'SessionStart' && branch && branch !== 'main' && branch !== 'master') {
+    const open = plan.filter((t) => !t.done);
+    for (const ref of refsIn(branch, open.map((t) => t.ref))) {
+      const t = open.find((x) => x.ref === ref);
+      if (t && !named.some((n) => n.ref === ref)) named.push(t);
+      taskRefs.add(ref);
+    }
+  }
+  const myTasks = plan.filter((t) => taskRefs.has(t.ref));
   const base = baseRef((a) => git(root, a));
   const files = changedFiles(root, git, base);
   const me: Mine = { session, repo, branch, machine: deps.machine, tasks: myTasks, files };
@@ -338,6 +348,11 @@ function claimsHookUnsafe(input: Record<string, unknown>, root: string, file: st
     if (d && d.matches && d.effect === 'require_approval') warnings.push(`Rule ${d.rule} wants ${d.approvers.join(', ') || 'a person'} to approve taking ${r.task.ref}, held by ${h?.holder ?? 'another session'}; the hook cannot ask, so this is a warning.`);
   }
   if (!record.ok && record.why) warnings.push(`This session's claim could not be written (${record.why}).`);
+
+  // wp-201 44.74: with recording on, ask once for the task so the session is counted against it. It is a line of text and no more.
+  if (event === 'SessionStart' && !mineNow.length && !refused.length && plan.some((t) => !t.done) && readSettings(deps.home)?.on) {
+    warnings.push('This session has no plan task yet. If it works on one, name it (for example "task wp-1 2.3") so it is claimed and the run is counted against it. Give a subagent its task id in its prompt. Work without a task is fine.');
+  }
 
   // the briefing: other sessions, branches that overlap, the same work in another repo
   const sessions = liveClaims(store, now);

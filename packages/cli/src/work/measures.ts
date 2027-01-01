@@ -1,7 +1,7 @@
 import type { History } from '../plan/history.js';
 import type { PlanTask } from '../plan/tasks.js';
 import { bestFinishedShare, outcomeNamedShare, TOP_N, topHoursShare } from './flow.js';
-import type { RunRecord } from './record.js';
+import type { RunRecord, SessionRecord } from './record.js';
 
 // The measures: one list of definitions that the plan page, the dashboards and the tuner all read, and one function that computes them from
 // the factory record. A measure is a number or null (null means no run can say yet, never zero). Each carries how many runs it rests on,
@@ -118,6 +118,14 @@ export const MEASURES: readonly MeasureDef[] = [
     source: ['rankAtStart', 'taskRef', 'outcome', 'plan: openspec/changes/*/tasks.md'],
   },
   {
+    id: 'runs-with-task-share',
+    name: 'Runs and sessions that name a plan task',
+    unit: 'share of runs and sessions',
+    definition: 'Of the worker runs and the recorded assistant sessions and subagents, the share that carries a plan task id. Without one, their cost cannot be traced to a task.',
+    formula: 'count(runs with taskRef and sessions with taskRefs) / count(runs and sessions)',
+    source: ['taskRef', 'taskRefs'],
+  },
+  {
     id: 'finished-name-outcome-share',
     name: 'Finished tasks that name an outcome',
     unit: 'share of finished tasks',
@@ -155,6 +163,8 @@ export interface MeasureOptions {
   now?: number;
   /** From the plan, for the one measure the record cannot give. */
   plan?: PlanCounts;
+  /** The recorded assistant sessions, for the share that names a plan task. They are in no other measure. */
+  sessions?: readonly SessionRecord[];
   /** The plan's tasks, for the measures that read the plan. */
   tasks?: readonly PlanTask[];
   /** The plan's git history, for the measures of when tasks finished. Null or left out, those measures have no data. */
@@ -207,6 +217,10 @@ export function computeMeasures(records: readonly RunRecord[], o: MeasureOptions
   set('top-ranked-hours-share', top.value, top.runs);
   const best = o.tasks ? bestFinishedShare(inWindow, o.tasks) : { value: null, runs: 0 };
   set('best-tasks-finished-share', best.value, best.runs);
+  const sessions = (o.sessions ?? []).filter((s) => days === undefined || Date.parse(s.endedAt) >= now - days * 24 * HOUR);
+  const all = inWindow.length + sessions.length;
+  const withTask = inWindow.filter((r) => Boolean(r.taskRef)).length + sessions.filter((s) => s.taskRefs.length > 0).length;
+  set('runs-with-task-share', all ? withTask / all : null, all);
   const named = o.tasks ? outcomeNamedShare(o.tasks, o.history ?? null, days === undefined ? 0 : now - days * 24 * HOUR, now) : { value: null, finished: 0 };
   set('finished-name-outcome-share', named.value, named.finished);
 
