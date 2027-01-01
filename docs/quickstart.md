@@ -89,6 +89,22 @@ tool call does not wait for npx.
 Commit `POLICY.md` and the built files. Each tool reads its file from the repo on every
 machine that checks it out.
 
+## Releases
+
+The released version is 0.9.0, and the steps on this page work with it. The
+[changelog](https://github.com/RepoOps/policyascode/blob/main/CHANGELOG.md) says what each
+release changed.
+
+Merged and not on npm yet, so these are in the next release:
+
+- a guided setup with a design interview;
+- a master plan page built from your own sources;
+- workers with machine load limits, and model routing;
+- Factory Droid support, described in the [Droid guide](guides/droid.md).
+
+For the rest of the PromptReports family, including what is coming, see
+[promptreports.ai/docs](https://promptreports.ai/docs/). We sell to businesses located in the United States. Your staff can work from anywhere.
+
 ## Next
 
 - [Concepts](concepts.md): what is enforced and what is advice.
