@@ -23,6 +23,9 @@ const Content = rendered?.Content;
     headings={rendered?.headings ?? []}
     sourcePath={spec ? 'docs/spec.md' : undefined}
   >
+    {CLI_VERSION === '0.9.0' && (
+      <p>Next release. Some commands named on this page, such as <code>policyascode work</code>, <code>roles</code> and <code>plan build</code>, are not in policyascode 0.9.0.</p>
+    )}
     {Content ? <Content /> : (
       <p>The spec is published with the docs in the repo. Read <a href={`${GITHUB}/blob/main/docs/spec.md`}>docs/spec.md on GitHub</a>.</p>
     )}
