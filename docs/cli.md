@@ -67,7 +67,7 @@ in the repo or on the machine go into `applies_to`. For the others it points to
 [Other agents](guides/other-agents.md). Everything is read on your machine and nothing is
 sent.
 
-`init` also writes a `roles` section in the front matter of `POLICY.md`, with all six roles and the team owner held by the person who ran it. It reads their GitHub login with `gh api user`, or from `POLICYASCODE_GITHUB_USER` when that is set, and it makes no other call. It prints the table of roles and the one command to add a second holder, `policyascode roles assign <github-login> <role>`. When no login can be found it writes the section with no holders and says how to fill it in. See [roles](#roles).
+In the next release, `init` also writes a `roles` section in the front matter of `POLICY.md`, with all six roles and the team owner held by the person who ran it. It reads their GitHub login with `gh api user`, or from `POLICYASCODE_GITHUB_USER` when that is set, and it makes no other call. It prints the table of roles and the one command to add a second holder, `policyascode roles assign <github-login> <role>`. When no login can be found it writes the section with no holders and says how to fill it in. See [roles](#roles).
 
 `init` starts from what is already set. The `deny`, `ask` and `allow` entries in the shared
 `.claude/settings.json` become rules in a section named
@@ -929,6 +929,25 @@ the run needs them. No option or answer turns this off.
 
 The keys are `example.open` (open the [example](#example) before the first question; false with `--yes`), `<step>.run` (go ahead with the step), `rules.write`, `rules.build` and `rules.droid` (asked at a terminal only), `level.choice` (`1`, `2`, `3` or the name), `level.scope` (`machine` or `organization`), `level.coordination_repo`, `level.write`, `roles.assign.<github-login>` (a role name, or `skip`), `roles.pull_request` (`false` writes the roles change here instead of opening a pull request; `--no-pr` does the same), `page.write` and `page.open` (which is false with `--yes`, so nothing opens). The same steps run and print the same diffs. The setup makes no network call of its own. The reads that leave the machine are the ones `roles` makes through `gh` and those of the sources you turned on; the floor probe of the workers step starts your assistant only on a yes at a terminal. The setup never writes a key or a token to a file. `roles.owner` (make the person who ran it the team owner), `plan.build`, `plan.sources.write`, `plan.accept` (false), the `sources` object (`add`, `on`, `off`, `remove`; nothing is on without it), `interview.<question>`, `interview.write_tasks` and `interview.write_weights` (both false), `draft.consent` (false), `value.weight.<outcome>` (1 to 5, or blank), `value.launch.<outcome>`, `value.needed_by` (`task=YYYY-MM-DD, ...`), `value.write`, `workers.ceiling`, `workers.count`, `workers.budget_minutes`, `workers.pr_cap`, `workers.risky_words`, `workers.providers`, `workers.model.default`, `workers.model.floor`, `workers.model.low`, `workers.context.window_tokens`, `workers.context.max_share`, `workers.write`, `workers.probe` (asked at a terminal only), `factory.write`, `costs.bills` (`Claude 400, GitHub 500`, or blank) and `costs.write`.
 
+### What runs on this machine
+
+At a terminal, the last step also asks whether to turn on the [background service](#service), whether
+it may start workers (only when you chose orchestration), whether to add the claim and advice hooks to
+`.claude/settings.local.json` (the change is shown first) and whether to check once a day for a newer
+version. Each answer is no by default. `--yes`, `--answers` and `--assistant` turn nothing on.
+`doctor` lists what runs and what is off.
+
+With the daily check on, a newer version shows as one line on the next command, in `doctor` and on the
+live page. Nothing is installed. With it off, no request is made.
+
+### Workers after an unattended setup
+
+A repository set up with `--yes`, an answers file or `--assistant` starts workers only after a person
+says yes at a terminal. An assistant can pass any answer to `setup`, so its yes does not count. The
+first `work up` or `work run --go` at a terminal asks, and the yes is kept in
+`~/.policyascode/workers-allowed.json`. Without a terminal the command refuses. This stops a command;
+it does not stop a program that edits your files by hand.
+
 ### Setup with your assistant
 
 ```sh
@@ -969,6 +988,40 @@ Says what is out of step in this repo and changes nothing: whether the version i
 `doctor` lists every hook that runs on a tool call, from the managed settings, `~/.claude/settings.json`, the repo's `.claude/settings.json` and `settings.local.json`, and the Codex and Cursor hook files. It names each one that starts a package through `npx` (or `pnpm dlx`, `yarn dlx`, `bunx`, `npm exec`), with the fix.
 
 `doctor --time-hooks` also runs each tool call hook's command once, with a sample call (a read of a file that is not there, or `echo`), and times it. It runs commands from the settings files, including the repo's, so use it only in a repo you trust. It names a hook that takes more than 2 seconds, warns at a third of its limit (before it starts to block, for a hook that fails closed), and says which one is over its limit, what each adds to one tool call, and the fix. A hook that states no limit is measured against 60 seconds. The figures are kept in `~/.policyascode/hook-times.json` and shown by later runs of `doctor` and `work sessions`. The [setup](#setup) asks the same at its last step, showing each command first; with `--yes` or an answers file it does not run them unless the answer `next.time_hooks` is true. Plugin hooks are not listed.
+
+## service
+
+Next release. Not in policyascode 0.9.0, the version npm installs today.
+
+The background service is off until a person turns it on at a terminal.
+
+```
+policyascode service on [--start-workers] [--interval <minutes>]
+policyascode service status
+policyascode service off
+```
+
+`on` shows what it will do and asks. It registers `policyascode service tick` with the scheduler
+your system already has, for your user only: Task Scheduler on Windows (no window opens), a launchd
+agent on macOS, a systemd user timer on Linux. Nothing stays running between ticks, and the entry
+survives a restart. There is one service per machine; run `service on` in each repository it should
+keep current. It needs an installed copy: an `npx` cache copy is refused.
+
+Each tick, at below normal priority:
+
+- measures CPU, free memory and the sessions, and rebuilds `.policyascode/live/master-plan.html`,
+  whose machine panel says when it was updated. That folder is ignored by git.
+- once a day, runs `work tune` and `work learn` where `POLICY.md` has a `factory` section. The tuner
+  keeps its own mode and bounds.
+- starts `work up --go` only with `--start-workers` and your yes, when the load is under the marks and
+  no pool it started is running.
+
+A tick is one short Node process. Measured on a busy Windows 11 machine with one repository: 79 MB
+of memory at its peak, half a second of Node CPU time, and 14 to 21 seconds of wall time, most of it
+waiting for Windows to list the processes (a PowerShell call whose CPU is not in that figure).
+
+`off` removes the scheduler entry, takes back the workers yes for the service and marks each live page
+as off. `service on` has no `--yes`: it needs a person at a terminal.
 
 ## sandbox
 
@@ -1264,6 +1317,11 @@ entry (one hook run per turn), it reads the
 session transcript and reports the calls those entries refused, which no `PreToolUse` hook
 sees. See
 [Refusals in the PromptCompute ledger](guides/claude-code.md#refusals-in-the-promptcompute-ledger). The [Claude Code guide](guides/claude-code.md) has the full mapping.
+
+With `--managed`, a hook that took more than a tenth of its limit to start says so on stderr: the
+cause is load on the machine, how much memory is free and, when the background service has a reading,
+which sessions are the largest. Measured start of the built hook on a Windows 11 machine: about
+0.6 to 0.9 seconds against the 6 second budget (the limit is 60).
 
 ### Claims for your own sessions
 

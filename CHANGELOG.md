@@ -6,6 +6,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A background service, off until a person turns it on at a terminal: `service on`, `off` and `status`. It registers a tick with Task Scheduler, launchd or systemd that measures load and sessions, rebuilds a live page in `.policyascode/live/` whose machine panel says when it was updated, runs the tuner and learner once a day, and starts workers only with `--start-workers` and your yes (PromptReports wp-201 42.8 and 42.9). See [service](docs/cli.md#service).
+- The guided setup asks at a terminal about the service, workers for it, the claim and advice hooks and a daily update check, each no by default, and `doctor` lists what runs and what is off (wp-201 42.10).
+- With the daily check on, one line says a newer version is published, on the next command, in `doctor` and on the live page. Nothing is installed, and with the check off no request is made (wp-201 42.11).
+- The managed hook says so on stderr when it started slowly, naming load on the machine as the cause (wp-201 42.6).
+
+### Changed
+
+- A repository set up with `--yes`, an answers file or `--assistant` starts workers only after a person says yes at a terminal. An answer passed by an assistant no longer counts. See [unattended setup](docs/cli.md#workers-after-an-unattended-setup).
+
 ### Fixed
 
 - `work` skips a task that waits on an unfinished task and says so, reads `builds on` as a written dependency, and for 7 days leaves a task a recent worker run did not build. A worker now runs the repo's lint and typecheck beside its tests and fixes what fails before it opens a pull request.

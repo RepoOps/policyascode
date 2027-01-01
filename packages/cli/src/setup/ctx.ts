@@ -18,6 +18,8 @@ export interface SetupOptions extends CommandOptions {
   repoOnly?: boolean;
   /** roles: write the changed files here instead of opening a pull request. */
   noPr?: boolean;
+  /** service: the scheduler, so a test registers nothing. */
+  scheduler?: import('../service/scheduler.js').Platform;
   /** Seams so a test touches no network and opens no browser. */
   github?: RolesGithub;
   pulls?: PullRequestOpener;

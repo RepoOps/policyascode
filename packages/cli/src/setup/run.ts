@@ -1,3 +1,5 @@
+import { machineQuestions } from './machine.js';
+import { markUnattended } from '../work/consent.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -403,6 +405,9 @@ async function next(c: Ctx): Promise<Outcome> {
   if (lvl !== 'orchestration') c.io.out('Start workers:  policyascode work plan');
   else if (c.attended) c.io.out('Start workers:  policyascode work up');
   else notRun(c, 'setup started no worker.', 'work up');
+  c.io.out('Approvals by a named person:  policyascode connect');
+  c.io.out('Rules proposed from how you approve:  policyascode learn');
+  await machineQuestions(c);
   await hookBudget(c);
   c.io.out('Want the hosted dashboard, roles managed for you, and costs that arrive on their own?  npx promptreports   (nothing was sent)');
   return 'done';
@@ -553,6 +558,8 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
         return opts.nonInteractive && !opts.assistant ? 1 : 0;
       }
     }
+    // workers in this folder now need a yes typed at a terminal (work/consent.ts)
+    if (opts.nonInteractive || opts.assistant) markUnattended(cwd);
     if (opts.step === undefined && Object.keys(state).length === 0) await offerExample(opts);
     for (const s of STEPS) {
       if (opts.step !== undefined && opts.step !== s.id) continue;

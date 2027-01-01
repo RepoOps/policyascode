@@ -89,6 +89,24 @@ tool call does not wait for npx.
 Commit `POLICY.md` and the built files. Each tool reads its file from the repo on every
 machine that checks it out.
 
+## The guided setup
+
+This is in the next release, not in 0.9.0.
+
+Run `npx policyascode` in a repository with no `POLICY.md`. It asks before it writes anything and
+walks eleven steps: look, rules, level, roles, plan, value, workers, factory record, costs, page and
+next. The plan step asks which sources may be read and six questions about what you are building.
+The page step writes `openspec/master-plan.html` and offers to open it. The last step lists what to do
+next and asks, each time with no as the default, about the [background service](cli.md#service), the
+session claim hooks and a daily update check. Quit with `q` and run it again to go on where you
+stopped.
+
+To see a finished example first, run `npx policyascode example`.
+
+Measured: `policyascode setup --yes`, which takes every default, took 14 seconds on a new repository
+with one file, on a busy Windows 11 machine. A run where a person answers takes longer, and we have
+not timed one.
+
 ## Releases
 
 The released version is 0.9.0, and the steps on this page work with it. The
