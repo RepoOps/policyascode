@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
 ### Added
 
 - A background service, off until a person turns it on at a terminal: `service on`, `off` and `status`. It registers a tick with Task Scheduler, launchd or systemd that measures load and sessions, rebuilds a live page in `.policyascode/live/` whose machine panel says when it was updated, runs the tuner and learner once a day, and starts workers only with `--start-workers` and your yes (PromptReports wp-201 42.8 and 42.9). See [service](docs/cli.md#service).

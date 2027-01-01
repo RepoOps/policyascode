@@ -73,8 +73,6 @@ machine. It is not written into a repo, because it names every other repo on the
 
 ## Then the guided setup
 
-This is in the next release, not in 0.9.0.
-
 `npx policyascode` in a repository with no `POLICY.md` starts the guided setup: rules, roles, a plan
 built from the sources you turn on, workers if you want them, and one page for the plan. See
 [the quickstart](../quickstart.md#the-guided-setup) for the steps and the measured time, and

@@ -5,7 +5,7 @@ order: 9
 section: Guides
 ---
 
-The droid target is in the next release. It is not in version 0.9.0.
+The droid target is in version 0.10.0 and later.
 
 **Tested in a live Droid on Windows on 2026-12-31.** With `droid exec` (1.44.1) the permission
 rule and the hook both refused a force push, a Task subagent was refused too, a
@@ -19,7 +19,7 @@ input. Where the documentation says nothing, this page says so.
 
 Do not point the Claude Code hook of version 0.9.0 or earlier at Droid. Droid names its tools
 `Execute`, `Create`, `FetchUrl` and, for MCP, `<server>__<tool>`, and that hook lets those calls through.
-From the next release, `hook claude-code` hands a Droid call to the Droid adapter.
+From 0.10.0, `hook claude-code` hands a Droid call to the Droid adapter.
 
 ## What the hook is for
 
@@ -64,7 +64,7 @@ committed for everyone, so the command uses no variables, quotes or shell operat
 | Neither | `npx -y --prefer-offline policyascode@<version> hook droid` |
 | `--hook-command 'droid=<command>'` | your command |
 
-If you try it from source, set `--hook-command 'droid=<your local command>'`. The `npx` forms run the published policyascode, which has no Droid support until the next release.
+If you try it from source, set `--hook-command 'droid=<your local command>'`. The `npx` forms run the published policyascode, which has Droid support from 0.10.0.
 
 Droid runs a hook from its working folder, which can be a subfolder. In a monorepo where that
 subfolder has its own `package.json`, the local form may not find the package. The hook then

@@ -91,8 +91,6 @@ machine that checks it out.
 
 ## The guided setup
 
-This is in the next release, not in 0.9.0.
-
 Run `npx policyascode` in a repository with no `POLICY.md`. It asks before it writes anything and
 walks eleven steps: look, rules, level, roles, plan, value, workers, factory record, costs, page and
 next. The plan step asks which sources may be read and six questions about what you are building.
@@ -109,11 +107,11 @@ not timed one.
 
 ## Releases
 
-The released version is 0.9.0, and the steps on this page work with it. The
+The released version is 0.10.0, and the steps on this page work with it. The
 [changelog](https://github.com/RepoOps/policyascode/blob/main/CHANGELOG.md) says what each
 release changed.
 
-Merged and not on npm yet, so these are in the next release:
+Version 0.10.0 added:
 
 - a guided setup with a design interview;
 - a master plan page built from your own sources;
