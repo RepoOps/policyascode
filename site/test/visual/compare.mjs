@@ -17,6 +17,12 @@
 //   missing fails the run and the new shot is written to baseline-new/. --update writes the shots straight
 //   into test/visual/baseline/ (run it on a Linux machine with the same fonts, or in CI).
 //
+// Every shot gets the same font stylesheet. The home page and its mockup ask Google Fonts for one list of
+// families and every other page asks for a longer one, so a part check across the two could draw its two
+// sides from two separate answers. On 2027-01-01 one run drew the mockup's bold text a few pixels off on
+// all four other pages, and the same commit passed when run again. The test answers every request with the
+// longer list, read from src/layouts/FamilyLayout.astro.
+//
 // Two kinds of check:
 // - A part, such as the header, is compared alone. Both sides place it at the top left
 //   of the page at the page's width, so only the part itself counts.
@@ -73,6 +79,30 @@ export function checks() {
   c.push({ name: 'page/docs-quickstart', built: '/docs/quickstart', baseline: true });
   c.push({ name: 'page/trust', built: '/trust', baseline: true });
   return c;
+}
+
+const FONT_REQUESTS = 'https://fonts.googleapis.com/css2?**';
+
+/** The stylesheet URL FamilyLayout.astro gives every page but the home page. It lists every family the site uses. */
+export function fontSheet(layout = readFileSync(join(SITE, 'src/layouts/FamilyLayout.astro'), 'utf8')) {
+  const urls = layout.match(/https:\/\/fonts\.googleapis\.com\/css2\?[^'"]+/g) ?? [];
+  const families = (u) => u.split('family=').length;
+  const url = urls.sort((a, b) => families(b) - families(a))[0];
+  if (!url) throw new Error('no Google Fonts stylesheet in src/layouts/FamilyLayout.astro');
+  return url;
+}
+
+/** Answers every font stylesheet request of the page with one answer, fetched once. */
+async function oneFontSheet(page) {
+  const url = fontSheet();
+  let answer;
+  await page.route(FONT_REQUESTS, async (route) => {
+    answer ??= route.fetch({ url }).then(async (r) => {
+      if (!r.ok()) throw new Error(`${url}: HTTP ${r.status()}`);
+      return { status: 200, headers: r.headers(), body: await r.body() };
+    });
+    await route.fulfill(await answer);
+  });
 }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml', '.woff2': 'font/woff2' };
@@ -136,6 +166,7 @@ async function main() {
   // Grayscale text on both sides, so subpixel color fringes do not count.
   const browser = await pw.chromium.launch({ args: ['--disable-lcd-text'], executablePath: process.env.CHROMIUM_PATH || undefined });
   const page = await browser.newPage();
+  await oneFontSheet(page);
   const scratch = await browser.newPage();
   const results = [];
   const missing = [];
