@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `work` skips a task that waits on an unfinished task and says so, reads `builds on` as a written dependency, and for 7 days leaves a task a recent worker run did not build. A worker now runs the repo's lint and typecheck beside its tests and fixes what fails before it opens a pull request.
+
 ### Added
 
 - The factory record takes your own assistant sessions and their subagents, not only the workers `work` starts. `work record on` records Claude Code and Factory Droid sessions as they run, and `work record import --since <date>` reads past ones. It is off until you turn it on, stays on this machine and keeps no message text. Session lines are marked interactive or agent, are shown apart on the plan page and are not counted in any worker measure. See [sessions in the record](docs/cli.md#sessions-in-the-record).

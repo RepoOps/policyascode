@@ -9,7 +9,7 @@ import type { PlanTask } from './tasks.js';
 // Only written dependencies count, so the ranking undercounts: a task that frees nothing here may still free something no one
 // wrote down. `validate` style help for writing them is on the plan.
 
-const WAIT = /(waits? (?:on|for)|waiting (?:on|for)|after|depends on|blocked by|needs|until|once)\b[^.;]{0,60}$/i;
+const WAIT = /(waits? (?:on|for)|waiting (?:on|for)|after|depends on|blocked by|builds? on|needs|until|once)\b[^.;]{0,60}$/i;
 const WAITING_WORDS = /\b(blocked|waits? (?:on|for)|waiting (?:on|for)|needs the owner|owner decision|until the owner|after the owner|on hold|deferred)\b/i;
 /** Where a dated note starts: what follows says what happened, not what the task is waiting on. */
 const NOTE = /\s\((?:Note|Done|Evidence|Re-checked|Checked|Partly|\d{4}-\d{2}-\d{2})/;
@@ -44,7 +44,7 @@ export function freeing(tasks: readonly PlanTask[]): Map<string, Set<string>> {
       const cand = byRef.has(`${id} ${num}`) ? `${id} ${num}` : [...byRef.keys()].find((k) => k.endsWith(` ${num}`) && k.startsWith(id));
       if (cand && WAIT.test(y.text.slice(Math.max(0, m.index - 80), m.index))) add(cand, y.ref);
     }
-    const same = /\b(?:after|waits? (?:on|for)|depends on|blocked by|needs)\s+(?:`?[a-z0-9-]+`? )?(\d+\.\d+(?:(?:,| and|, and) \d+\.\d+)*)/gi;
+    const same = /\b(?:after|waits? (?:on|for)|depends on|blocked by|builds? on|needs)\s+(?:`?[a-z0-9-]+`? )?(\d+\.\d+(?:(?:,| and|, and) \d+\.\d+)*)/gi;
     while ((m = same.exec(y.text))) for (const n of (m[1] ?? '').match(/\d+\.\d+/g) ?? []) {
       const k = sameChange(y.ref, n);
       if (k) add(k, y.ref);
@@ -57,6 +57,16 @@ export function freeing(tasks: readonly PlanTask[]): Map<string, Set<string>> {
       if (k) add(x.ref, k);
     }
   }
+  return out;
+}
+
+/** True when the task's own words, not its dated notes, say it is blocked, deferred or on hold. Pure. */
+export const saysWaiting = (t: PlanTask): boolean => WAITING_WORDS.test(t.text.split(NOTE)[0] ?? t.text);
+
+/** Map from the ref of an open task to the open tasks it is written to wait on. Pure. */
+export function blockers(tasks: readonly PlanTask[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [blocker, set] of freeing(tasks)) for (const y of set) out.set(y, [...(out.get(y) ?? []), blocker].sort());
   return out;
 }
 
@@ -132,7 +142,7 @@ export function priority(tasks: readonly PlanTask[], opts: { top?: number; start
 
   const people = open.filter((t) => t.kind !== 'agent').map(row);
   const agentOpen = open.filter((t) => t.kind === 'agent');
-  const isReady = (t: PlanTask) => !blockedBy.has(t.ref) && !WAITING_WORDS.test(t.text.split(NOTE)[0] ?? t.text);
+  const isReady = (t: PlanTask) => !blockedBy.has(t.ref) && !saysWaiting(t);
   const ready = agentOpen.filter(isReady);
 
   const groups = new Map<string, Sitting>();

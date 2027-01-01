@@ -467,8 +467,9 @@ describe('work up (29.6)', () => {
     const d = deps();
     const code = await workCommand({ cwd: root, io: s.io, sub: 'up', go: true }, d, green, undefined, seams);
     expect(code).toBe(0);
-    expect(d.ran).toHaveLength(3);
-    expect(s.text()).toMatch(/3 workers ran \(3 finished\); at most 2 at once/);
+    // the fake workers open no pull request, so the record lets go of 1.1 and the next task of its change, 1.2, is taken
+    expect(d.ran).toHaveLength(4);
+    expect(s.text()).toMatch(/4 workers ran \(4 finished\); at most 2 at once/);
     expect(s.text()).toMatch(/Pool: 2 at once, ceiling 2 from the work section/);
     expect(readdirSync(join(root, 'openspec', 'factory')).length).toBeGreaterThan(0);
   });
@@ -488,7 +489,7 @@ describe('work up (29.6)', () => {
     const s = io();
     const d = deps();
     await workCommand({ cwd: root, io: s.io, sub: 'up' }, d, green, undefined, { machine: () => ({ cores: 2, memoryTotalMb: 8192, memoryFreeMb: 6000 }), ghSignedIn: () => true });
-    expect(d.ran).toHaveLength(3);
+    expect(d.ran).toHaveLength(4);
     expect(s.text()).toMatch(/Pool: 1 at once, ceiling 6/);
     expect(s.text()).toMatch(/at most 1 at once/);
   });

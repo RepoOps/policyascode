@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CHECKS_BEFORE_PR } from './prompt.js';
 
 /**
  * The handoff: what a worker leaves for the fresh session that takes over when its context passes a limit. It is one markdown file a person
@@ -82,7 +83,7 @@ The handoff:
 
 ${handoffText.trim()}
 
-Start from the handoff. Read only the files it names and what the remaining work needs. The earlier work is committed on this branch. You have ${budgetMinutes} minutes in all for this task, and the clock does not restart.
+Start from the handoff. Read only the files it names and what the remaining work needs. The earlier work is committed on this branch. ${CHECKS_BEFORE_PR} You have ${budgetMinutes} minutes in all for this task, and the clock does not restart.
 
 If your context grows large again, write ${HANDOFF_FILE} with the sections Done, Remaining, Files and Decisions, commit, and stop. When the task is done, do not leave a handoff file.
 `;

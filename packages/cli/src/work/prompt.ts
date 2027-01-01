@@ -31,6 +31,9 @@ ${promptLines(guards(o.policyFile ? { policyFile: o.policyFile } : {})).join('\n
 - Never merge. Leave the pull request open with its checks running.
 - Never commit anything under .policyascode/: it holds the plan and the handoff, which are not part of the work.`;
 
+/** What a worker runs before a pull request: a lint error once waited for a person to fix (promptcompute.ai #2342). */
+export const CHECKS_BEFORE_PR = "Run the repo's tests for what you changed, and its lint and typecheck where the repo defines them (package.json scripts, a Makefile, or what AGENTS.md or CLAUDE.md names) on what you changed. Fix every failure you caused before you open the pull request.";
+
 const HANDOFF_NOTE = (o: PromptOptions): string =>
   o.handoffAt
     ? `\nYour context is watched. If it grows past ${Math.round(o.handoffAt.share * 100)}% of ${o.handoffAt.windowTokens} tokens, write ${HANDOFF_FILE} with the sections "## Done", "## Remaining", "## Files" and "## Decisions" (one bullet for each item), commit what you have, and stop. A fresh session will carry on from it. When the task is done, leave no handoff file.\n`
@@ -61,9 +64,9 @@ ${HANDOFF_NOTE(o)}
 ${before}
 Do the work:
 3. Do the task in this repo only. If it needs a change in another repo, or a step only a person can take, stop and say so; do not guess.
-4. Run the repo's tests for what you changed, and fix what you broke.
+4. ${CHECKS_BEFORE_PR}
 5. Commit on ${o.branch}, push it, and open a pull request. Its title starts with the task, for example "${t.ref}: what it does". Do not open a draft.
-6. In the same pull request, tick the task's line in ${t.file}: change "- [ ]" to "- [x]" and put the evidence in parentheses ("(Done ${o.date}: what changed, and the pull request)"). If the work is only partly done, do not tick it; add a dated note that says what is left.
+6. In the same pull request, tick the task's line in ${t.file}: change "- [ ]" to "- [x]" and put the evidence in parentheses ("(Done ${o.date}: what changed, and the pull request)"). If the work is only partly done, do not tick it; add a dated note that says what is left. If you built nothing, start that note "(${o.date} worker: not built: " and say why, so the next worker leaves the task alone; if it waits on other tasks, write "after 2.1" with their numbers in the task text.
 
 ${NEVER(o)}
 

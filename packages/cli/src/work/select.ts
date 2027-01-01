@@ -1,11 +1,13 @@
-import { priority } from '../plan/rank.js';
+import { blockers, priority, saysWaiting } from '../plan/rank.js';
 import type { PlanTask } from '../plan/tasks.js';
 import { costLean, dispatchOrder, repoCost, whyChosen, type DispatchContext } from './dispatch.js';
 import { HARD_LIMITS } from './limits.js';
+import type { RunRecord } from './record.js';
 import type { ValueFile } from './value.js';
 
 // Which tasks a worker may take alone. The rule is the owner's of 2026-12-30 (PromptReports wp-201 28.1): a task a worker takes alone is
-//   - ready (nothing written holds it back),
+//   - ready (nothing written holds it back: every task its words wait on is finished),
+//   - not one a worker ended without building in the last week,
 //   - in one repo that has green tests on its main branch,
 //   - free of any secret, credential, token, key, grant, approval, publish, switch, migration, deploy, production or billing step,
 //   - given a "done when" it can check,
@@ -44,6 +46,26 @@ export function unsafeReason(t: PlanTask, extraRisky: readonly string[] = []): s
   return null;
 }
 
+/** How long a run that built nothing keeps its task away from the next worker. */
+export const RETRY_AFTER_DAYS = 7;
+/** The dated note a worker leaves when it built nothing: "(2027-01-01 worker: not built: ...". The prompt asks for these words (prompt.ts). */
+const UNBUILT_NOTE = /\((\d{4}-\d{2}-\d{2}) worker:\s*(?:not built|not started|nothing built)\b/gi;
+
+const daysBefore = (today: string, day: string) => (Date.parse(today) - Date.parse(day)) / 86_400_000;
+
+/**
+ * Why a recent worker run says not to take the task again, or null. Two signals: the dated note on the task line, which every machine
+ * sees and which covers a run whose only pull request was the note; and the latest run of the task in the factory record, when it ended
+ * with no pull request or at its time budget. A failed run is not counted: that is often the assistant or the machine, not the task. Pure.
+ */
+export function unbuiltReason(t: PlanTask, records: readonly RunRecord[], today: string): string | null {
+  const recent = (day: string) => daysBefore(today, day) <= RETRY_AFTER_DAYS;
+  for (const m of t.text.matchAll(UNBUILT_NOTE)) if (recent(m[1]!)) return 'a recent worker run built nothing (the note on the task line)';
+  const last = records.filter((r) => r.taskRef === t.ref).sort((a, b) => a.endedAt.localeCompare(b.endedAt)).at(-1);
+  if (last && (last.outcome === 'abandoned' || last.outcome === 'stopped-at-budget') && recent(last.endedAt.slice(0, 10))) return 'a recent worker run ended without building it (the factory record)';
+  return null;
+}
+
 export interface SelectInput {
   tasks: readonly PlanTask[];
   /** At most this many workers. */
@@ -72,7 +94,9 @@ export interface SelectInput {
   extraRisky?: readonly string[];
   /** The value weights, launch flags and dates (openspec/value.json). Left out, every task has weight 1. */
   value?: ValueFile;
-  /** Today, YYYY-MM-DD, for the rise of a needed-by date. */
+  /** The factory record's worker runs, so a task a recent run did not build is left alone. */
+  records?: readonly RunRecord[];
+  /** Today, YYYY-MM-DD, for the rise of a needed-by date and the age of a run that built nothing. */
   today?: string;
   /** The factory record and the open ways to raise output. With it, the list is ordered for the dispatcher (dispatch.ts) and each pick says why it was chosen. */
   dispatch?: DispatchContext;
@@ -128,6 +152,18 @@ export function selectWork(input: SelectInput): Selection {
     skips.set(reason, [...(skips.get(reason) ?? []), ref]);
     passed.push({ ref, rank: rankOf.get(ref) ?? 0, reason });
   };
+  // a task that is not ready is not in the list at all, so say why here; these have no place in the list and count as passed over for no pick
+  const waitsOn = blockers(input.tasks);
+  const listed = new Set(base.map((r) => r.ref));
+  for (const t of input.tasks) {
+    if (t.done || t.kind !== 'agent' || listed.has(t.ref) || (input.only?.length && !input.only.includes(t.ref))) continue;
+    const on = waitsOn.get(t.ref);
+    if (!on && !saysWaiting(t)) continue;
+    // the refs are spelled out only for a task the person named, so a whole plan stays one line in the summary
+    const reason = !on ? 'its text says it is blocked, deferred or on hold' : input.only?.length ? `waits on unfinished ${on.join(', ')}` : 'waits on a task that is not finished';
+    skips.set(reason, [...(skips.get(reason) ?? []), t.ref]);
+  }
+  const today = input.today ?? new Date().toISOString().slice(0, 10);
   const picks: Pick[] = [];
   // the package's own ceiling: no caller, flag or POLICY.md raises it (limits.ts)
   const cap = Math.min(input.cap, HARD_LIMITS.prCap);
@@ -140,6 +176,8 @@ export function selectWork(input: SelectInput): Selection {
     const repo = input.repoOf(task);
     const why = unsafeReason(task, input.extraRisky);
     if (why) { skip(`not safe to take alone: ${why.replace(/"[^"]*"/, 'a risky word')}`, task.ref); continue; }
+    const unbuilt = input.only?.length ? null : unbuiltReason(task, input.records ?? [], today);
+    if (unbuilt) { skip(unbuilt, task.ref); continue; }
     if (input.allowRepos?.length && !input.allowRepos.includes(repo)) { skip('repo not in --repos', task.ref); continue; }
     if (!input.hasClone(repo)) { skip('no clone of the repo on this machine', task.ref); continue; }
     if (input.leased.has(task.ref)) { skip('another worker holds it', task.ref); continue; }
