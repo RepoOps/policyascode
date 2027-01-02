@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path';
 import { stripBlock } from '../targets/common.js';
 import { TARGETS } from '../targets/index.js';
 import { findMachineTools, machineEnv, passingTests, rulesFromSettings, type FoundTool, type MachineEnv, type SettingsImport } from './discover.js';
+import { initDone, initExists } from '../ui/screens.js';
 import { POLICY_FILE, fsContext, type CommandOptions } from './shared.js';
 import { analyze, renderRoles, startingRoles, type RolesSection } from '../roles/index.js';
 import { realGithub, type RolesGithub } from '../roles/github.js';
@@ -217,6 +218,10 @@ function initPolicy(opts: InitOptions): number {
   const file = opts.file ?? POLICY_FILE;
   const target = resolve(opts.cwd, file);
   if (existsSync(target)) {
+    if (opts.io.screen) {
+      opts.io.screen.print(initExists(file, hasPolicyFrontMatter(readFileSync(target, 'utf8'))));
+      return 0;
+    }
     if (!hasPolicyFrontMatter(readFileSync(target, 'utf8'))) {
       opts.io.out(
         `${file} already exists but is not a policyascode file (it has no "policy:" front matter), so init left it alone. ` +
@@ -245,6 +250,16 @@ function initPolicy(opts: InitOptions): number {
   }
   writeFileSync(target, text, { encoding: 'utf8', flag: 'wx' });
 
+  if (opts.io.screen) {
+    const tested = passingTests(settings.rules, 'auto_approve').length;
+    const hooked = !detected.length || detected.includes('claude-code');
+    opts.io.screen.print(initDone({
+      file, from: imported.map((f) => f.path), rules: settings.rules.length + 2, tests: tested + 3, targets: detected.length ? detected : ['claude-code', 'codex', 'cursor', 'copilot'],
+      roles: login ?? undefined, leftOut: settings.skipped.length + settings.personal.entries + settings.secrets + settings.personalAllows,
+      hookPackage: hooked ? `npm install ${existsSync(join(opts.cwd, 'package.json')) ? '--save-dev' : '--global'} policyascode@${VERSION}` : undefined,
+    }));
+    return 0;
+  }
   opts.io.out(`wrote ${file}`);
   opts.io.out(inRepo.length ? `found in the repo: ${inRepo.join(', ')}` : 'found no agent files in the repo');
   if (machine) {

@@ -14,6 +14,7 @@ import { readSourcesFile, SOURCES_PATH } from '../sources/store.js';
 import { loadValue, writeProposals } from '../work/value.js';
 import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
+import { planWritten } from '../ui/screens.js';
 
 export interface PlanOptions extends CommandOptions {
   sub: 'page' | 'share' | 'verify' | 'restore' | 'layout' | 'value' | 'build' | 'ids' | 'merge';
@@ -118,6 +119,12 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
   const rel = opts.out ?? (opts.sub === 'share' ? SHARE_PATH : PAGE_PATH);
   const r = savePage(root, rel, pageOf(data), io);
   if (!r) return 1;
+  if (io.screen && opts.sub !== 'share') {
+    const all = readPlan(root);
+    const done = all.filter((t) => t.done).length;
+    io.screen.print(planWritten(rel, all.length - done, done, r === 'wrote'));
+    return 0;
+  }
   io.out(r === 'wrote' ? `wrote ${rel}` : `${rel} is already current`);
   io.out(opts.sub === 'share'
     ? 'Nothing was sent. Open the file, read it, then send it yourself. A task or change with (private) in it is what the private group holds.'

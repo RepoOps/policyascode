@@ -7,12 +7,16 @@ import { loadPolicy, hasErrors } from '../merge/index.js';
 import { formatDiagnostic } from '../schema/index.js';
 import { DEFAULT_TARGETS, SECTION_TARGETS, TARGETS, TargetError, getTarget, normPath, type OutputFile, type Target, type TargetContext } from '../targets/index.js';
 import type { MergedPolicy } from '../types.js';
+import { problem } from '../ui/screens.js';
+import type { Screen } from '../ui/terminal.js';
 
 export const POLICY_FILE = 'POLICY.md';
 
 export interface Io {
   /** A change is shown whole: an assistant has to show the person all of it before the write. */
   whole?: boolean;
+  /** Set only when a person is at a terminal (ui/terminal.ts). A command that has a screen of its own draws it here in place of its lines. */
+  screen?: Screen | undefined;
   out: (line: string) => void;
   err: (line: string) => void;
 }
@@ -217,7 +221,8 @@ export async function loadOrReport(
     if (d.severity === 'warning' && d.code === 'critical/default' && !opts.showDefault) continue;
     // applies_to may name a target from a policyascode-target-<name> package.
     if (d.code === 'front-matter/unknown-target' && extra.some((n) => d.message.startsWith(`unknown target "${n}"`))) continue;
-    opts.io.err(formatDiagnostic(d));
+    if (opts.io.screen) opts.io.screen.print(problem(d));
+    else opts.io.err(formatDiagnostic(d));
   }
   if (hasErrors(policy)) {
     const n = policy.diagnostics.filter((d) => d.severity === 'error').length;

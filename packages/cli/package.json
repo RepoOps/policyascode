@@ -25,6 +25,10 @@
     "./critical-classes.v1.json": "./dist/critical-classes.v1.json",
     "./package.json": "./package.json",
     "./cli": "./dist/cli.js",
+    "./terminal": {
+      "types": "./dist/ui/terminal.d.ts",
+      "import": "./dist/terminal.js"
+    },
     "./gtm.schema.json": "./gtm.schema.json"
   },
   "files": [

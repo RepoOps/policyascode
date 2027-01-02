@@ -1,5 +1,6 @@
 import type { Io } from '../commands/shared.js';
-import type { Prompter } from '../setup/prompter.js';
+import { SetupStopped, type Prompter } from '../setup/prompter.js';
+import { esc, TerminalCancelled, type Screen } from '../ui/terminal.js';
 import { discover } from './discover.js';
 import type { Places } from './places.js';
 import { handSource, mergeFound, readSourcesFile, SOURCES_PATH, writeSourcesFile, type SourcesFile } from './store.js';
@@ -123,6 +124,31 @@ export interface Reviewed {
   wrote: boolean;
 }
 
+/** The same review as a list with boxes, at a terminal. */
+async function reviewOnScreen(p: Places, file: SourcesFile, screen: Screen): Promise<void> {
+  const say = (s: string) => screen.print(`  ${/^(Not added|No source)/.test(s) ? '{y|!}' : '{g|✓}'} ${esc(s)}`);
+  try {
+    for (;;) {
+      if (file.sources.length) {
+        const on = await screen.multiselect('What may the plan read?', file.sources.map((s, i) => ({
+          value: String(i), label: esc(sourceName(s)), hint: `{d|${esc(KIND_LABEL[s.kind])}}`, details: [`{d|Read for}     ${esc(KIND_USE[s.kind].read)}`, `{d|The page shows}  ${esc(KIND_USE[s.kind].shows)}`, `{d|Place}        ${esc(s.at)}`],
+        })), { lines: ['{d|Everything starts off. Only names were listed so far.}'], on: file.sources.flatMap((s, i) => (s.on ? [String(i)] : [])) });
+        file.sources.forEach((s, i) => { s.on = on.includes(String(i)); });
+      }
+      const next = await screen.select('Anything to change in the list?', [
+        { value: 'save', label: 'No, save it' }, { value: 'add', label: 'Add a folder, repo or website' }, { value: 'remove', label: 'Take one off the list', ...(file.sources.length ? {} : { disabled: 'the list is empty' }) },
+      ]);
+      if (next === 'save') return;
+      if (next === 'add') {
+        const what = await screen.text('Path or address');
+        if (what) say(addByHand(p, file, what));
+      } else say(`${sourceName(remove(file, Number(await screen.select('Which one?', file.sources.map((s, i) => ({ value: String(i), label: esc(sourceName(s)) }))))))} removed from the list.`);
+    }
+  } catch (e) {
+    throw e instanceof TerminalCancelled ? new SetupStopped() : e;
+  }
+}
+
 /** Lists what is there by name, lets the person choose, and writes openspec/sources.json. Opens no source. */
 export async function reviewSources(o: ReviewOptions): Promise<Reviewed> {
   const { io, places: p } = o;
@@ -130,10 +156,11 @@ export async function reviewSources(o: ReviewOptions): Promise<Reviewed> {
   for (const n of stored.notes) io.out(`note: ${n}`);
   const first = stored.sources.length === 0 && stored.removed.length === 0;
   const { file, fresh } = mergeFound(stored, discover(p, o.env ? { env: o.env } : {}).sources);
+  const screen = o.nonInteractive || o.choose ? undefined : io.screen;
   io.out('Only names were listed. Nothing has been opened.');
   io.out('');
   if (file.sources.length === 0) io.out('No project files were found here. Add a folder, repo or website, or build from a blank plan.');
-  for (const l of listLines(file.sources)) io.out(l);
+  if (!screen) for (const l of listLines(file.sources)) io.out(l);
   if (file.sources.length) io.out('A file or folder that has its own line is read only when that line is on, also when a folder or project that is on holds it.');
   if (!first && fresh.length) io.out(`${fresh.length} new item${fresh.length === 1 ? ' is' : 's are'} off until you turn ${fresh.length === 1 ? 'it' : 'them'} on: ${fresh.map(sourceName).join(', ')}.`);
   io.out('');
@@ -143,7 +170,8 @@ export async function reviewSources(o: ReviewOptions): Promise<Reviewed> {
     writeSourcesFile(p.root, file);
     applyAnswers(p, file, await o.choose(), (s) => io.out(s));
   }
-  if (!o.nonInteractive) {
+  if (screen) await reviewOnScreen(p, file, screen);
+  else if (!o.nonInteractive) {
     io.out(HELP_LINE);
     for (;;) {
       const line = await o.prompter.ask('sources.review', '>', 'done');

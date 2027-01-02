@@ -37,6 +37,8 @@ import { analyze, noRoleNotice, readRoles } from '../roles/index.js';
 import { realGithub, type RolesGithub } from '../roles/github.js';
 import { blockedNow, checkFactory, checkWork, effectiveWork, readFactory, readWork, sourcesOn } from '../work/section.js';
 import type { CommandOptions } from './shared.js';
+import { runsRecorded } from '../ui/screens.js';
+import { esc } from '../ui/terminal.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
@@ -311,6 +313,9 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
     const { state } = await gate.check();
     if (state.holding) {
       if (opts.json) io.out(JSON.stringify({ results: [], held: state.why }, null, 2));
+      else if (io.screen) io.screen.print(`
+  {y|!} Nothing started: ${esc(state.why)}.
+    {d|New starts resume below the low mark. The reason is in ${LOAD_PATH}.}`);
       else out('', `Nothing started: ${state.why}. New starts resume below the low mark; the reason is in ${LOAD_PATH}.`);
       return 0;
     }
@@ -389,6 +394,11 @@ function readCommand(opts: WorkCommandOptions, root: string, tasks: ReturnType<t
     const mine = inDays(sessions);
     if (opts.json) {
       io.out(JSON.stringify({ schema: 'policyascode-factory-record/v1', file: RECORD_PATH, skippedLines: skipped, records: shown, sessions: mine }, null, 2));
+      return 0;
+    }
+    if (io.screen && shown.length) {
+      const ended = (...o: string[]) => shown.filter((r) => o.includes(r.outcome)).length;
+      io.screen.print(runsRecorded(shown, ended('open'), ended('merged'), ended('failed', 'abandoned', 'stopped-at-budget'), opts.days));
       return 0;
     }
     if (shown.length === 0) {

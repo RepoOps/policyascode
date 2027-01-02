@@ -88,7 +88,7 @@ export async function migrateCommand(opts: MigrateOptions): Promise<number> {
     io.out('');
   }
   const where = [plan.changes.length ? file : '', lay ? LAYOUT_PATH : ''].filter(Boolean).join(' and ');
-  const yes = opts.yes ? true : await (opts.confirm ?? defaultConfirm)(`Write this change to ${where}?`);
+  const yes = opts.yes ? true : await (opts.confirm ?? defaultConfirm)(`Write this change to ${where}?`, { yes: 'Write it', no: 'Leave it', start: true });
   if (yes === undefined) {
     io.err(`Nothing was written. There is no terminal to ask in. To write it, run: policyascode migrate --yes`);
     return 1;

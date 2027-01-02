@@ -34,10 +34,12 @@ import { readValue, VALUE_PATH } from '../work/value.js';
 import { VERSION } from '../version.js';
 import { canOpen, openFile } from '../shared/open.js';
 import { frontMatterOf } from '../shared/reader.js';
-import { notRun, showChange } from './diff.js';
+import { notRun, onScreen, showChange } from './diff.js';
+import { setupDone, setupHead } from '../ui/screens.js';
+import { esc } from '../ui/terminal.js';
 import type { Ctx, Outcome, SetupOptions } from './ctx.js';
 import { costsStep, COSTS_PATH, factoryStep, MEASURES_PATH, valueStep, workersStep } from './later.js';
-import { SetupStopped } from './prompter.js';
+import { choose, SetupStopped } from './prompter.js';
 import { readState, writeState, type SetupState } from './state.js';
 import { NOT_AVAILABLE, STEPS, isStepId, stepInfo, type StepId, type StepInfo } from './steps.js';
 
@@ -45,7 +47,7 @@ export { showChange } from './diff.js';
 
 export type { SetupOptions } from './ctx.js';
 
-const indent = (io: Io, pad: string, whole: boolean): Io => ({ whole, out: (l) => io.out(l === '' ? '' : pad + l), err: (l) => io.err(pad + l) });
+const indent = (io: Io, pad: string, whole: boolean): Io => ({ whole, ...(io.screen ? { screen: io.screen } : {}), out: (l) => io.out(l === '' ? '' : pad + l), err: (l) => io.err(pad + l) });
 
 async function look(c: Ctx): Promise<Outcome> {
   const login = c.github.currentLogin(c.cwd);
@@ -72,7 +74,8 @@ async function rules(c: Ctx): Promise<Outcome> {
     if (text === undefined) return 'skipped';
     showChange(c.io, c.file, undefined, text);
     if (!(await prompter.confirm('rules.write', `Write ${c.file}?`, true))) return 'skipped';
-    if (initCommand(base) !== 0) return 'skipped';
+    if (initCommand(c.io.screen ? { ...base, io: { out: () => undefined, err: c.io.err } } : base) !== 0) return 'skipped';
+    if (c.io.screen) c.io.out(`Wrote ${c.file}`);
   }
   // The agent files: show what would change, then write them when a person at a terminal says yes. A second run finds nothing to write.
   const quiet = { ...c.opts, io: c.io, exitCode: false };
@@ -81,7 +84,7 @@ async function rules(c: Ctx): Promise<Outcome> {
   let waiting = false;
   if ((await diffCommand(diffOpts)) === 0 && !probe.some((l) => l.startsWith('No changes'))) {
     // an assistant's setup runs this step once for each later answer, so the files are shown the first time only
-    if (!(c.opts.assistant && readState(c.cwd).rules === 'skipped')) for (const l of probe) c.io.out(l);
+    if (!(c.opts.assistant && readState(c.cwd).rules === 'skipped') && !(c.attended && onScreen(c.io, probe))) for (const l of probe) c.io.out(l);
     if (!c.attended) {
       notRun(c, 'an unattended setup writes no agent files.', c.opts.target ? `build --target ${c.opts.target}` : 'build');
       waiting = true;
@@ -151,8 +154,10 @@ async function level(c: Ctx): Promise<Outcome> {
     return 'done';
   }
   const { prompter } = c.opts;
-  for (const l of ['1  rules only', '2  rules and plan', '3  rules, plan and orchestration (workers that take tasks from the plan)']) c.io.out(l);
-  const ans = await prompter.ask('level.choice', 'Which do you want? 1, 2 or 3', have.level ?? 'plan');
+  if (!prompter.choose) for (const l of ['1  rules only', '2  rules and plan', '3  rules, plan and orchestration (workers that take tasks from the plan)']) c.io.out(l);
+  const ans = await choose(prompter, 'level.choice', 'Which do you want? 1, 2 or 3', 'How much should it run?', [
+    { value: 'rules', label: 'Rules only' }, { value: 'plan', label: 'Rules and a plan' }, { value: 'orchestration', label: 'Rules, a plan and workers', hint: '{d|workers take tasks from the plan}' },
+  ], have.level ?? 'plan');
   const lvl = parseLevel(ans);
   if (!lvl) {
     c.io.out(`"${ans}" is not a choice. Left ${c.file} as it is.`);
@@ -161,7 +166,9 @@ async function level(c: Ctx): Promise<Outcome> {
   let scope: Scope | null = null;
   let repo: string | null = null;
   if (lvl === 'orchestration') {
-    const sa = (await prompter.ask('level.scope', 'Run the workers on this machine, or across this GitHub organization? machine or organization', have.scope ?? 'machine')).trim().toLowerCase();
+    const sa = (await choose(prompter, 'level.scope', 'Run the workers on this machine, or across this GitHub organization? machine or organization', 'Where do the workers run?', [
+      { value: 'machine', label: 'On this machine' }, { value: 'organization', label: 'Across this GitHub organization', hint: '{d|needs a coordination repo}' },
+    ], have.scope ?? 'machine')).trim().toLowerCase();
     if (!(SCOPES as readonly string[]).includes(sa)) {
       c.io.out(`"${sa}" is not machine or organization. Left ${c.file} as it is.`);
       return 'skipped';
@@ -259,7 +266,9 @@ async function roles(c: Ctx): Promise<Outcome> {
   let failed = false;
   for (const m of report.noRole) {
     const can = rolesFor(m.permission);
-    const answer = (await c.opts.prompter.ask(`roles.assign.${m.login}`, `Give @${m.login} (${m.permission}) a role now? A ${m.permission} member can hold: ${can.join(', ')}. Name one, or skip`, 'skip')).trim().toLowerCase();
+    const answer = (await choose(c.opts.prompter, `roles.assign.${m.login}`, `Give @${m.login} (${m.permission}) a role now? A ${m.permission} member can hold: ${can.join(', ')}. Name one, or skip`, `Give @${m.login} a role?`, [
+      { value: 'skip', label: 'Not now' }, ...can.map((r) => ({ value: r, label: isRoleName(r) ? roleInfo(r).label : r })),
+    ], 'skip')).trim().toLowerCase();
     if (answer === 'skip' || answer === '') continue;
     if (!isRoleName(answer)) {
       c.io.out(`"${answer}" is not a role. Left @${m.login} without one.`);
@@ -542,12 +551,14 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
   // --yes, an answers file, an assistant or no terminal: nobody is there to say yes, so no build runs and nothing is started
   const attended = !opts.nonInteractive && !opts.assistant && (opts.tty ?? Boolean(process.stdin.isTTY && process.stdout.isTTY));
   const total = STEPS.length;
-  opts.io.out(`policyascode ${VERSION}  guided setup. Each step shows what it will write first. Quit with q; run it again to pick up where it stopped.`);
+  const { screen } = opts.io;
+  if (!screen) opts.io.out(`policyascode ${VERSION}  guided setup. Each step shows what it will write first. Quit with q; run it again to pick up where it stopped.`);
   const mark = (s: StepInfo, outcome: Outcome) => {
     state[s.id] = outcome;
     writeState(cwd, state);
   };
-  for (const l of COST_LINES) opts.io.out(l);
+  if (screen) screen.print(['{b|policyascode setup}   {d|each step shows what it writes first}', '', ...COST_LINES.map((l) => `  {d|${esc(l)}}`), ''].join('\n'));
+  else for (const l of COST_LINES) opts.io.out(l);
   opts.io.out('Setup writes in this folder. The one exception is ~/.policyascode/hook-times.json (your user account), only if you say yes to timing your hooks.');
   try {
     const doubt = doubtfulFolder(cwd, opts.places?.home);
@@ -564,8 +575,9 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
     for (const s of STEPS) {
       if (opts.step !== undefined && opts.step !== s.id) continue;
       const label = `[${s.n}/${total}] ${s.label.padEnd(14)}`;
-      const line = (text: string) => opts.io.out(`${label} ${text}`);
-      const io = indent(opts.io, ' '.repeat(label.length + 1), opts.assistant ?? false);
+      // at a terminal the steps that are behind are in the head of the next one
+      const line = (text: string) => { if (!screen) opts.io.out(`${label} ${text}`); };
+      const io = indent(opts.io, screen ? '  ' : ' '.repeat(label.length + 1), opts.assistant ?? false);
       const forced = opts.step === s.id;
       if (!forced && state[s.id] === 'done') {
         line('done');
@@ -585,6 +597,10 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
         continue;
       }
       line(s.does);
+      if (screen) {
+        const at = (x: StepInfo) => (x.id === s.id ? 'now' as const : x.n < s.n || state[x.id] === 'done' ? (state[x.id] === 'done' ? 'done' as const : 'skipped' as const) : 'later' as const);
+        screen.print(`\n${setupHead(s.n, total, STEPS.map((x) => ({ label: x.label, state: at(x) })))}\n\n  ${esc(s.does)}`);
+      }
       if (!ALWAYS.includes(s.id) && !(await opts.prompter.confirm(`${s.id}.run`, 'Run this step?', true))) {
         io.out('Skipped. Run policyascode setup --step ' + s.id + ' to do it later.');
         mark(s, 'skipped');
@@ -603,6 +619,9 @@ export async function runSetup(opts: SetupOptions): Promise<number> {
   } finally {
     opts.prompter.close?.();
   }
-  if (opts.step === undefined && !opts.assistant) opts.io.out('Setup finished. Run policyascode doctor to see what each panel of the master plan still needs.');
+  if (opts.step === undefined && !opts.assistant && screen) {
+    const named = (want: Outcome) => STEPS.filter((s) => state[s.id] === want);
+    screen.print(`\n${setupDone(named('done').map((s) => s.label), named('skipped').map((s) => ({ id: s.id, label: s.label })))}`);
+  } else if (opts.step === undefined && !opts.assistant) opts.io.out('Setup finished. Run policyascode doctor to see what each panel of the master plan still needs.');
   return 0;
 }

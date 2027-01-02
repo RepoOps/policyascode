@@ -14,6 +14,7 @@ import { readSessionFiles, sampleMachine, sampleProcesses, type ProcessList, typ
 import { readWork } from '../work/section.js';
 import { listWorkers } from '../work/workers.js';
 import type { CommandOptions } from './shared.js';
+import { workingNow } from '../ui/screens.js';
 
 /** What a test hands in, so no real process or reading is used. */
 export interface SessionsSeams {
@@ -105,6 +106,10 @@ export async function sessionsCommand(opts: CommandOptions & { json?: boolean },
     return 0;
   }
 
+  if (io.screen) {
+    io.screen.print(workingNow(inv.sessions, procs && !state.holding ? undefined : banner));
+    return 0;
+  }
   io.out(banner);
   if (reading) io.out(`Machine: CPU ${Math.round(reading.cpuPercent)}% (high mark ${marks.cpuHigh}%, low ${marks.cpuLow}%), ${reading.memoryFreeMb} MB free of ${totalMb} MB${reading.startMs === null ? '' : `, a small command starts in ${reading.startMs} ms`}`);
   else io.out('Machine: the load could not be read, so nothing new starts until it can.');

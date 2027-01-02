@@ -5,6 +5,7 @@ import { headCommit, pace, readHistory } from '../plan/history.js';
 import { priority, type Ranked } from '../plan/rank.js';
 import { NEXT_MARKER, renderNextJson, renderNextMd, type NextModel } from '../plan/render.js';
 import { readPlan } from '../plan/tasks.js';
+import { nextUp } from '../ui/screens.js';
 import { loadValue } from '../work/value.js';
 import type { CommandOptions } from './shared.js';
 
@@ -75,6 +76,10 @@ export async function nextCommand(opts: NextOptions): Promise<number> {
   }
 
   const p = model.priority;
+  if (io.screen) {
+    io.screen.print(nextUp([...p.personFrees, ...p.personLaunch], p.startNext, p.open, p.done, opts.view));
+    return 0;
+  }
   out(`${p.done} of ${p.total} tasks are done; ${p.open} are open: ${p.ready} ready for an agent, ${p.waiting} held back by a written wait, ${p.people} for a person.`);
   if (model.pace) out(`Last ${model.pace.days} days to ${model.pace.end}: ${model.pace.finished} finished (${model.pace.finishedPerDay.toFixed(1)} a day), ${model.pace.added} added (${model.pace.addedPerDay.toFixed(1)} a day).`);
   else out('No git history here (a shallow clone or no git), so there is no pace.');

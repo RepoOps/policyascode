@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { dirname, join } from 'node:path';
 import type { Io } from '../commands/shared.js';
 import { redact } from '../redact.js';
-import type { Prompter } from '../setup/prompter.js';
+import { choose, type Prompter } from '../setup/prompter.js';
 import { cleanLine, slug } from './build.js';
 import { QUESTIONS, type Answers } from './interview.js';
 import type { Reading } from './read.js';
@@ -172,7 +172,9 @@ export async function chooseParts(parts: readonly DraftPart[], prompter: Prompte
   for (const p of parts) {
     for (const l of partLines(p)) io.out(l);
     const key = partKey(p);
-    const a = (await prompter.ask(`draft.keep.${key}`, `Keep "${p.title}"? A yes writes it into the plan. yes, edit or no`, 'no')).trim().toLowerCase();
+    const a = (await choose(prompter, `draft.keep.${key}`, `Keep "${p.title}"? A yes writes it into the plan. yes, edit or no`, p.title, [
+      { value: 'no', label: 'Drop' }, { value: 'yes', label: 'Keep', hint: '{d|writes it into the plan}' }, { value: 'edit', label: 'Edit, then keep' },
+    ], 'no')).trim().toLowerCase();
     if (a === 'edit') {
       const title = cleanLine(await prompter.ask(`draft.title.${key}`, 'New title', p.title)) || p.title;
       const drop = new Set((await prompter.ask(`draft.drop.${key}`, 'Numbers of the tasks to leave out, or none', 'none')).split(/[\s,]+/).map(Number));

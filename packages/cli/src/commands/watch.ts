@@ -1,6 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { buildCommand } from './build.js';
+import { esc } from '../ui/terminal.js';
 import { loadSource, resolveSource, type CommandOptions } from './shared.js';
 
 export interface WatchOptions {
@@ -27,6 +28,16 @@ export async function watchCommand(given: CommandOptions, wopts: WatchOptions = 
   } catch {
     // buildCommand prints the error
   }
+  const { screen } = io;
+  /** One build. At a terminal it is one line: the time, and how many files were written or the first thing that is wrong. */
+  const build = async (): Promise<void> => {
+    if (!screen) return void (await buildCommand(opts));
+    let wrote = 0;
+    const wrong: string[] = [];
+    const code = await buildCommand({ ...opts, io: { out: (l) => void (/^wrote /.test(l) && wrote++), err: (l) => void wrong.push(l) } });
+    const at = new Date().toLocaleTimeString('en-US', { hour12: false });
+    screen.print(`  {d|${at}}  ${code === 0 ? `{g|✓} built, ${wrote} file${wrote === 1 ? '' : 's'} written` : `{r|✗} ${esc((wrong[0] ?? 'the build failed').replace(/^error: /, ''))}`}`);
+  };
   const delay = wopts.debounceMs ?? 150;
   const watchers = new Map<string, FSWatcher>();
   let files = new Set<string>();
@@ -86,9 +97,11 @@ export async function watchCommand(given: CommandOptions, wopts: WatchOptions = 
   };
 
   const rebuild = async () => {
-    io.out('');
-    io.out(`[${new Date().toLocaleTimeString()}] change seen, building`);
-    await buildCommand(opts);
+    if (!screen) {
+      io.out('');
+      io.out(`[${new Date().toLocaleTimeString()}] change seen, building`);
+    }
+    await build();
     await rewatch();
   };
 
@@ -105,11 +118,14 @@ export async function watchCommand(given: CommandOptions, wopts: WatchOptions = 
     }, delay);
   };
 
-  await buildCommand(opts);
+  await build();
   await rewatch();
   const shown = [...files].map((f) => relative(opts.cwd, f).replace(/\\/g, '/') || f);
-  io.out('');
-  io.out(`watching ${shown.join(', ')}. Press Ctrl+C to stop.`);
+  if (screen) screen.print(`  {c|◐} Watching ${esc(shown.join(', '))}   {d|Ctrl+C stops}`);
+  else {
+    io.out('');
+    io.out(`watching ${shown.join(', ')}. Press Ctrl+C to stop.`);
+  }
 
   await new Promise<void>((done) => {
     if (wopts.signal?.aborted) return done();

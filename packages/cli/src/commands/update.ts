@@ -115,7 +115,7 @@ export async function updateCommand(opts: UpdateOptions): Promise<number> {
   io.out(`Release tag v${r.latest}: found${release.tagCommit ? ` at ${release.tagCommit.slice(0, 7)}` : ''}.`);
   io.out('');
 
-  const sure = opts.yes ? true : await (opts.confirm ?? defaultConfirm)(`Run "npm install --save-dev policyascode@${r.latest}" in ${opts.cwd}?`);
+  const sure = opts.yes ? true : await (opts.confirm ?? defaultConfirm)(`Run "npm install --save-dev policyascode@${r.latest}" in ${opts.cwd}?`, { yes: 'Install, then test', no: 'Not now', start: true });
   if (sure === undefined) {
     io.err(`Nothing was installed. There is no terminal to ask in. To install, run: policyascode update --yes`);
     return 1;

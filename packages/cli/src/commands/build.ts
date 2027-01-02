@@ -1,5 +1,6 @@
 import { HOLD_LEGEND, holdsFor } from '../enforcement/index.js';
 import { SECTION_TARGETS, TargetError } from '../targets/index.js';
+import { built } from '../ui/screens.js';
 import { UsageError, compileAll, fsContext, loadWithTargets, selectTargets, table, writeOutput, type CommandOptions } from './shared.js';
 
 export async function buildCommand(opts: CommandOptions): Promise<number> {
@@ -18,18 +19,34 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
     throw e;
   }
 
+  const wrote: string[] = [];
+  const notes: string[] = [];
+  let same = 0;
+  const { screen } = opts.io;
+  const say = (l: string) => { if (!screen) opts.io.out(l); };
+  const count = (changed: boolean, path: string) => (changed ? void wrote.push(path) : void same++);
   if (policy.generated) {
     const changed = writeOutput(opts.cwd, policy.generated);
-    opts.io.out(`${changed ? 'wrote    ' : 'unchanged'} ${policy.generated.path} (from ${policy.source})`);
+    count(changed, policy.generated.path);
+    say(`${changed ? 'wrote    ' : 'unchanged'} ${policy.generated.path} (from ${policy.source})`);
   }
   for (const c of compiled) {
     for (const f of c.files) {
       const changed = writeOutput(opts.cwd, f);
-      if (!f.internal) opts.io.out(`${changed ? 'wrote    ' : 'unchanged'} ${f.path} (${c.target.name})`);
-      for (const n of f.notes ?? []) opts.io.out(`  note: ${n}`);
+      if (!f.internal) count(changed, f.path);
+      if (!f.internal) say(`${changed ? 'wrote    ' : 'unchanged'} ${f.path} (${c.target.name})`);
+      for (const n of f.notes ?? []) {
+        notes.push(n);
+        say(`  note: ${n}`);
+      }
     }
   }
 
+  if (screen) {
+    const agents = compiled.filter((c) => !SECTION_TARGETS.includes(c.target) && c.target.name !== 'json');
+    screen.print(built({ targets: agents.map((c) => ({ name: c.target.name, holds: holdsFor(policy, c.target, ctx) })), wrote, unchanged: same, notes, rules: policy.rules.length }));
+    return 0;
+  }
   opts.io.out('');
   // A section target carries no agent rules, so it has no column in the table.
   const agentTargets = compiled.filter((c) => !SECTION_TARGETS.includes(c.target));
