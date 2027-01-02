@@ -476,11 +476,12 @@ describe('scan on the command line', () => {
   });
 
   it('refuses scan flags on other commands', async () => {
-    for (const args of [['build', '--json'], ['init', '--roots', 'x'], ['test', '--approver', 'role:x'], ['build', '--verbose']]) {
+    for (const args of [['build', '--json'], ['init', '--roots', 'x'], ['test', '--approver', 'role:x']]) {
       const r = await cli(args);
       expect(r.code, args.join(' ')).toBe(1);
       expect(r.err).toContain('work with scan');
     }
+    expect((await cli(['migrate', '--verbose'])).err).toContain('--verbose works with');
     expect((await cli(['scan', '--depth', 'x'])).err).toContain('whole number');
     expect((await cli(['--help'])).out).toContain('scan ');
   });

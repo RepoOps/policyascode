@@ -35,8 +35,32 @@ downloads a single package.
 | `--yes` | `update` and `migrate`: go ahead without asking. |
 | `--no-config` | Never load a `policy.config.*` file. Read `POLICY.md`, or fail when there is none. For `build`, `test`, `diff`, `validate`, `watch`, `learn` and `say`. |
 | `-q`, `--quiet` | For `init` and `build`, print only errors. |
-| `-h`, `--help` | Show the help. |
+| `--verbose` | Print every line, where a terminal shows a [short screen](#what-a-terminal-shows). For `init`, `scan`, `build`, `test`, `diff`, `validate`, `coverage`, `doctor`, `next`, `plan` and `work`. |
+| `-h`, `--help` | Show the help. At a terminal it is a short list; `policyascode help --all` prints every command and flag. |
 | `-v`, `--version` | Show the version. |
+
+## What a terminal shows
+
+At a terminal each command draws a short screen in color: green for what is done, red for what failed,
+yellow for a warning, blue for a command or the row you are on, and gray for detail. Each color has a
+symbol or a word beside it. Questions are lists: the arrows move, enter picks, space picks several,
+`d` shows more where there is more, and `q` or Ctrl+C stops with nothing further written. A command that
+has finished never waits for a key, so a script you start at a terminal runs to its end.
+
+The screens are for a person. These get the plain text, with no color and no list:
+
+- a pipe or a file, and `TERM=dumb`
+- a run with `CI` set
+- a shell a coding agent runs commands in (Claude Code, Codex, Cursor, Factory Droid, Gemini CLI and
+  others set a variable that says so)
+- `hook`, `mcp`, and any command with `--json`
+
+`NO_COLOR=1` keeps the screens and drops the color. Where a terminal may lack the symbols, each has a
+letter form, such as `+` for done and `x` for failed. The output shown in the rest of this page is the
+plain text; `--verbose` prints it at a terminal.
+
+Another program can draw the same screens: `@policyascode/cli/terminal` exports `createScreen`, which
+returns nothing when no person is at a terminal. Put text from outside through its `esc` first.
 
 ## Exit codes
 
@@ -170,7 +194,7 @@ inventory format.
 | `--depth <n>` | How many folders deep to look for repos. Default 3. |
 | `--repo-only` | Look at this folder only, not at the machine. |
 | `--approver <a>` | The approver on each rule that asks. Default `role:approver`. |
-| `--verbose` | List every repo, MCP server and gap. |
+| `--verbose` | List every repo, MCP server and gap. At a terminal it also prints the suggested rules, which the short screen only counts. |
 | `--security-md` | Print a first draft of `docs/SECURITY.md` under three headings: what we protect, what we accept, what we do not defend. With `--write` it adds the file only when none exists, and never overwrites one or writes through a link. `POLICY.md` and the inventory are not touched. See below. |
 
 ### The SECURITY.md draft
@@ -777,8 +801,10 @@ and, in your user folder, the entries of `Documents`, `Downloads`, `Design`, `De
 `Projects` whose names look like notes, invoices, designs, strategy or data exports. It also offers
 the Claude Code and Codex session logs and connectors. Everything is off until you say yes.
 
-In the terminal, type numbers to turn sources on or off, `add <path or address>`,
-`remove <number>`, `product <number> <name>`, `why <number>` or `done`. An answers file holds
+In a terminal the sources are a list with boxes: space turns one on or off, `d` says what would be read
+from it, and after it you can add one, take one off the list, or save. Where there is no list to draw,
+type numbers to turn sources on or off, `add <path or address>`, `remove <number>`,
+`product <number> <name>`, `why <number>` or `done`. An answers file holds
 `{ "sources": { "add": [], "on": [], "off": [], "remove": [] } }`; a source is named by its number,
 its name or its stored place, and a name two sources share turns neither on.
 
@@ -898,6 +924,9 @@ plan or model key (your coding agent; Factory Droid on its Free plan runs on you
 your home folder, or a folder that is not in a git repository, it warns and asks before it goes
 on, and the default is no (`setup.here` in an answers file). Each change it shows names its
 scope: the folder, except the hook timings under `~/.policyascode`, which you are asked about.
+
+At a terminal each step is one question a screen. A change is shown first as the files and the number of
+lines, with `Show the lines` to read all of it before you say yes.
 
 In a repository with `.factory/`, the `rules` step also says what Droid enforces and offers the
 droid target (`rules.droid`).

@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { coverageOf, type Bucket, type ToolCoverage } from '../coverage/index.js';
 import { gitRoot } from '../hook/claude-code.js';
 import { scanLogs } from '../learn/logs.js';
+import { covered } from '../ui/screens.js';
 import { fsContext, loadOrReport, type CommandOptions } from './shared.js';
 
 export interface CoverageOptions extends CommandOptions {
@@ -52,6 +53,10 @@ export async function coverageCommand(opts: CoverageOptions): Promise<number> {
 
   if (opts.json) {
     io.out(JSON.stringify({ policy: policy.source, digest: policy.digest, days, sessions: scan.sessions, calls: scan.calls, tools }, null, 2));
+    return 0;
+  }
+  if (io.screen) {
+    io.screen.print(covered(tools, days));
     return 0;
   }
   const read = Object.entries(scan.sessions).map(([agent, n]) => `${n} ${agent} session${n === 1 ? '' : 's'}`);

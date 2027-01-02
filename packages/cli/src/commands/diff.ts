@@ -1,4 +1,5 @@
 import { TargetError } from '../targets/index.js';
+import { changesOf, diffed } from '../ui/screens.js';
 import { UsageError, compileAll, fsContext, loadWithTargets, selectTargets, type CommandOptions } from './shared.js';
 
 export async function diffCommand(opts: CommandOptions): Promise<number> {
@@ -17,6 +18,8 @@ export async function diffCommand(opts: CommandOptions): Promise<number> {
     throw e;
   }
   let changes = 0;
+  const { screen } = opts.io;
+  const all: string[] = [];
   const files = [...(policy.generated ? [policy.generated] : []), ...compiled.flatMap((c) => c.files)];
   {
     for (const f of files) {
@@ -24,10 +27,11 @@ export async function diffCommand(opts: CommandOptions): Promise<number> {
       const before = ctx.read(f.path);
       if (before === f.content) continue;
       changes++;
-      for (const line of unifiedDiff(before ?? '', f.content, before === undefined ? '/dev/null' : `a/${f.path}`, `b/${f.path}`)) opts.io.out(line);
+      for (const line of unifiedDiff(before ?? '', f.content, before === undefined ? '/dev/null' : `a/${f.path}`, `b/${f.path}`)) screen ? all.push(line) : opts.io.out(line);
     }
   }
-  if (changes === 0) opts.io.out(`No changes: every target file matches ${policy.source}.`);
+  if (screen) screen.print(diffed(changesOf(all), policy.source));
+  else if (changes === 0) opts.io.out(`No changes: every target file matches ${policy.source}.`);
   else opts.io.out(`${changes} file${changes === 1 ? '' : 's'} would change. Run "policyascode build" to write ${changes === 1 ? 'it' : 'them'}.`);
   return opts.exitCode && changes > 0 ? 1 : 0;
 }

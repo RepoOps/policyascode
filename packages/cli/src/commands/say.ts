@@ -8,6 +8,7 @@ import { parsePolicy } from '../parse/index.js';
 import { specOf } from '../schema/index.js';
 import type { Spec } from '../types.js';
 import { POLICY_FILE, loadSource, resolveSource, type CommandOptions } from './shared.js';
+import { TerminalCancelled } from '../ui/terminal.js';
 
 /** The spec version of a POLICY.md, or 0.1 when there is none to read. A config is not loaded. */
 function specOfFile(abs: string): Spec {
@@ -103,7 +104,19 @@ export async function sayCommand(opts: SayOptions): Promise<number> {
   if (draft.note) io.out(`note from the model: ${draft.note}`);
   io.out(`The draft is valid and its ${draft.tests.length} tests pass against the rule alone. Read it before you use it.`);
 
-  if (!opts.write) {
+  let add = Boolean(opts.write);
+  if (!add && io.screen) {
+    try {
+      const what = await io.screen.select('What now?', [{ value: 'add', label: `Add to ${opts.file ?? POLICY_FILE}` }, { value: 'edit', label: 'Edit the sentence', hint: '{d|asks your model again}' }, { value: 'leave', label: 'Leave it' }]);
+      if (what === 'edit') return await sayCommand({ ...opts, sentence: await io.screen.text('The rule in one sentence', { start: sentence }) });
+      if (what === 'leave') return 0;
+      add = true;
+    } catch (e) {
+      if (e instanceof TerminalCancelled) return 0;
+      throw e;
+    }
+  }
+  if (!add) {
     io.out('Paste it into POLICY.md, or run say again with --write to add it at the end.');
     return 0;
   }

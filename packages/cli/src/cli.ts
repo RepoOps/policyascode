@@ -13,6 +13,8 @@ import type { UpdateOptions } from './commands/update.js';
 import type { SetupCommandOptions } from './commands/setup.js';
 import type { ExampleOptions } from './commands/example.js';
 import { consoleIo, type Io } from './commands/shared.js';
+import { terminalIo } from './ui/lines.js';
+import { unknownCommand, welcome } from './ui/screens.js';
 import { DOCS_LINE } from './targets/common.js';
 import { testCommand } from './commands/test.js';
 import { validateCommand } from './commands/validate.js';
@@ -295,7 +297,9 @@ Options:
                      (comma separated, or repeat the option)
   --depth <n>        scan: how many folders deep to look for repos (default 3)
   --approver <a>     scan --write: the approver on each rule that asks (default role:approver)
-  --verbose          scan: list every repo and MCP server
+  --verbose          init, build, test, diff, validate, coverage, doctor, next, plan page,
+                     work record, work sessions: every line, where a terminal shows
+                     a short screen. scan: list every repo and MCP server
   --security-md      scan: print a first draft of docs/SECURITY.md (what we protect, what
                      we accept, what we do not defend), names only. With --write it adds
                      the file only when none exists; POLICY.md is not touched
@@ -339,6 +343,8 @@ connect also calls PromptCompute, and in a repo it has connected the hook files 
 require_approval rule holds there. Both need a PromptCompute key.`;
 
 const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'brief', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'service', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
+/** Commands with a short screen at a terminal, where --verbose prints every line. */
+const VERBOSE = ['init', 'scan', 'build', 'test', 'diff', 'validate', 'coverage', 'doctor', 'next', 'plan', 'work'];
 const HOOKS = ['claude-code', 'codex', 'cursor', 'droid'];
 
 /** Seams a test hands in so no command calls GitHub. */
@@ -433,6 +439,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         depth: { type: 'string' },
         approver: { type: 'string' },
         verbose: { type: 'boolean' },
+        all: { type: 'boolean' },
         'security-md': { type: 'boolean' },
         owner: { type: 'boolean' },
         agent: { type: 'boolean' },
@@ -499,11 +506,20 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     (interactive || values.yes || values.answers !== undefined || deps.setup?.prompter !== undefined) &&
     (!existsSync(resolve(cwdForSetup, 'POLICY.md')) || setupPending(cwdForSetup));
   const command = positionals[0] ?? (wantsSetup ? 'setup' : 'init');
+  if (values.all && command !== 'help') {
+    io.err('error: --all works with help');
+    return 1;
+  }
   if (values.help || command === 'help') {
-    io.out(HELP);
+    if (io.screen && !values.all) io.screen.print(welcome(VERSION));
+    else io.out(HELP);
     return 0;
   }
   if (!COMMANDS.includes(command)) {
+    if (io.screen) {
+      io.screen.print(unknownCommand(command, COMMANDS));
+      return 1;
+    }
     io.err(`error: unknown command "${command}". Commands: ${COMMANDS.filter((c) => c !== 'help').join(', ')}`);
     return 1;
   }
@@ -638,8 +654,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --include-personal works with init, without --from-org');
     return 1;
   }
-  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined || values.verbose) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles' || (command === 'plan' && (positionals[1] === 'layout' || positionals[1] === 'merge'))) && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
-    io.err(`error: --roots, --depth, --approver and --verbose work with scan, and --json with scan, coverage, sandbox, next, work, roles, plan layout and plan merge`);
+  if ((values.json || values.roots !== undefined || values.depth !== undefined || values.approver !== undefined) && command !== 'scan' && !((command === 'coverage' || command === 'sandbox' || command === 'next' || command === 'work' || command === 'roles' || (command === 'plan' && (positionals[1] === 'layout' || positionals[1] === 'merge'))) && values.json && values.roots === undefined && values.depth === undefined && values.approver === undefined && !values.verbose)) {
+    io.err(`error: --roots, --depth and --approver work with scan, and --json with scan, coverage, sandbox, next, work, roles, plan layout and plan merge`);
+    return 1;
+  }
+  if (values.verbose && !VERBOSE.includes(command)) {
+    io.err(`error: --verbose works with ${VERBOSE.join(', ')}`);
     return 1;
   }
   if (values['security-md'] && command !== 'scan') {
@@ -747,7 +767,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     ...(values['cursor-hook'] ? { cursorHook: true } : {}),
     ...(values['report-refusals'] ? { reportRefusals: true } : values['no-report-refusals'] ? { reportRefusals: false } : {}),
     exitCode: Boolean(values['exit-code']),
-    io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : io,
+    // --verbose prints every line in place of the screen
+    io: values.quiet && (command === 'init' || command === 'build') ? { out: () => {}, err: io.err } : values.verbose ? { out: io.out, err: io.err } : io,
   };
   // The one line about a newer version, on the next command, only where a person turned the daily check on. It goes to
   // stderr, so no output another program reads changes. Hooks, the MCP server and the service's own tick are left alone.
@@ -781,7 +802,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         });
       }
       const code = command === 'init' ? initCommand({ ...opts, repoOnly: Boolean(values['repo-only']), includePersonal: Boolean(values['include-personal']), ...(deps.github ? { github: deps.github } : {}) }) : await buildCommand(opts);
-      if (code === 0) opts.io.out(DOCS_LINE);
+      if (code === 0 && !opts.io.screen) opts.io.out(DOCS_LINE);
       return code;
     }
     case 'test':
@@ -1117,7 +1138,8 @@ async function endProcess(code: number): Promise<never> {
 export async function run(): Promise<void> {
   let code = 1;
   try {
-    code = await main(process.argv.slice(2));
+    const argv = process.argv.slice(2);
+    code = await main(argv, terminalIo(argv) ?? consoleIo);
     if (code >= 0) process.exitCode = code;
   } catch (e) {
     process.stderr.write(`policyascode failed: ${(e as Error).stack ?? String(e)}\n`);

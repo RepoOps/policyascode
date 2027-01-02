@@ -8,6 +8,12 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- Screens in color at a terminal: a short result for `help`, `init`, `scan`, `build`, `test`, `diff`, `watch`, `validate`, `coverage`, `doctor`, `next`, `plan page`, `work record` and `work sessions`, and lists to pick from in `setup`, `sources`, `say`, `update` and `migrate`. `--verbose` prints every line as before. Pipes, CI, `TERM=dumb`, `--json` and agents get the same plain text as 0.10.0, and `NO_COLOR` keeps the screens without color. See [what a terminal shows](docs/cli.md#what-a-terminal-shows) (PromptReports wp-201 44.103).
+- `policyascode help --all`, and "Did you mean" for a mistyped command or field at a terminal.
+- `dist/terminal.js`, exported as `@policyascode/cli/terminal`: the terminal module the screens use, with color, symbols, lists, typed lines and hidden secrets, for another package to draw the same way. It adds no dependency.
+
+### Added
+
 - The briefing a Droid session gets names up to five decision records of `docs/decisions`, the ones that name its task first (PromptReports wp-201 44.43).
 
 ### Added

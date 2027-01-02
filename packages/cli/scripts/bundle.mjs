@@ -18,7 +18,8 @@ for (const f of readdirSync(dist, { recursive: true })) {
 
 const result = await build({
   absWorkingDir: root,
-  entryPoints: { cli: 'src/cli.ts', index: 'src/index.ts' },
+  // terminal is on its own so the promptreports package can load it from policyascode/dist/terminal.js without the rest
+  entryPoints: { cli: 'src/cli.ts', index: 'src/index.ts', terminal: 'src/ui/terminal.ts' },
   outdir: 'dist',
   bundle: true,
   splitting: true,

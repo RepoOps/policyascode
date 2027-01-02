@@ -9,7 +9,7 @@ import { applyKept, draftFlow } from '../sources/plan-flow.js';
 import { readSources, type ReadDeps } from '../sources/read.js';
 import { offerWebsites, readSourcesFile, SOURCES_PATH, writeSourcesFile } from '../sources/store.js';
 import { sourceName, type Source } from '../sources/types.js';
-import { answersPrompter, consolePrompter, SetupStopped, type Prompter } from '../setup/prompter.js';
+import { answersPrompter, consolePrompter, screenPrompter, SetupStopped, type Prompter } from '../setup/prompter.js';
 import { planRoot } from './plan.js';
 import type { CommandOptions } from './shared.js';
 
@@ -71,7 +71,7 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
       io.err('error: sources asks questions, and there is no terminal. Run policyascode sources list, or give --answers <file>.');
       return 1;
     }
-    const prompter = opts.prompter ?? (nonInteractive ? answersPrompter(answers) : consolePrompter());
+    const prompter = opts.prompter ?? (nonInteractive ? answersPrompter(answers) : io.screen ? screenPrompter(io.screen) : consolePrompter());
     try {
       await reviewSources({ places: p, io, prompter, nonInteractive, answers: reviewAnswers(answers.sources), env: opts.env ?? process.env });
     } catch (e) {
@@ -100,7 +100,7 @@ export async function sourcesCommand(opts: SourcesOptions): Promise<number> {
       io.err(`error: sources ${opts.sub} asks questions, and there is no terminal. Give --answers <file>.`);
       return 1;
     }
-    const prompter = opts.prompter ?? (opts.answers !== undefined ? answersPrompter(answers) : consolePrompter());
+    const prompter = opts.prompter ?? (opts.answers !== undefined ? answersPrompter(answers) : io.screen ? screenPrompter(io.screen) : consolePrompter());
     try {
       if (opts.sub === 'interview') await applyInterview(root, await interview(root, prompter), prompter, io.out);
       else {

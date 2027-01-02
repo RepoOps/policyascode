@@ -9,6 +9,7 @@ import { scan } from '../scan/analyze.js';
 import { BLOCK_END, BLOCK_START, renderSection, renderText } from '../scan/render.js';
 import { renderSecurityMd, SECURITY_MD_FILE, writeSecurityMd } from '../scan/securitymd.js';
 import type { ScanEnv, ScanReport, Suggestion } from '../scan/types.js';
+import { scanned } from '../ui/screens.js';
 import { fsContext, onPath, POLICY_FILE, type CommandOptions } from './shared.js';
 import { hasPolicyFrontMatter, starterPolicy } from './init.js';
 
@@ -58,7 +59,8 @@ export function scanCommand(opts: ScanOptions): number {
     opts.io.out(JSON.stringify(report, null, 2));
     return opts.write ? write(opts, report, env) : 0;
   }
-  for (const line of renderText(report, { verbose: opts.verbose === true })) opts.io.out(line);
+  if (opts.io.screen && !opts.verbose) opts.io.screen.print(scanned(report));
+  else for (const line of renderText(report, { verbose: opts.verbose === true })) opts.io.out(line);
   if (!opts.write) return 0;
   opts.io.out('');
   return write(opts, report, env);

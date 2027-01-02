@@ -7,7 +7,8 @@ import { hookLines, hookReports, isToolHook, listHooks, readTimings, secondsPerC
 import { sectionNotices, sectionStatuses } from '../migrate/index.js';
 import { parsePolicy } from '../parse/index.js';
 import { parseRange, pinFixCommand, satisfies } from '../semver.js';
-import { setupLines } from '../setup/report.js';
+import { panelReports, setupLines, stepReports } from '../setup/report.js';
+import { doctored } from '../ui/screens.js';
 import { VERSION } from '../version.js';
 import { loadOrReport, POLICY_FILE, type CommandOptions } from './shared.js';
 
@@ -26,12 +27,22 @@ export type DoctorOptions = CommandOptions & {
 };
 
 export async function doctorCommand(opts: DoctorOptions): Promise<number> {
-  const io = opts.io;
+  const { screen } = opts.io;
+  const shown: { state: 'ok' | 'warn' | 'fail' | 'note'; text: string }[] = [];
+  // at a terminal the lines are kept for the screen at the end; headings and blank lines are its own
+  const io = screen ? { ...opts.io, out: (l: string) => void (/^ {2,}\S/.test(l) && shown.push({ state: 'note', text: l.trim() })) } : opts.io;
   const installed = opts.installed ?? VERSION;
   let failed = false;
   const line = (state: 'ok' | 'warn' | 'fail', text: string) => {
     if (state === 'fail') failed = true;
+    if (screen) return void shown.push({ state, text });
     io.out(`${state === 'ok' ? 'ok  ' : state === 'warn' ? 'warn' : 'FAIL'}  ${text}`);
+  };
+
+  const finish = () => {
+    if (!screen) return;
+    const steps = stepReports(opts.cwd, opts.file ?? POLICY_FILE);
+    screen.print(doctored(installed, shown, steps, panelReports(steps)));
   };
 
   io.out(`policyascode ${installed}`);
@@ -39,6 +50,7 @@ export async function doctorCommand(opts: DoctorOptions): Promise<number> {
   const path = join(opts.cwd, file);
   if (!existsSync(path)) {
     line('fail', `${file} not found. Run "policyascode init" to write one`);
+    finish();
     return 1;
   }
   const source = readFileSync(path, 'utf8');
@@ -97,7 +109,8 @@ export async function doctorCommand(opts: DoctorOptions): Promise<number> {
   if (newer) line('warn', newer);
 
   // The guided setup: each step as done, skipped or not started, and each panel of the master plan page as full or empty.
-  for (const l of setupLines(opts.cwd, file)) io.out(l);
+  if (screen) finish();
+  else for (const l of setupLines(opts.cwd, file)) io.out(l);
 
   return failed ? 1 : 0;
 }

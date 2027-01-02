@@ -5,6 +5,7 @@ import { runGtmTests } from '../gtm/index.js';
 import type { MergedPolicy, MergedTest } from '../types.js';
 import { getTarget } from '../targets/index.js';
 import type { Target } from '../targets/index.js';
+import { tested, type Failed } from '../ui/screens.js';
 import { fsContext, loadOrReport, type CommandOptions } from './shared.js';
 
 export interface TestResult {
@@ -23,6 +24,7 @@ export function runTests(policy: MergedPolicy, env?: string): TestResult[] {
 }
 
 export async function testCommand(opts: CommandOptions): Promise<number> {
+  const began = performance.now();
   const policy = await loadOrReport(opts, true);
   if (!policy) return 1;
   const gtmTests = policy.gtm?.tests ?? [];
@@ -43,7 +45,7 @@ export async function testCommand(opts: CommandOptions): Promise<number> {
     return strictFailures ? 1 : 0;
   }
   const results = runTests(policy, opts.envWord);
-  for (const r of results) {
+  for (const r of opts.io.screen ? [] : results) {
     const where = `${r.test.loc.file}:${r.test.loc.line}:${r.test.loc.column}`;
     const label = r.test.name ? `${r.test.name} (${r.test.action})` : r.test.action;
     if (r.pass) {
@@ -54,6 +56,15 @@ export async function testCommand(opts: CommandOptions): Promise<number> {
   }
   // gtm tests have no line of their own: they sit in front matter, so each is named by its place.
   const gtmResults = policy.gtm ? runGtmTests(policy.gtm) : [];
+  if (opts.io.screen) {
+    const bad: Failed[] = [
+      ...results.filter((r) => !r.pass).map((r) => ({ name: r.test.name ?? r.test.action, where: `${r.test.loc.file}:${r.test.loc.line}`, what: `${r.test.action}${Object.keys(r.test.args).length ? ` ${JSON.stringify(r.test.args)}` : ''}`, expected: r.test.expect, got: `${r.effect} by ${r.rule}` })),
+      ...gtmResults.flatMap((r, i) => (r.pass ? [] : [{ name: r.test.name ?? `gtm.tests[${i}]`, where: policy.file, what: String(r.test.item.kind), expected: r.test.expect, got: r.got }])),
+    ];
+    const warnings = [...lint.map(formatRuleLint), ...advice.map(formatAdviceOnly)];
+    opts.io.screen.print(tested(results.length + gtmResults.length - bad.length, bad, performance.now() - began, warnings, Boolean(strictFailures)));
+    return bad.length || strictFailures ? 1 : 0;
+  }
   gtmResults.forEach((r, i) => {
     const label = `gtm.tests[${i}]${r.test.name ? ` ${r.test.name}` : ''} (${String(r.test.item.kind)})`;
     if (r.pass) opts.io.out(`pass  ${policy.file} ${label} -> ${r.got}`);

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { answersPrompter, consolePrompter, type Prompter } from '../setup/prompter.js';
+import { answersPrompter, consolePrompter, screenPrompter, type Prompter } from '../setup/prompter.js';
 import type { SetupOptions } from '../setup/ctx.js';
 import { PROMPT, runAssistant } from '../setup/assistant.js';
 import { runSetup } from '../setup/run.js';
@@ -86,7 +86,7 @@ export async function setupCommand(opts: SetupCommandOptions): Promise<number> {
         opts.io.err('error: setup asks questions, and there is no terminal. Run it with --yes to take the defaults, or --answers <file> to give the rest, or run it in a terminal.');
         return 1;
       }
-      prompter = consolePrompter();
+      prompter = opts.io.screen ? screenPrompter(opts.io.screen) : consolePrompter();
     }
   }
   return runSetup({ ...rest, prompter, nonInteractive, ...(review ? { reviewAnswers: review } : {}) });
