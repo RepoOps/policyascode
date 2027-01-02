@@ -13,6 +13,7 @@ All notable changes to this project are listed here. The format follows
 - `dist/terminal.js`, exported as `@policyascode/cli/terminal`: the terminal module the screens use, with color, symbols, lists, typed lines and hidden secrets, for another package to draw the same way. It adds no dependency.
 - `build --target warp` writes a hook that checks POLICY.md inside a Warp factory run, and the strict `hooks` lines for `factory.yaml`. `build --target ofs` starts an Open Factory Spec definition from the policy, also in the form Warp's service takes. `plan build` reads a `factory.yaml` and proposes what it lacks. None of it has been run in Warp yet. See the [Warp guide](docs/guides/warp.md) (PromptReports wp-201 44.110).
 - `work warp send` gives one plan task to your Warp factory with your own `WARP_API_KEY`, and `work warp sync` writes the run's result and cost to the factory record. Not yet run against a live Warp account (PromptReports wp-201 44.109).
+- `work handoffs` runs a task a PromptReports workflow hands to this machine: it claims one, runs Claude Code on it in its own worktree, and sends the result back. Off until a person turns it on at a terminal, and it refuses to run with permission checks off. Not yet run against the live service. See [tasks a workflow hands off](docs/cli.md#tasks-a-workflow-hands-off) (PromptReports wp-256 3.4).
 
 ### Added
 

@@ -42,8 +42,8 @@ import { esc } from '../ui/terminal.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims' | 'sessions' | 'warp';
-  /** warp: send or sync. */
+  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims' | 'sessions' | 'warp' | 'handoffs';
+  /** warp: send or sync. handoffs: on, off, status or take. */
   action?: string;
   /** warp send: the UID of the Warp factory. */
   factory?: string;
@@ -100,7 +100,7 @@ const realDeps = (): WorkDeps => ({
       const win = process.platform === 'win32';
       // through the Windows shell the arguments are joined into one line, so one with a space or a bracket is quoted
       const line = win ? args.map(quoteForCmd) : args;
-      const child = nodeSpawn(command, line, { cwd: o.cwd, shell: win, windowsHide: true, detached: !win, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = nodeSpawn(command, line, { cwd: o.cwd, ...(o.env ? { env: o.env } : {}), shell: win, windowsHide: true, detached: !win, stdio: ['pipe', 'pipe', 'pipe'] });
       child.stdout?.pipe(log, { end: false });
       child.stderr?.pipe(log, { end: false });
       child.stdin?.end(o.input);
@@ -175,6 +175,8 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   if (opts.sub === 'context') return contextCommand(opts, root, models);
   if (opts.sub === 'suggest' || opts.sub === 'tune') return tunerCommand(opts, root, deps);
   if (opts.sub === 'record' || opts.sub === 'measures' || opts.sub === 'quality' || opts.sub === 'outcomes' || opts.sub === 'focus') return readCommand(opts, root, tasks, models, gh, deps.now());
+  // a repo needs no plan of its own to take a task from a workflow
+  if (opts.sub === 'handoffs') return handOffs(opts, root, file, models, deps, gh, seams);
   if (tasks.length === 0) {
     io.err('error: no plan found. Expected openspec/changes/<change>/tasks.md with lines like "- [ ] 1.1 Agent: do the thing (done when it passes)".');
     return 1;
@@ -493,6 +495,20 @@ function compareOut(opts: WorkCommandOptions, root: string, gh: GithubChecks, no
 }
 
 /** Reads the work and factory sections of the policy file. A file that is missing or cannot be parsed has neither section, and `validate` is the place that says why. */
+async function handOffs(opts: WorkCommandOptions, root: string, file: string, models: ModelsSection | null, deps: WorkDeps, gh: GithubChecks, seams: UpSeams): Promise<number> {
+  const loaded = loadSections(root, file);
+  if (loaded.problems.length) {
+    opts.io.err(`error: the work or factory section of ${file} is not valid:\n  ${loaded.problems.join('\n  ')}`);
+    return 1;
+  }
+  const eff = effectiveWork(loaded.work, { workers: 1, budgetMinutes: opts.budgetMinutes, cap: opts.cap });
+  if (!Number.isFinite(eff.budgetMinutes) || eff.budgetMinutes < 5 || eff.budgetMinutes > 240) {
+    opts.io.err('error: --budget-minutes must be between 5 and 240');
+    return 1;
+  }
+  return (await import('./work-handoffs.js')).handOffsCommand({ opts, root, reposDir: resolve(opts.reposDir ?? dirname(root)), leaseDir: leaseDirOf(root, deps), work: loaded.work, marks: loaded.marks, models, minutes: eff.budgetMinutes, cap: eff.cap, deps, gh, ...(seams.handOffs ?? {}) });
+}
+
 function loadSections(root: string, file: string): { work: ReturnType<typeof readWork>; factory: ReturnType<typeof readFactory>; orchestration: ReturnType<typeof readOrchestration>; marks: ReturnType<typeof readMarks>; problems: string[] } {
   const path = join(root, file);
   let fm: Record<string, unknown> = {};

@@ -23,6 +23,8 @@ import type { CommandOptions } from './shared.js';
 export interface UpSeams {
   /** `work warp`: the environment and the fetch, so a test sends nothing. */
   warp?: { env?: Record<string, string | undefined>; fetch?: import('../work/warp.js').WarpFetch };
+  /** `work handoffs`: the environment, the fetch, the user folder and the question, so a test asks nobody and sends nothing. */
+  handOffs?: import('./work-handoffs.js').HandOffSeams;
   machine?: () => MachineSnapshot;
   /** True when `gh` is signed in, false when it is not, null when it is missing. */
   ghSignedIn?: () => boolean | null;

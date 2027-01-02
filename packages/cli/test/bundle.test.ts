@@ -28,6 +28,8 @@ const ALLOWED = [
   /^src\/plan\/build\/connectors\/errors\.ts$/,
   // work warp: sends a task the person named to their own Warp factory, with their key, and reads its runs. Only app.warp.dev. Loaded on its own.
   /^src\/(work\/warp|commands\/work-warp)\.ts$/,
+  // work handoffs: claims one task of a PromptReports workflow and reports its result, only after a person turned it on. Loaded on its own.
+  /^src\/(work\/hand-offs|commands\/work-handoffs)\.ts$/,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/(client\/|shared\/|experimental\/tasks\/client\.js$)/,
   /node_modules\/(eventsource-parser|pkce-challenge|content-type)\//,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/server\/auth\/errors\.js$/,

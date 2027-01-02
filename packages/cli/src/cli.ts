@@ -179,6 +179,13 @@ Commands:
   work warp sync
               Read the runs Warp has, and write each finished one to the factory record with its
               pull request and its cost in dollars. A run with an open pull request is read again.
+  work handoffs on|off|status
+              Let a PromptReports workflow hand tasks to Claude Code on this machine, for this clone. Off
+              until a person says yes at a terminal. off stops it; status says how it stands.
+  work handoffs take
+              Say what taking a task would do. --go claims at most one task for this repo and runs it in
+              its own worktree, within this machine's limits. It opens a pull request, reports the
+              result to the workflow and stops. Not yet run against the live service.
   work record The factory record: worker runs, and apart from them the assistant sessions recorded here.
   work record on|off|status|import
               Record your own Claude Code and Factory Droid sessions and their subagents in
@@ -346,6 +353,7 @@ Options:
 
 policyascode sends no telemetry. It makes a network call only when you ask for one:
 say, to the model provider whose key you set; update, to the npm registry and GitHub; work warp, to Warp with your own key;
+work handoffs take --go, to PromptCompute with your own key, once a person turned it on at a terminal;
 init --from-org, to PromptCompute; and mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
@@ -541,7 +549,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context' || positionals[1] === 'warp')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && !(command === 'service' && positionals.length === 2) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context' || positionals[1] === 'warp' || positionals[1] === 'handoffs')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && !(command === 'service' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -922,8 +930,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions' && sub !== 'startup' && sub !== 'warp') {
-        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims, sessions, startup or warp');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions' && sub !== 'startup' && sub !== 'warp' && sub !== 'handoffs') {
+        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims, sessions, startup, warp or handoffs');
         return 1;
       }
       if (((sub === 'run' || sub === 'warp') && values.go) || sub === 'up') {
@@ -949,7 +957,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       if (sub === 'startup') return (await import('./commands/startup.js')).startupCommand({ ...opts, json: Boolean(values.json) });
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, ...(sub === 'warp' && positionals[2] ? { action: positionals[2] } : {}), ...(values.factory !== undefined ? { factory: values.factory } : {}), ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.compare !== undefined ? { compare: Number(values.compare) } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...((sub === 'warp' || sub === 'handoffs') && positionals[2] ? { action: positionals[2] } : {}), ...(values.factory !== undefined ? { factory: values.factory } : {}), ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.compare !== undefined ? { compare: Number(values.compare) } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';

@@ -10,7 +10,12 @@ import { dirname, join, resolve } from 'node:path';
 
 export const UNATTENDED_PATH = '.policyascode/unattended.json';
 
-export const allowPath = (home: string = homedir()): string => join(home, '.policyascode', 'workers-allowed.json');
+/** What a person said yes to: the file the yes is kept in, and its format. Workers on the repo's own plan, and tasks a workflow hands off, are two yeses. */
+export interface Consent { file: string; schema: string }
+export const WORKERS_ALLOWED: Consent = { file: 'workers-allowed.json', schema: 'policyascode-workers-allowed/v1' };
+export const HANDOFFS_ALLOWED: Consent = { file: 'handoffs-allowed.json', schema: 'policyascode-handoffs-allowed/v1' };
+
+export const allowPath = (home: string = homedir(), what: Consent = WORKERS_ALLOWED): string => join(home, '.policyascode', what.file);
 
 const keyOf = (repo: string): string => {
   let p = resolve(repo);
@@ -18,24 +23,24 @@ const keyOf = (repo: string): string => {
   return process.platform === 'linux' ? p : p.toLowerCase();
 };
 
-function read(home: string | undefined): string[] {
+function read(home: string | undefined, what: Consent): string[] {
   try {
-    const v = JSON.parse(readFileSync(allowPath(home), 'utf8')) as { repos?: unknown };
+    const v = JSON.parse(readFileSync(allowPath(home, what), 'utf8')) as { repos?: unknown };
     return Array.isArray(v.repos) ? v.repos.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
   }
 }
 
-export const isAllowed = (repo: string, home?: string): boolean => read(home).includes(keyOf(repo));
+export const isAllowed = (repo: string, home?: string, what: Consent = WORKERS_ALLOWED): boolean => read(home, what).includes(keyOf(repo));
 
-export function setAllowed(repo: string, yes: boolean, home?: string): void {
+export function setAllowed(repo: string, yes: boolean, home?: string, what: Consent = WORKERS_ALLOWED): void {
   const key = keyOf(repo);
-  const have = read(home);
+  const have = read(home, what);
   if (have.includes(key) === yes) return;
   const repos = yes ? [...have, key].sort() : have.filter((r) => r !== key);
-  mkdirSync(dirname(allowPath(home)), { recursive: true });
-  writeFileSync(allowPath(home), `${JSON.stringify({ schema: 'policyascode-workers-allowed/v1', repos }, null, 2)}\n`);
+  mkdirSync(dirname(allowPath(home, what)), { recursive: true });
+  writeFileSync(allowPath(home, what), `${JSON.stringify({ schema: what.schema, repos }, null, 2)}\n`);
 }
 
 /** Records in the repo that a setup ran with nobody at a terminal. */

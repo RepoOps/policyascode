@@ -53,6 +53,8 @@ export interface StartExtra {
   control?: WorkerControl;
   /** Start a paused worker again, in its own worktree. */
   resume?: PausedWork;
+  /** A task a workflow handed off (hand-offs.ts): its own prompt, more deny rules, and the commit to start from. null: the newest commit of the default branch. */
+  handOff?: { base: string | null; prompt: string; deny: readonly string[] };
 }
 
 export interface GithubChecks {
@@ -385,6 +387,7 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
       deps.git(dir, ['fetch', 'origin']);
       const head = deps.git(dir, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']);
       if (head.status === 0 && head.stdout.trim()) from = head.stdout.trim();
+      if (extra.handOff?.base) from = extra.handOff.base;
     }
     const wt = resume ? { status: existsSync(path) ? 0 : 1, stdout: `the worktree ${path} is gone` } : deps.git(dir, ['worktree', 'add', '-b', branch, path, from]);
     if (wt.status !== 0) {
@@ -408,13 +411,13 @@ export async function startOne(o: WorkOptions, p: Pick, deps: WorkDeps, siblings
         handoffText = `# Handoff for ${ref}\n\nThe handoff file could not be read. Read git log and git diff ${from} to see what is done.\n`;
       }
     }
-    const prompt = resume
+    const prompt = extra.handOff ? extra.handOff.prompt : resume
       ? restartPrompt(`Your task: ${ref}\nWhere it is written: ${p.task.file}, line ${p.task.line}\nWhat it says: ${p.task.text}`, handoffText, resume.pauses, budgetMinutes)
       : workerPrompt(p.task, { branch, budgetMinutes, date: o.today, ...(o.policyFile ? { policyFile: o.policyFile } : {}) });
     const logFile = join(o.workersDir, `${p.repo}-${slug(ref)}.log`);
     const startedMs = deps.now();
     // the Claude adapter is started with a deny rule for each guarded path; any other adapter is held by the prompt and the check below
-    const deny = [...denyRules(gs), ...commandDenyRules(), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : [])];
+    const deny = [...denyRules(gs), ...commandDenyRules(), ...(store.mode === 'file' ? [leaseDenyRule(o.leaseDir)] : []), ...(extra.handOff?.deny ?? [])];
     const banned = adapter.banArgs?.(o.workersDir, WORKER_BANNED_COMMANDS) ?? [];
     const sessionsOn = Boolean(o.models?.phases || o.models?.context || o.models?.lean?.enabled);
     const entry: WorkerEntry = { ref, repo: p.repo, branch, path, tool: adapter.id, poolPid: deps.pid, pid: null, rank: p.rank, startedAt: new Date(startedMs).toISOString(), state: 'running' };

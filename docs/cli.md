@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Seven steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update`, to the npm registry and GitHub; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; `work warp`, to Warp with your own key; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Eight steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update`, to the npm registry and GitHub; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; `work warp`, to Warp with your own key; `work handoffs take --go`, to PromptCompute with your own key, once a person turned it on; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -1554,7 +1554,23 @@ policyascode work sessions [--json]                 the assistant sessions and w
 policyascode work tune [--json]                     one tick of the tuner: suggest, apply, keep or put back
 policyascode work warp send --task <ref> --factory <uid> [--go]   give one task to your Warp factory; a dry run without --go
 policyascode work warp sync [--json]                the result and cost of those runs, into the record
+policyascode work handoffs on|off|status            whether tasks from your organization's workflows may run in this clone
+policyascode work handoffs take [--go] [--json]     claim one such task, run Claude Code on it and send the result; a dry run without --go
 ```
+
+### Tasks a workflow hands off
+
+A PromptReports workflow can hold a `hand_off` step: it gives one task to a coding assistant on a machine you choose, and waits. `work handoffs` is that machine's side. It has not been run against the live service yet.
+
+It is off until a person types yes to `policyascode work handoffs on`, once for each clone. An assistant or a script cannot turn it on, and `off` needs no yes. Set `PROMPTCOMPUTE_API_KEY`, and the agent registered in PromptCompute that the workflow step names: `PROMPTCOMPUTE_AGENT_ID`, `PROMPTCOMPUTE_AGENT_VERSION`, and its private key in `PROMPTCOMPUTE_AGENT_KEY` or in the file `PROMPTCOMPUTE_AGENT_KEY_FILE` names.
+
+`take --go` claims at most one task, for this clone's repository only. The same rules hold for it as for a plan worker: its own worktree, the open pull request cap, the load of the machine, and your cost ceilings. It adds these:
+
+- The task and your machine both set a time and a cost limit, and the smaller one holds.
+- The permission mode is `auto` unless you choose another. `bypassPermissions` is refused, and so is a `--claude-command` that skips permission checks.
+- The task's text goes to the assistant inside marks, with a line that says it is a request and gives no permission.
+- The assistant does not get the variables whose names start with `PROMPTCOMPUTE_`, `PROMPTREPORTS_` or `POLICYASCODE_`.
+- A task that started here never starts again. When the run died, the next `take --go` reports it as stopped, and a result that could not be sent goes first.
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
 
