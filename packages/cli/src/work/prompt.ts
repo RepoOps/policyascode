@@ -24,7 +24,8 @@ export interface PromptOptions {
   handoffAt?: { share: number; windowTokens: number } | null;
 }
 
-const NEVER = (o: PromptOptions): string => `Never do these:
+/** What no worker does, whatever its task says. */
+export const neverRules = (o: Pick<PromptOptions, 'policyFile'>): string => `Never do these:
 - Never publish a package, deploy, change a switch or setting in production, run a migration, or touch a secret, key, token or credential.
 - Never edit generated files: openspec/NEXT.md, openspec/next.json, any *-plan.html.
 - Never force push, never push to main, never skip a hook, never change a pull request cap.
@@ -70,7 +71,7 @@ Do the work:
 5. Commit on ${o.branch}, push it, and open a pull request. Its title starts with the task, for example "${t.ref}: what it does". Do not open a draft.
 6. In the same pull request, tick the task's line in ${t.file}: change "- [ ]" to "- [x]" and put the evidence in parentheses ("(Done ${o.date}: what changed, and the pull request)"). If the work is only partly done, do not tick it; add a dated note that says what is left. If you built nothing, start that note "(${o.date} worker: not built: " and say why, so the next worker leaves the task alone; if it waits on other tasks, write "after 2.1" with their numbers in the task text.
 
-${NEVER(o)}
+${neverRules(o)}
 
 When you stop, your last message says one of: the pull request link and what it ticks; or why you stopped and what is left.
 `;

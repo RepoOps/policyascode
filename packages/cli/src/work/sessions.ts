@@ -23,7 +23,7 @@ import type { TokenCounts, UsageFacts } from './record.js';
  * the handoff and the task. It does that at most `max_restarts` times. A task that still is not done is left for a person to split.
  */
 
-export type Spawn = (command: string, args: string[], o: { cwd: string; timeoutMs: number; input: string; logFile: string; onOutput?: (chunk: string) => boolean; /** The process id, once it has one. */ onStart?: (pid: number) => void; /** Asked about once a second; true stops the program and its children. */ shouldStop?: () => boolean }) => Promise<{ code: number | null; timedOut: boolean; stopped?: boolean }>;
+export type Spawn = (command: string, args: string[], o: { cwd: string; timeoutMs: number; input: string; logFile: string; /** The program's environment. Left out, this process's. */ env?: Record<string, string | undefined>; onOutput?: (chunk: string) => boolean; /** The process id, once it has one. */ onStart?: (pid: number) => void; /** Asked about once a second; true stops the program and its children. */ shouldStop?: () => boolean }) => Promise<{ code: number | null; timedOut: boolean; stopped?: boolean }>;
 export type Git = (cwd: string, args: string[]) => { status: number; stdout: string };
 
 export interface PhaseRun {

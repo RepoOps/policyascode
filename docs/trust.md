@@ -7,7 +7,7 @@ section: Trust
 
 ## What each command reads and sends
 
-The CLI and the hook have no telemetry. Nine steps make a network call, and only when you run them or switch them on:
+The CLI and the hook have no telemetry. Ten steps make a network call, and only when you run them or switch them on:
 
 - `sources read` (and the setup, when it reads your sources) requests `robots.txt` and at most 50 pages of each website you turned on, with the user agent `policyascode` and no key, and follows no redirect off that host. It refuses an address on this machine or a private network. For a GitHub source or connector you turned on it asks `gh`.
 
@@ -17,6 +17,7 @@ The CLI and the hook have no telemetry. Nine steps make a network call, and only
 - `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
 - `connect` makes one `GET` to PromptCompute's `/v1/me` with the API key you give it, and sends nothing else. It writes `.policyascode/connection.json` (organization id and environment name, never the key).
 - `work warp send --go` sends one task's prompt, its title and its reference to the Warp factory you name, and `work warp sync` reads the runs it started. Both go only to `https://app.warp.dev` with your own `WARP_API_KEY`, and never to us. Without `--go`, `send` makes no call and prints the text.
+- `work handoffs take --go` asks PromptCompute for one task a workflow of your organization handed to this machine's agent, and sends one result: the status, the assistant's last message, the pull request's address, the commit, the names of failed checks, and the tokens, cost and time of the run. Both calls go only to the PromptCompute host, with your own key and signed by your agent's key, and never carry either. It needs a yes a person typed at a terminal for this clone. Without `--go` it makes no call. The task then runs on your machine under your account: the deny rules we add match how a command is written and are not a sandbox, so use a machine and a GitHub sign-in that hold only what the task may reach.
 - `mcp --connect` sends each `policy_explain` question (the action, its arguments, and the agent and workflow you name) to PromptReports' `policy_explain` with the token you give it.
 - `hook claude-code`, when you set `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`, sends one `POST` to PromptCompute's `/v1/policy/refusals` for each call it denies, and, after `build --report-refusals`, at the end of each turn for the calls Claude Code's `Read` and `Edit` deny entries refused (read from the session transcript): the action key, the rule id, the policy digest, and Claude Code's call and session ids. Never the command, the path or the file's content. It sends only to `https://api.promptcompute.ai`, or to a host named in `~/.policyascode/config.json`.
 - `hook claude-code`, in a repo with `.policyascode/connection.json` (made by `connect`), runs `promptcompute hook claude-code` for a call a `require_approval` rule holds. That program files one approval request in PromptCompute with the tool name, the rule's action key, the call's arguments (for a shell command, the command text), the session id and the repo's `owner/name`, then waits for a person to decide. The key is passed to that program only, and the host is the same fixed one. With no connection file nothing runs.
@@ -47,6 +48,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `hook droid` | One tool call from Factory Droid on standard input, and the same files as the other hooks. | Nothing | Nothing; its answer goes back to the tool. It sends no refusal reports |
 | `watch` | The same files as `build`, again on each save | The same files as `build` | Nothing |
 | `learn` | `POLICY.md`, and the Claude Code and Codex session logs under your home folder for sessions that ran in this repository. From a command it prints and writes only what runs, such as `npm publish` or `rm -rf`. A suggested rule can also name a branch, a host, a folder or a file from the logs. | `POLICY.md`, only with `--write` | Nothing |
+| `work handoffs` | The claimed task, the repository, the factory record, and the agent's id and key from the environment or the file you name | A worktree and a branch for the task, a log beside it, notes in the git folder under `policyascode/handoffs`, and your yes in `~/.policyascode/handoffs-allowed.json` | With `take --go` only: one claim and one result, to the PromptCompute host |
 | `mcp` | `POLICY.md` and its `extends` chain | Nothing | Answers only to the MCP client that started it, over standard input and output |
 | `mcp --connect` | The same, and `PROMPTREPORTS_TOKEN` or `--key` | Nothing | Each `policy_explain` question (action, arguments, agent, workflow) to `https://mcp.promptreports.ai/mcp`, with the token as a bearer token. The answers go back to the MCP client. |
 
