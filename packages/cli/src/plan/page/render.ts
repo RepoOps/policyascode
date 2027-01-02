@@ -10,7 +10,7 @@ import type { PanelSetting, PlanData } from './types.js';
 const drawn = (p: PanelSetting): boolean => Boolean(p.custom) || Boolean(PANELS[panelDef(p.id)?.id ?? p.id]);
 
 /** The order of the sections of the page; a section a person adds in the layout follows these. */
-export const SECTION_ORDER = ['setup', 'ready', 'readiness', 'factory', 'launch', 'added', 'queue', 'product', 'plan'];
+export const SECTION_ORDER = ['setup', 'ready', 'readiness', 'factory', 'roles', 'launch', 'added', 'queue', 'product', 'plan'];
 
 /**
  * The master plan page, as one HTML file with no outside request. A pure function of the data: the same data gives the same

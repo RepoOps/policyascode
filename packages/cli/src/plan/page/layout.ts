@@ -21,6 +21,7 @@ export const SECTION_TITLES: Readonly<Record<string, string>> = {
   ready: 'Start here',
   readiness: 'Start here',
   factory: 'Factory: workers, output and cost',
+  roles: 'Roles and what waits for each',
   launch: 'Start here',
   added: 'What was added',
   queue: 'Work queue',

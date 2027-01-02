@@ -9,6 +9,7 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - `work learn` compares the strongest model of `learner.ladder` with the cheaper ones on each low risk task class for the same money, by quality and cost per merged task, and picks neither when there are too few runs. It changes no route. See [the learner](docs/cli.md#phases-the-learner-context-limits-and-lean-workers) (PromptReports wp-201 33.17).
+- The master plan file carries the panels of the factory dashboards, the models and context panels and the role pages, each drawn from the data in the file, so it reads the same offline (PromptReports wp-201 39.4). Rows only a hosted account or a person holds come from `openspec/factory/workbench.json`. A layout file made before this release is offered the new panels; `policyascode migrate` adds them. The page renderer is version 4.
 
 ### Changed
 
