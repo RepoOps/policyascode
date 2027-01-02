@@ -20,7 +20,7 @@ import { DATA_SCHEMA, RENDERER_VERSION, type ChangeInfo, type ClaimsSnapshot, ty
 import type { PlanTask } from '../tasks.js';
 
 /** Files the page and the command write; a change to them is not a change to the plan. */
-export const GENERATED = ['openspec/master-plan.html', 'openspec/NEXT.md', 'openspec/next.json'];
+export const GENERATED = ['openspec/master-plan.html', 'openspec/master-plan.shared.html', 'openspec/NEXT.md', 'openspec/next.json'];
 
 const SINCE_DAYS = 29;
 

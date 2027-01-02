@@ -137,6 +137,10 @@ Commands:
               runs git log here; sends nothing. --write saves openspec/NEXT.md and openspec/next.json
               for an AI coding assistant to read. --owner or --agent shows one side, --top <n> sets
               how many, --json prints it all.
+  plan share [--include costs,files,approvals,private] [--out <file>]
+              Write openspec/master-plan.shared.html to send to someone: the tasks and changes,
+              with vendor costs, source files, approval records and anything marked (private)
+              left out unless you include them. The copy says what was left out. Sends nothing.
   plan verify <file>
               Check that a master plan file is intact: its content hash matches and the page is
               what its data block draws. Exits 1 on a hand edited file.
@@ -400,6 +404,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         managed: { type: 'boolean' },
         'no-open': { type: 'boolean' },
         out: { type: 'string' },
+        include: { type: 'string' },
         from: { type: 'string' },
         serve: { type: 'boolean' },
         port: { type: 'string' },
@@ -521,6 +526,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
   }
   if (values.claims && !(command === 'plan' && (positionals[1] === undefined || positionals[1] === 'page'))) {
     io.err('error: --claims works with plan page');
+    return 1;
+  }
+  if (values.include !== undefined && command !== 'plan') {
+    io.err('error: --include works with plan share');
     return 1;
   }
   if (values['new-panels'] !== undefined && command !== 'migrate') {
@@ -905,8 +914,8 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
-      if (sub !== 'page' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value' && sub !== 'build' && sub !== 'ids' && sub !== 'merge') {
-        io.err('error: plan takes page, verify, restore, layout, value, build, ids or merge');
+      if (sub !== 'page' && sub !== 'share' && sub !== 'verify' && sub !== 'restore' && sub !== 'layout' && sub !== 'value' && sub !== 'build' && sub !== 'ids' && sub !== 'merge') {
+        io.err('error: plan takes page, share, verify, restore, layout, value, build, ids or merge');
         return 1;
       }
       if (sub !== 'layout' && (values.serve || values.port !== undefined || values['dry-run'] || values.source !== undefined || values.as !== undefined || values.to !== undefined || values.set !== undefined || values.title !== undefined || values.section !== undefined || values.place !== undefined)) {
@@ -917,9 +926,17 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         io.err('error: --port must be a whole number from 0 to 65535');
         return 1;
       }
+      if (values.include !== undefined && sub !== 'share') {
+        io.err('error: --include works with plan share');
+        return 1;
+      }
+      if (sub === 'share' && (positionals.length > 2 || values.from !== undefined)) {
+        io.err('error: plan share takes --include and --out');
+        return 1;
+      }
       const { planCommand } = await import('./commands/plan.js');
       return planCommand({
-        ...opts, sub, args: positionals.slice(2), ...(sub === 'ids' || sub === 'merge' ? { write: Boolean(values.write), json: Boolean(values.json), ...(values.base !== undefined ? { base: values.base } : {}) } : {}), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}), ...(values.claims ? { claims: true } : {}),
+        ...opts, sub, args: positionals.slice(2), ...(sub === 'ids' || sub === 'merge' ? { write: Boolean(values.write), json: Boolean(values.json), ...(values.base !== undefined ? { base: values.base } : {}) } : {}), ...(values.out !== undefined ? { out: values.out } : {}), ...(values.from !== undefined ? { from: values.from } : {}), ...(values.claims ? { claims: true } : {}), ...(values.include !== undefined ? { include: values.include.split(',').map((x: string) => x.trim()).filter(Boolean) } : {}),
         ...(sub === 'build' ? { build: { repos: values.repos !== undefined ? values.repos.split(',').map((x: string) => x.trim()).filter(Boolean) : [], ...(values.org !== undefined ? { org: values.org } : {}), github: Boolean(values.github), ...(deps.planBuild ? { fetchers: deps.planBuild.fetchers, ...(deps.planBuild.env ? { env: deps.planBuild.env } : {}), ...(deps.planBuild.today ? { today: deps.planBuild.today } : {}) } : {}) } } : {}),
         ...(sub === 'layout' ? { layout: { serve: Boolean(values.serve), dryRun: Boolean(values['dry-run']), json: Boolean(values.json), ...(values.port !== undefined ? { port: Number(values.port) } : {}), ...(values.source !== undefined ? { source: values.source } : {}), ...(values.as !== undefined ? { as: values.as } : {}), ...(values.to !== undefined ? { to: values.to } : {}), ...(values.set !== undefined ? { set: values.set } : {}), ...(values.title !== undefined ? { title: values.title } : {}), ...(values.section !== undefined ? { section: values.section } : {}), ...(values.place !== undefined ? { place: values.place } : {}), ...(deps.onServe ? { onServe: deps.onServe } : {}) } } : {}),
       });

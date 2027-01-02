@@ -8,6 +8,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `plan share` writes a copy of the master plan to send to someone, with vendor costs, source files, approval records and anything marked `(private)` left out unless you include them. The copy says what was left out (PromptReports wp-201 44.23).
+
+### Added
+
 - The master plan file carries the panels of the factory dashboards, the models and context panels and the role pages, each drawn from the data in the file, so it reads the same offline (PromptReports wp-201 39.4). Rows only a hosted account or a person holds come from `openspec/factory/workbench.json`. A layout file made before this release is offered the new panels; `policyascode migrate` adds them. The page renderer is version 4.
 
 ### Changed
