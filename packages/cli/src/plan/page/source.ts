@@ -7,7 +7,7 @@ import type { IndexEntry, OmittedFile, PlanSettings } from './types.js';
 export const MAX_FILE = 2 * 1024 * 1024;
 export const MAX_TOTAL = 24 * 1024 * 1024;
 /** Written by this tool or by `next`; a rebuild makes them again, so the record does not carry them. */
-const GENERATED = new Set(['openspec/master-plan.html', 'openspec/NEXT.md', 'openspec/next.json']);
+const GENERATED = new Set(['openspec/master-plan.html', 'openspec/master-plan.shared.html', 'openspec/NEXT.md', 'openspec/next.json']);
 const GENERATOR = 'policyascode plan page';
 
 const slash = (p: string) => p.split('\\').join('/');

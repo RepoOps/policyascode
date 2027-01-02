@@ -8,12 +8,25 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- The briefing a Droid session gets names up to five decision records of `docs/decisions`, the ones that name its task first (PromptReports wp-201 44.43).
+
+### Added
+
+- `plan share` writes a copy of the master plan to send to someone, with vendor costs, source files, approval records and anything marked `(private)` left out unless you include them. The copy says what was left out (PromptReports wp-201 44.23).
+
+### Added
+
 - `work learn` compares the strongest model of `learner.ladder` with the cheaper ones on each low risk task class for the same money, by quality and cost per merged task, and picks neither when there are too few runs. It changes no route. See [the learner](docs/cli.md#phases-the-learner-context-limits-and-lean-workers) (PromptReports wp-201 33.17).
 - The master plan file carries the panels of the factory dashboards, the models and context panels and the role pages, each drawn from the data in the file, so it reads the same offline (PromptReports wp-201 39.4). Rows only a hosted account or a person holds come from `openspec/factory/workbench.json`. A layout file made before this release is offered the new panels; `policyascode migrate` adds them. The page renderer is version 4.
 
 ### Changed
 
+- `connect` needs no pasted key: with none set, you sign in through the browser and pick the organization, and the key for your machine is kept in `~/.promptcompute/credentials.json`, the file `promptcompute connect` uses. The approval hooks use it when `PROMPTCOMPUTE_API_KEY` is not set and it is for the connected organization (PromptReports wp-201 44.67).
 - The Droid hook asks PromptCompute to mark an approval used before it allows the held call, so one approval passes one call on any machine, and the refusal carries the link a person opens to decide it (PromptReports wp-201 44.33). PromptCompute answers that call only while its `SINGLE_USE_APPROVALS` switch is on; until then the pass is used up on the machine that filed the request, as before.
+
+### Fixed
+
+- A held Droid call to an MCP tool is bound to every argument. In 0.10.0 a changed `description`, `summary` or risk field passed on an approval given for another text. The request now shows the approver the call's arguments, with what looks like a secret left out.
 
 ## [0.10.0] - 2027-01-01
 

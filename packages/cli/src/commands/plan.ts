@@ -8,6 +8,7 @@ import { guardLayout } from '../plan/page/guard.js';
 import { LAYOUT_PATH, readLayout, writeLayoutIfMissing } from '../plan/page/layout.js';
 import { refreshHtml } from '../plan/page/refresh.js';
 import { buildData, pageOf } from '../plan/page/model.js';
+import { SHARE_GROUPS, SHARE_PATH, SHARE_WORDS, shareData, type ShareGroup } from '../plan/page/share.js';
 import { readPlan } from '../plan/tasks.js';
 import { readSourcesFile, SOURCES_PATH } from '../sources/store.js';
 import { loadValue, writeProposals } from '../work/value.js';
@@ -15,12 +16,14 @@ import { restoreFiles, verifyHtml } from '../plan/page/verify.js';
 import type { CommandOptions } from './shared.js';
 
 export interface PlanOptions extends CommandOptions {
-  sub: 'page' | 'verify' | 'restore' | 'layout' | 'value' | 'build' | 'ids' | 'merge';
+  sub: 'page' | 'share' | 'verify' | 'restore' | 'layout' | 'value' | 'build' | 'ids' | 'merge';
   /** merge: the last common copy. ids and merge: write the result. */
   base?: string;
   write?: boolean;
   json?: boolean;
-  /** page: where to write. Default openspec/master-plan.html. */
+  /** share: the groups the person chose to send, of SHARE_GROUPS. */
+  include?: string[];
+  /** page and share: where to write. Default openspec/master-plan.html, or master-plan.shared.html. */
   out?: string;
   /** page: add a snapshot of the claims at build time, taken from what this machine can see without the network. */
   claims?: boolean;
@@ -96,17 +99,29 @@ export async function planCommand(opts: PlanOptions): Promise<number> {
     claims = claimsSnapshot(root, { now: Date.now(), git: (cwd, a) => realGit(cwd, a, 8000), coordinationRepo });
     if (!lay.layout.panels.some((p) => p.id === 'working-now')) io.out(`note: ${LAYOUT_PATH} has no "working-now" panel, so the claims snapshot is in the data block but not drawn. Add it with: policyascode plan layout add working-now`);
   }
-  const data = buildData(root, lay.layout, { claims });
-  const refused = guardLayout(lay.layout, data);
+  let data = buildData(root, lay.layout, { claims });
+  if (opts.sub === 'share') {
+    const chosen = new Set((opts.include ?? []).filter((g): g is ShareGroup => (SHARE_GROUPS as readonly string[]).includes(g)));
+    const unknown = (opts.include ?? []).filter((g) => !(SHARE_GROUPS as readonly string[]).includes(g));
+    if (unknown.length) {
+      io.err(`error: --include takes ${SHARE_GROUPS.join(', ')}; not "${unknown[0]}"`);
+      return 1;
+    }
+    data = shareData(data, chosen);
+    for (const g of SHARE_GROUPS) io.out(`${chosen.has(g) ? 'goes    ' : 'left out'}  ${g}: ${SHARE_WORDS[g]}`);
+  }
+  const refused = guardLayout(data.layout, data);
   if (refused.length) {
     for (const e of refused) io.err(`error: ${LAYOUT_PATH}: ${e}`);
     return 1;
   }
-  const rel = opts.out ?? PAGE_PATH;
+  const rel = opts.out ?? (opts.sub === 'share' ? SHARE_PATH : PAGE_PATH);
   const r = savePage(root, rel, pageOf(data), io);
   if (!r) return 1;
   io.out(r === 'wrote' ? `wrote ${rel}` : `${rel} is already current`);
-  io.out('Open it from disk in a browser. It makes no request.');
+  io.out(opts.sub === 'share'
+    ? 'Nothing was sent. Open the file, read it, then send it yourself. A task or change with (private) in it is what the private group holds.'
+    : 'Open it from disk in a browser. It makes no request.');
   return 0;
 }
 

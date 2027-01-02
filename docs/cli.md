@@ -473,7 +473,7 @@ policyascode brief [--task <ref>] [--cwd <dir>] [--file <file>]
 ```
 
 Prints what a coding session is told about its work: the task and its place in the plan, what it
-waits on, its value and needed-by date, the rules that hold actions, the lessons a person turned
+waits on, its value and needed-by date, the rules that hold actions, up to five decision records of `docs/decisions`, the lessons a person turned
 on, model routing and budget. It reads files of the repository only, takes no proposal that nobody
 accepted, removes what looks like a secret and cuts the text at 4,000 characters. Factory Droid
 gets the same text through its hooks ([Droid guide](guides/droid.md#the-briefing)).
@@ -483,6 +483,7 @@ gets the same text through its hooks ([Droid guide](guides/droid.md#the-briefing
 ```
 policyascode plan page [--claims] [--out <file>] [--cwd <dir>]
 policyascode plan page --from <file> [--out <file>]
+policyascode plan share [--include costs,files,approvals,private] [--out <file>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
 policyascode plan layout [list|add|remove|move|hide|show|seen|set] [<panel>] [flags]
@@ -522,6 +523,19 @@ The block is written with every object's keys sorted and has no clock in it, so 
 `plan verify <file>` checks a master plan file. It passes when the data block is there, its content hash matches its content, the snapshot id matches the hash, and the page is exactly what the block draws. A change to the data, to the hash or to the text of the page fails it, and so does a file with the block cut out. A file made by another renderer version is checked by its hash only, and the command says so. Line endings do not matter, so a checkout that changed them still passes.
 
 `plan restore <file> <folder>` runs the same check first and refuses a file that fails it. Then it writes the source files of the record under `<folder>`: everything that was under `openspec/`, and `POLICY.md`, with the exact text they had, including line endings. Delete the `openspec` folder, restore from the page, and the files are identical to the ones you had. It writes only `POLICY.md` and paths under `openspec/` with no `..`, because a hash proves the file is intact, not who wrote it. It never overwrites a file that holds other content (it names them and writes nothing), never writes through a link, and skips a file that is already identical. Files the record left out for size or because they are not text are named when it finishes.
+
+### plan share
+
+`plan share` writes `openspec/master-plan.shared.html`, a copy of the master plan to send to someone. With nothing chosen it holds the tasks, the changes and their dates. These stay out unless you name them with `--include`:
+
+| Group | What it holds |
+|---|---|
+| `costs` | Vendor costs, bills and the factory record with its costs. |
+| `files` | Source files, what the sources and the setup answers gave, and the decision and strategy notes. |
+| `approvals` | Approval records, roles, claims and what your assistants ran. |
+| `private` | Any task or change with `(private)` in its text or title, your notes and your own panels. Commit subjects and the task timeline go with this group too. |
+
+The roles and queue panels show only with `costs`, `approvals` and `private` together. The command prints what goes and what is left out, and the copy says what was left out. It sends nothing: read the file, then send it yourself. `plan verify` checks a shared copy like any other, and `plan restore` rebuilds only the source files the copy holds.
 
 ### The layout file
 
@@ -1210,29 +1224,36 @@ The token is used for those calls only and never stored.
 ## connect
 
 ```sh
-PROMPTCOMPUTE_API_KEY=pc_live_... policyascode connect
+policyascode connect
 ```
 
-Connects this repo to the organization a PromptCompute API key belongs to, so a `require_approval`
-rule holds a call until a person decides it in PromptCompute. It first prints what it will do,
-then does it:
+Connects this repo to your organization in PromptCompute, so a `require_approval` rule holds a
+call until a person decides it there. It first prints what it will do, then does it:
 
+- With no key set, it opens your browser. You sign in, pick the organization and approve, and
+  nothing is pasted. The key that makes for this machine is kept in
+  `~/.promptcompute/credentials.json`, readable only by you. It is the file
+  `promptcompute connect` writes, so one sign-in serves both programs and `promptcompute disconnect`
+  revokes it. With `PROMPTCOMPUTE_API_KEY` or `--key` set, that key is used and none is kept.
 - It sends one request, `GET /v1/me`, with the key in the `authorization` header. No file of the
   repo and none of `POLICY.md` is sent.
 - It writes `.policyascode/connection.json` with your organization id and the environment name. It
-  never writes the key, to the repo or anywhere else.
+  never writes a key in the repo.
 
-With no key set, it prints the same plan, sends nothing and exits 1. Run it again and it reports
-that the repo is already connected. To disconnect, delete `.policyascode/connection.json`.
+The sign-in needs a person at a terminal. Anywhere else, with no key, it sends nothing and exits 1.
+PromptCompute refuses the sign-in of an organization that has no plan, and says so. Run it again and
+it reports that the repo is already connected. To disconnect, delete
+`.policyascode/connection.json`.
 
-The key stays in `PROMPTCOMPUTE_API_KEY` in the shell that starts the agent. The host is
+The hook uses `PROMPTCOMPUTE_API_KEY` when the shell that starts the agent sets it, else the key of
+your sign-in when it is for the connected organization. The host is
 `https://api.promptcompute.ai` unless your own `~/.policyascode/config.json` names another
 (`refusals_api_url`); the environment cannot change it, so a repo's settings cannot send your key
 elsewhere.
 
 | Flag | Meaning |
 |---|---|
-| `--key <key>` | The PromptCompute API key for this run. Default: `PROMPTCOMPUTE_API_KEY`. |
+| `--key <key>` | A PromptCompute API key for this run. Default: `PROMPTCOMPUTE_API_KEY`, else your sign-in. |
 
 ### What the hook does in a connected repo
 

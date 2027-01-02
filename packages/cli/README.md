@@ -78,7 +78,7 @@ Add it to any MCP client:
 claude mcp add policyascode -- npx policyascode mcp
 ```
 
-There is no telemetry. Everything runs on your machine. Three steps send anything, and only when you run them: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, and `mcp --connect` asks PromptReports. Keys come from an environment variable or a flag and are never stored. Only `preview`, `init --from-org` and `mcp --connect` need a PromptReports account.
+There is no telemetry. Everything runs on your machine. Three steps send anything, and only when you run them: `say` sends your sentence and the rule fields to the model provider whose key you set, `init --from-org` reads your organization's policy from PromptCompute, and `mcp --connect` asks PromptReports. Keys come from an environment variable or a flag and are never stored. The one exception is `connect`: with no key set you sign in through the browser, and the key for your machine is kept in your home folder, never in the repo. Only `preview`, `init --from-org` and `mcp --connect` need a PromptReports account.
 
 ## How each tool holds each rule
 

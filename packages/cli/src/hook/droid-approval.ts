@@ -29,7 +29,7 @@ import { dirname, join } from 'node:path';
 import { ENV } from '../connect/promptcompute.js';
 import { cleanKey, noRedirects, withoutKey } from '../connect/safe.js';
 import { redact } from '../redact.js';
-import { readConnection } from './approval.js';
+import { readConnection, approvalKey } from './approval.js';
 import { gitRoot, type HookInput, type HookOptions, type HookVerdict } from './core.js';
 import { checkDroid, deniedDroid, runDroidHook, type DroidRun } from './droid.js';
 import { accountHome, refusalsHost } from './report.js';
@@ -38,8 +38,16 @@ export const HELD_DIR = join('.policyascode', 'held');
 /** How long a rejection is remembered, so the same call does not file again and again. */
 export const REJECTED_MS = 24 * 3600 * 1000;
 const REQUEST_MS = 10_000;
-/** Fields of a tool input that the model words anew at each try and that change nothing that runs. */
+/**
+ * Fields of a built-in tool's input that the model words anew at each try and that change nothing that
+ * runs. In any other tool, such as an MCP one that opens an issue, they can be what the call sends.
+ */
 const NARRATION = ['summary', 'riskLevel', 'description', 'risk_level', 'riskLevelReason'];
+
+/** Droid's own tools that reach the check. Any other tool has arguments whose meaning is not known here. */
+const BUILT_IN = new Set(['Execute', 'Create', 'Edit', 'ApplyPatch', 'Read', 'LS', 'Grep', 'Glob', 'FetchUrl', 'WebSearch']);
+/** A field name that says its value is a secret, such as apiKey, access_token or password. */
+const SECRET_FIELD = /api[-_]?key|(?:access|private|secret)[-_]?key|token|passw(?:or)?d|passphrase|secret|credential|authorization/i;
 
 export interface DroidApprovalContext {
   env: Record<string, string | undefined>;
@@ -62,22 +70,30 @@ export function stableJson(v: unknown): string {
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-const clip = (s: string) => (s.length > 2000 ? `${s.slice(0, 2000)} [cut]` : s);
+const clip = (s: string, max = 2000) => (s.length > max ? `${s.slice(0, max)} [cut]` : s);
+
+/** A tool's arguments for the approver to read: secrets left out, and each long text cut so it cannot hide the others. */
+function shown(v: unknown): unknown {
+  if (typeof v === 'string') return clip(redact(v), 1000);
+  if (v === null || typeof v !== 'object') return v;
+  if (Array.isArray(v)) return v.map(shown);
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [redact(k), SECRET_FIELD.test(k) && x !== null && typeof x !== 'boolean' ? '[redacted]' : shown(x)]));
+}
 
 /**
  * What the approver sees, and what an approval is bound to: the tool, a hash of its whole input and
- * working folder, and the command, file or URL. File contents are not sent.
+ * working folder, and the command, file or URL. For a built-in tool, file contents are not sent. For
+ * an MCP tool, or any other this file does not know, every argument counts and the approver sees them all.
  */
 export function approvalArgs(input: HookInput): Record<string, unknown> {
   const ti = input.tool_input && typeof input.tool_input === 'object' && !Array.isArray(input.tool_input) ? (input.tool_input as Record<string, unknown>) : {};
-  const meaning = Object.fromEntries(Object.entries(ti).filter(([k]) => !NARRATION.includes(k)));
+  const builtIn = BUILT_IN.has(String(input.tool_name));
+  const meaning = builtIn ? Object.fromEntries(Object.entries(ti).filter(([k]) => !NARRATION.includes(k))) : (input.tool_input ?? null);
   const show = (k: string) => (typeof ti[k] === 'string' ? { [k]: clip(redact(ti[k] as string)) } : {});
   return {
     tool: String(input.tool_name),
     input_sha256: sha(stableJson({ tool: input.tool_name, input: meaning, cwd: input.cwd ?? null })),
-    ...show('command'),
-    ...show('file_path'),
-    ...show('url'),
+    ...(builtIn ? { ...show('command'), ...show('file_path'), ...show('url') } : { arguments: clip(stableJson(shown(input.tool_input ?? null)), 8000) }),
   };
 }
 
@@ -135,14 +151,14 @@ async function decideHeld(input: HookInput, v: HookVerdict & { rule: string; act
   const conn = readConnection(projectDir)!;
   const no = (more: string): DroidRun => deniedDroid({ ...v, reason: `${v.reason}\n${more}` });
   if ('problem' in conn) return no(`No approval request was filed: ${conn.problem}`);
-  const raw = ctx.env[ENV.apiKey];
-  if (raw === undefined || raw.trim() === '') return no(`No approval request was filed: this repo is connected to ${conn.org} and ${ENV.apiKey} is not set in the shell that started Droid.`);
-  const clean = cleanKey(raw, ENV.apiKey);
-  if ('problem' in clean) return no(`No approval request was filed: ${clean.problem}`);
   const home = ctx.home ?? accountHome();
   if (home === undefined) return no('No approval request was filed: the home folder could not be read.');
   const host = refusalsHost(home);
   if ('problem' in host) return no(`No approval request was filed: ${host.problem}`);
+  const raw = approvalKey(ctx.env, home, host.base, conn.org);
+  if (raw === undefined) return no(`No approval request was filed: this repo is connected to ${conn.org}, ${ENV.apiKey} is not set in the shell that started Droid and there is no sign-in for that organization.`);
+  const clean = cleanKey(raw, ENV.apiKey);
+  if ('problem' in clean) return no(`No approval request was filed: ${clean.problem}`);
   const now = ctx.now ?? Date.now;
   const args = approvalArgs(input);
   const file = join(home, HELD_DIR, `${sha(stableJson({ org: conn.org, env: conn.env, rule: v.rule, action: v.action, args }))}.json`);

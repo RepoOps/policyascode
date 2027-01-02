@@ -27,3 +27,11 @@ What broke, the fix, and the check that keeps it fixed. One entry per problem, n
   `savePage` used `join(root, rel)`, which turns an absolute `--out` into `C:\repo\C:\...` on Windows.
 - Fix: the reader takes the lines `work` writes as well (`plan/page/factory.ts`), and `savePage` uses `resolve`.
 - Check: `npx vitest run test/session-record.test.ts` (the `plan page --out` case) and the page cases in it.
+
+## A Droid approval of an MCP call did not cover every argument
+
+- What broke: found in a review on 2027-01-01. `approvalArgs` left `summary`, `description` and the risk fields out of the
+  hash for every tool. In an MCP call they can be what is sent, so an approval passed a call with another text, and the
+  request did not show the arguments.
+- Fix: those fields are left out only for Droid's built-in tools, and an MCP request shows its arguments.
+- Check: the MCP cases in `packages/cli/test/droid-approval.test.ts`.
