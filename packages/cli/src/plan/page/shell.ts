@@ -55,12 +55,13 @@ function projects(d: PlanData): string {
 /** The title and the head of the page: what it is, the commit it was built from, and the summary panel. */
 export function header(d: PlanData, summary: Drawn | undefined): { title: string; html: string } {
   const title = esc(pageTitle(d));
-  const built = d.commit ? `<p class="meta">Built from commit <code>${esc(d.commit.sha)}</code> (${esc(d.commit.subject)}), ${when(d.commit.at)}<span data-built="${esc(d.commit.at)}"></span>.</p>` : '<p class="meta">Not built from a git commit: this folder has no history.</p>';
+  const built = d.commit ? `<p class="meta">Built from commit <code>${esc(d.commit.sha)}</code>${d.commit.subject ? ` (${esc(d.commit.subject)})` : ''}, ${when(d.commit.at)}<span data-built="${esc(d.commit.at)}"></span>.</p>` : '<p class="meta">Not built from a git commit: this folder has no history.</p>';
+  const shared = d.share ? `<p class="meta">This is a shared copy. ${d.share.leftOut.length ? `Left out of it: ${esc(d.share.leftOut.join('; '))}.` : 'Nothing was left out of it.'}</p>` : '';
   const building = d.interview?.find((q) => q.label === 'What you are building')?.answer;
   const top = summary ? `<div class="panel" id="panel-summary" data-title="${esc(summary.setting.title)}"><h2 class="fam-h">${esc(summary.setting.title)}${badge(summary.setting)}</h2>${summary.body}</div>` : '';
   return { title, html: `<header class="top"><div class="wrap">
 <h1>${title}</h1>
-${built}
+${built}${shared}
 <p class="lede">Every task of the plan in one place, read from <code>openspec/changes/</code> by <code>policyascode plan page</code>, so it moves when a task is ticked.</p>
 ${building ? `<p class="lede">${esc(building)}</p>` : ''}
 ${top}

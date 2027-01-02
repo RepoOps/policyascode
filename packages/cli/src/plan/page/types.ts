@@ -282,6 +282,8 @@ export interface PlanData {
   behavior?: Behavior[];
   /** The runs, measures, roles and workbench rows of the factory, models and roles panels. Absent when there are none. */
   board?: BoardData;
+  /** Set on a shared copy only: what was left out of it, in words. */
+  share?: { leftOut: string[] };
   /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
   snapshot?: string;
   /** sha256 of the canonical form of everything above. Present once the record is sealed. */

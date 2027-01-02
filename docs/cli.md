@@ -483,6 +483,7 @@ gets the same text through its hooks ([Droid guide](guides/droid.md#the-briefing
 ```
 policyascode plan page [--claims] [--out <file>] [--cwd <dir>]
 policyascode plan page --from <file> [--out <file>]
+policyascode plan share [--include costs,files,approvals,private] [--out <file>]
 policyascode plan verify <file>
 policyascode plan restore <file> <folder>
 policyascode plan layout [list|add|remove|move|hide|show|seen|set] [<panel>] [flags]
@@ -522,6 +523,19 @@ The block is written with every object's keys sorted and has no clock in it, so 
 `plan verify <file>` checks a master plan file. It passes when the data block is there, its content hash matches its content, the snapshot id matches the hash, and the page is exactly what the block draws. A change to the data, to the hash or to the text of the page fails it, and so does a file with the block cut out. A file made by another renderer version is checked by its hash only, and the command says so. Line endings do not matter, so a checkout that changed them still passes.
 
 `plan restore <file> <folder>` runs the same check first and refuses a file that fails it. Then it writes the source files of the record under `<folder>`: everything that was under `openspec/`, and `POLICY.md`, with the exact text they had, including line endings. Delete the `openspec` folder, restore from the page, and the files are identical to the ones you had. It writes only `POLICY.md` and paths under `openspec/` with no `..`, because a hash proves the file is intact, not who wrote it. It never overwrites a file that holds other content (it names them and writes nothing), never writes through a link, and skips a file that is already identical. Files the record left out for size or because they are not text are named when it finishes.
+
+### plan share
+
+`plan share` writes `openspec/master-plan.shared.html`, a copy of the master plan to send to someone. With nothing chosen it holds the tasks, the changes and their dates. These stay out unless you name them with `--include`:
+
+| Group | What it holds |
+|---|---|
+| `costs` | Vendor costs, bills and the factory record with its costs. |
+| `files` | Source files, what the sources and the setup answers gave, and the decision and strategy notes. |
+| `approvals` | Approval records, roles, claims and what your assistants ran. |
+| `private` | Any task or change with `(private)` in its text or title, your notes and your own panels. Commit subjects and the task timeline go with this group too. |
+
+The roles and queue panels show only with `costs`, `approvals` and `private` together. The command prints what goes and what is left out, and the copy says what was left out. It sends nothing: read the file, then send it yourself. `plan verify` checks a shared copy like any other, and `plan restore` rebuilds only the source files the copy holds.
 
 ### The layout file
 

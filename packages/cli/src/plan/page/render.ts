@@ -56,7 +56,7 @@ ${top}
 ${body}
 ${notes}
 </main>
-<footer><div class="wrap">Written by <code>policyascode plan page</code> from <code>openspec/changes/</code>. It makes no request and needs no account. ${d.snapshot && d.hash ? `Snapshot <code>${d.snapshot}</code>, content hash <code>${d.hash}</code>. The data block at the end of this file holds the whole plan: <code>policyascode plan verify</code> checks it and <code>plan restore</code> rebuilds the source files from it.<br>` : ''}Layout version ${L.layoutVersion}, renderer version ${d.rendererVersion}.${hidden ? ` ${hidden} panel(s) hidden by <code>openspec/master-plan.layout.json</code>.` : ''}${offered.length ? ` New panels offered, not added: ${offered.map((p) => p.id).join(', ')}.` : ''}</div></footer>
+<footer><div class="wrap">Written by <code>policyascode plan page</code> from <code>openspec/changes/</code>. It makes no request and needs no account. ${d.snapshot && d.hash ? `Snapshot <code>${d.snapshot}</code>, content hash <code>${d.hash}</code>. The data block at the end of this file holds ${d.share ? 'what this shared copy holds' : 'the whole plan'}: <code>policyascode plan verify</code> checks it and <code>plan restore</code> rebuilds the source files from it.<br>` : ''}Layout version ${L.layoutVersion}, renderer version ${d.rendererVersion}.${hidden ? ` ${hidden} panel(s) hidden by <code>openspec/master-plan.layout.json</code>.` : ''}${offered.length ? ` New panels offered, not added: ${offered.map((p) => p.id).join(', ')}.` : ''}</div></footer>
 </div>
 </div>
 ${dialog}
