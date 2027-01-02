@@ -8,6 +8,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- The briefing a Droid session gets names up to five decision records of `docs/decisions`, the ones that name its task first (PromptReports wp-201 44.43).
+
+### Added
+
 - `plan share` writes a copy of the master plan to send to someone, with vendor costs, source files, approval records and anything marked `(private)` left out unless you include them. The copy says what was left out (PromptReports wp-201 44.23).
 
 ### Added

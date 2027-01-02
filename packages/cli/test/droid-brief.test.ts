@@ -56,6 +56,16 @@ describe('the briefing', () => {
     expect(buildBrief(repo(), { names: 'wp-1 task 1.2' })).toContain('weight 5, launch critical, needed by 2027-01-15');
   });
 
+  it('names the decision records, those about the task first', () => {
+    const dir = repo();
+    mkdirSync(join(dir, 'docs', 'decisions'), { recursive: true });
+    writeFileSync(join(dir, 'docs', 'decisions', '0001-cart.md'), '# Carts expire in a day\nSet for wp-1 1.2.\n');
+    writeFileSync(join(dir, 'docs', 'decisions', '0002-logs.md'), '# Logs are kept a week\n');
+    const text = buildBrief(dir, { names: 'task 1.2 of wp-1' });
+    expect(text).toContain('docs/decisions/0001-cart.md: Carts expire in a day');
+    expect(text.indexOf('0001-cart')).toBeLessThan(text.indexOf('0002-logs'));
+  });
+
   it('offers ready tasks when none is named, never a proposal, and stays under the limit', () => {
     const root = repo();
     const text = buildBrief(root);
