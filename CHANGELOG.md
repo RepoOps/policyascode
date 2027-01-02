@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The master plan file carries the panels of the factory dashboards, the models and context panels and the role pages, each drawn from the data in the file, so it reads the same offline (PromptReports wp-201 39.4). Rows only a hosted account or a person holds come from `openspec/factory/workbench.json`. A layout file made before this release is offered the new panels; `policyascode migrate` adds them. The page renderer is version 4.
+
 ### Changed
 
 - The Droid hook asks PromptCompute to mark an approval used before it allows the held call, so one approval passes one call on any machine, and the refusal carries the link a person opens to decide it (PromptReports wp-201 44.33). PromptCompute answers that call only while its `SINGLE_USE_APPROVALS` switch is on; until then the pass is used up on the machine that filed the request, as before.
