@@ -4,6 +4,7 @@ import { PROPOSAL_MARK } from '../tasks.js';
 import { FACTORY_SOURCES, type FactorySource } from '../../work/section.js';
 import { readTelemetry } from './connectors/index.js';
 import { realGh } from './gh.js';
+import { readFactoryFiles } from './factory-file.js';
 import { readLocal } from './local.js';
 import type { Env, Fetchers, GhApi, IntakeLine, Proposal } from './types.js';
 
@@ -43,6 +44,7 @@ const GROUPS: { id: Proposal['group']; title: string }[] = [
   { id: 'docs', title: 'From the README and docs' },
   { id: 'decisions', title: 'From decision records' },
   { id: 'plan', title: 'From the existing plan' },
+  { id: 'factory', title: 'From the factory definition' },
   { id: 'sessions', title: 'From session notes' },
   { id: 'telemetry', title: 'From telemetry' },
 ];
@@ -70,6 +72,9 @@ export async function buildProposals(input: BuildInput): Promise<BuildResult> {
   const short = (r: string) => r.split('/').pop() ?? r;
 
   found.push(...readLocal(input.root, input.repoName).proposals);
+  const factory = readFactoryFiles(input.root, input.repoName);
+  found.push(...factory.proposals);
+  notes.push(...factory.notes);
 
   for (const repo of input.repos) {
     const issues = gh.issues(repo);

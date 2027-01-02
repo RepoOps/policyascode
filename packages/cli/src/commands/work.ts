@@ -40,7 +40,11 @@ import type { CommandOptions } from './shared.js';
 
 export interface WorkCommandOptions extends CommandOptions {
   /** plan: show what a run would start (the default). run: start it with --go. prompt: print one worker's prompt. record: list the factory record. measures: compute the measures from it. */
-  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims' | 'sessions';
+  sub: 'plan' | 'run' | 'up' | 'prompt' | 'record' | 'measures' | 'quality' | 'probe' | 'outcomes' | 'focus' | 'floor' | 'learn' | 'context' | 'suggest' | 'tune' | 'claims' | 'sessions' | 'warp';
+  /** warp: send or sync. */
+  action?: string;
+  /** warp send: the UID of the Warp factory. */
+  factory?: string;
   /** context: a stream log to read the context measures from. */
   logFile?: string;
   /** floor: measure, or show, the floor of a lean worker (the trimmed setup). */
@@ -235,6 +239,10 @@ export async function workCommand(opts: WorkCommandOptions, deps: WorkDeps = rea
   // the dispatcher reads the factory record: which repo is cheapest to clear a task in, and the open ways to raise output
   const history = readRecords(join(root, RECORD_PATH)).records;
   if (history.length) o.dispatch = { records: history, suggestions: suggest({ records: history, work: loaded.work, factory: loaded.factory, now: deps.now() }) };
+  if (opts.sub === 'warp') {
+    const held = loaded.work.present ? blockedNow(loaded.work, history, new Date(deps.now())) : null;
+    return (await import('./work-warp.js')).warpCommand({ opts, root, o, tasks, leases, blocked: held, deps, gh: o.gh ?? null, ...(seams.warp ?? {}) });
+  }
   if (opts.sub === 'up') {
     return upCommand({ opts, root, o, eff, marks: loaded.marks, work: loaded.work, factory: loaded.factory, orchestration: loaded.orchestration, models, adapter: chosen.adapter, route, deps, gh, seams });
   }

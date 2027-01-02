@@ -162,6 +162,8 @@ export interface RunRecord {
   needsSplit?: boolean;
   /** True when the worker started with the lean flags. */
   lean?: boolean;
+  /** The run in another service that did the work, such as a Warp factory. Left out for a worker this machine ran. */
+  outside?: { system: string; runId: string; url: string | null; state: string; totalTokens: number | null; runs: number };
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -384,7 +386,15 @@ export function coerceRun(v: unknown): RunRecord | null {
     ...(r.context && typeof r.context === 'object' ? { context: r.context as NonNullable<RunRecord['context']> } : {}),
     ...(r.needsSplit === true ? { needsSplit: true } : {}),
     ...(r.lean === true ? { lean: true } : {}),
+    ...coerceOutside(r.outside),
   };
+}
+
+function coerceOutside(v: unknown): Pick<RunRecord, 'outside'> {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  const system = str(o?.system);
+  const runId = str(o?.runId);
+  return o && system && runId ? { outside: { system, runId, url: str(o.url), state: str(o.state) ?? '', totalTokens: num(o.totalTokens), runs: num(o.runs) ?? 1 } } : {};
 }
 
 const SOURCES = ['floor', 'route', 'default', 'assistant', 'learned', 'explore'] as const;

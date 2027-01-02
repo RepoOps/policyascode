@@ -26,6 +26,8 @@ const ALLOWED = [
   /^src\/sources\/web-real\.ts$/,
   // plan build: the error tracker connector reads Sentry with fetch, only when the factory section lists `errors`. It is loaded on its own.
   /^src\/plan\/build\/connectors\/errors\.ts$/,
+  // work warp: sends a task the person named to their own Warp factory, with their key, and reads its runs. Only app.warp.dev. Loaded on its own.
+  /^src\/(work\/warp|commands\/work-warp)\.ts$/,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/(client\/|shared\/|experimental\/tasks\/client\.js$)/,
   /node_modules\/(eventsource-parser|pkce-challenge|content-type)\//,
   /node_modules\/@modelcontextprotocol\/sdk\/dist\/esm\/server\/auth\/errors\.js$/,
