@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { discoverTargets } from '../targets/discover.js';
@@ -43,7 +44,7 @@ export interface CommandOptions {
   /** build and diff: the command the claude-code hook entry runs. */
   hookCommand?: string;
   /** build and diff: the command the codex, cursor or droid hook entry runs, by target. */
-  hookCommands?: { codex?: string; cursor?: string; droid?: string };
+  hookCommands?: { codex?: string; cursor?: string; droid?: string; warp?: string };
   /** build and diff: leave "onFailure": "block" out of the claude-code hook entry. */
   hookFailOpen?: boolean;
   /** build, diff and watch: install the experimental Cursor hooks. */
@@ -71,7 +72,21 @@ export function onPath(name: string): boolean {
   return false;
 }
 
-export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string; droid?: string }; hookFailOpen?: boolean; cursorHook?: boolean; reportRefusals?: boolean } = {}): TargetContext {
+/** The owner and name in a git remote address, with the code host the Open Factory Spec has a name for. */
+export function repoFromRemote(url: string): { owner: string; name: string; codeForge?: string } | undefined {
+  const m = /^(?:[a-z+]+:\/\/(?:[^@/\s]+@)?([^/:\s]+)(?::\d+)?\/|(?:[^@/\s]+@)?([^/:\s]{2,}):)([^\s]+?)\/([^/\s]+?)(?:\.git)?\/?$/.exec(url.trim());
+  if (!m) return undefined;
+  const host = (m[1] ?? m[2])!.toLowerCase();
+  const codeForge = host === 'github.com' ? 'github' : host === 'gitlab.com' ? 'gitlab' : undefined;
+  return { owner: m[3]!, name: m[4]!, ...(codeForge ? { codeForge } : {}) };
+}
+
+function originOf(cwd: string): ReturnType<typeof repoFromRemote> {
+  const r = spawnSync('git', ['-C', cwd, 'remote', 'get-url', 'origin'], { encoding: 'utf8', windowsHide: true });
+  return r.status === 0 ? repoFromRemote(r.stdout) : undefined;
+}
+
+export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommands?: { codex?: string; cursor?: string; droid?: string; warp?: string }; hookFailOpen?: boolean; cursorHook?: boolean; reportRefusals?: boolean } = {}): TargetContext {
   return {
     cwd,
     ...(opts.hookCommand !== undefined ? { hookCommand: opts.hookCommand } : {}),
@@ -80,6 +95,7 @@ export function fsContext(cwd: string, opts: { hookCommand?: string; hookCommand
     ...(opts.cursorHook ? { cursorHook: true } : {}),
     ...(opts.reportRefusals !== undefined ? { reportRefusals: opts.reportRefusals } : {}),
     onPath,
+    origin: () => originOf(cwd),
     read: (rel) => {
       const p = join(cwd, rel);
       try {

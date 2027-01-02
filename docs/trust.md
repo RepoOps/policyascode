@@ -7,7 +7,7 @@ section: Trust
 
 ## What each command reads and sends
 
-The CLI and the hook have no telemetry. Eight steps make a network call, and only when you run them or switch them on:
+The CLI and the hook have no telemetry. Nine steps make a network call, and only when you run them or switch them on:
 
 - `sources read` (and the setup, when it reads your sources) requests `robots.txt` and at most 50 pages of each website you turned on, with the user agent `policyascode` and no key, and follows no redirect off that host. It refuses an address on this machine or a private network. For a GitHub source or connector you turned on it asks `gh`.
 
@@ -16,6 +16,7 @@ The CLI and the hook have no telemetry. Eight steps make a network call, and onl
 - `say` sends your sentence and the rule field definitions to the model provider whose key you set, never to us.
 - `init --from-org` makes one `GET` to PromptCompute's `/v1/policies/export` with the API key you give it, and sends nothing else.
 - `connect` makes one `GET` to PromptCompute's `/v1/me` with the API key you give it, and sends nothing else. It writes `.policyascode/connection.json` (organization id and environment name, never the key).
+- `work warp send --go` sends one task's prompt, its title and its reference to the Warp factory you name, and `work warp sync` reads the runs it started. Both go only to `https://app.warp.dev` with your own `WARP_API_KEY`, and never to us. Without `--go`, `send` makes no call and prints the text.
 - `mcp --connect` sends each `policy_explain` question (the action, its arguments, and the agent and workflow you name) to PromptReports' `policy_explain` with the token you give it.
 - `hook claude-code`, when you set `POLICYASCODE_REPORT_REFUSALS=1` and `PROMPTCOMPUTE_API_KEY`, sends one `POST` to PromptCompute's `/v1/policy/refusals` for each call it denies, and, after `build --report-refusals`, at the end of each turn for the calls Claude Code's `Read` and `Edit` deny entries refused (read from the session transcript): the action key, the rule id, the policy digest, and Claude Code's call and session ids. Never the command, the path or the file's content. It sends only to `https://api.promptcompute.ai`, or to a host named in `~/.policyascode/config.json`.
 - `hook claude-code`, in a repo with `.policyascode/connection.json` (made by `connect`), runs `promptcompute hook claude-code` for a call a `require_approval` rule holds. That program files one approval request in PromptCompute with the tool name, the rule's action key, the call's arguments (for a shell command, the command text), the session id and the repo's `owner/name`, then waits for a person to decide. The key is passed to that program only, and the host is the same fixed one. With no connection file nothing runs.
@@ -27,7 +28,7 @@ The key and the token come from an environment variable or a flag for that run. 
 | `init` | `CLAUDE.md`, `.claude/` (with the permission entries in its settings files), `AGENTS.md`, `.cursor/`, `.github/copilot-instructions.md`. On this machine: whether AI tools' config folders exist under your home folder, the program names on `PATH`, and the VS Code extension folder names. Personal settings (`.claude/settings.local.json`, `~/.claude/settings.json`) are read for a count only, unless you pass `--include-personal`; then a command entry comes in only when it is a program, a subcommand and plain flags. Entries that match a known secret shape are left out and not printed. `--repo-only` skips the machine. | `POLICY.md`, only if none exists | Nothing |
 | `init --from-org` | `PROMPTCOMPUTE_API_KEY` or `--key`, and the answer from PromptCompute. Nothing in the repo or on this machine. | `POLICY.md`, only if none exists | One `GET https://api.promptcompute.ai/v1/policies/export`, with the key as a bearer token |
 | `scan` | Config folders and login files under your home folder (names inside them, never a token or key), programs on `PATH`, MCP config files, the names of environment variables in your shell and in `.env` files, and in each repo under the usual code folders its agent files, stack files, `.github/workflows`, `.gitignore`, the git index and `.git/config`. A value is read in memory for one check, whether it starts with a live-key prefix such as `sk_live_`, and is never printed, stored or sent. See [Onboarding with scan](guides/onboarding.md). | `POLICY.md` and `~/.policyascode/inventory.json`, only with `--write`, and only after the new file loads and passes its tests | Nothing |
-| `build` | `POLICY.md` and its `extends` chain; the target files it updates | Target files (see [Compilers](compilers.md)) | Nothing |
+| `build` | `POLICY.md` and its `extends` chain; the target files it updates; for `warp` and `ofs`, the owner and name in the address of the git remote `origin` | Target files (see [Compilers](compilers.md)) | Nothing |
 | `build --managed` | `POLICY.md` and its `extends` chain | `.policyascode/managed/`, or `--out` | Nothing |
 | `test` | `POLICY.md` and its `extends` chain | Nothing | Nothing |
 | `diff` | `POLICY.md`, its `extends` chain, and the target files | Nothing | Nothing |

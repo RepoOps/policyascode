@@ -2,7 +2,7 @@
 import { slowStartLine } from './hook/slow-start.js';
 import { defaultConfirm } from './commands/confirm.js';
 import { existsSync, realpathSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { buildCommand } from './commands/build.js';
@@ -172,6 +172,13 @@ Commands:
               What a session of this repo loads before its task, from this machine's Claude Code logs:
               instruction files, the memory index, skills, tool servers and start hooks, as sizes
               only, with what to trim and about how much each saves. Changes nothing. --json prints it.
+  work warp send --task <ref> --factory <uid>
+              Give one plan task to your Warp factory. Shows the text that would leave this machine;
+              --go sends it with your own WARP_API_KEY, which is never stored. The run is charged to
+              your Warp account. Not yet run against a live Warp account.
+  work warp sync
+              Read the runs Warp has, and write each finished one to the factory record with its
+              pull request and its cost in dollars. A run with an open pull request is read again.
   work record The factory record: worker runs, and apart from them the assistant sessions recorded here.
   work record on|off|status|import
               Record your own Claude Code and Factory Droid sessions and their subagents in
@@ -216,7 +223,7 @@ Commands:
               with one GET /v1/me, and writes .policyascode/connection.json with the org id
               and never a key. Then a require_approval rule files its request in
               PromptCompute, through "promptcompute hook claude-code", and waits.
-  hook claude-code|codex|cursor|droid
+  hook claude-code|codex|cursor|droid|warp
               The hook for that tool: reads one tool call as JSON on stdin and prints
               deny or ask (Codex and Factory Droid: deny only) when a POLICY.md rule
               says so. For Droid a deny also exits 2. build installs it.
@@ -235,7 +242,9 @@ Options:
   --file <path>      Policy file to read (default: POLICY.md, else policy.config.ts)
   --no-config        Never load policy.config.*: read POLICY.md, or fail when there is none
   --target <names>   build, diff, watch or conformance only these targets, comma separated:
-                     claude-code, codex, cursor, copilot, json, droid
+                     claude-code, codex, cursor, copilot, json, droid,
+                     warp (the rule check for a Warp factory), ofs (an Open Factory
+                     Spec definition). Neither has been run in Warp yet
   --exit-code        diff exits 1 when a file would change
   --strict           test exits 1 when a deny or approval rule is only advice on a tool applies_to names
   --no-target-packages
@@ -246,7 +255,7 @@ Options:
   --env <word>       test, mcp and hook: the word a spec 0.2 policy reads as env, such as
                      production. A test case's own env wins
   --hook-command <c> build, diff, watch: the command the claude-code hook entry
-                     runs. Prefix codex=, cursor= or droid= to set that target's
+                     runs. Prefix codex=, cursor=, droid= or warp= to set that target's
                      command instead; repeat the option for more than one.
   --hook-fail-open   build, diff, watch: write hook entries that let tool calls
                      through unchecked when the hook cannot run (no "onFailure":
@@ -336,16 +345,19 @@ Options:
   -v, --version      Show the version
 
 policyascode sends no telemetry. It makes a network call only when you ask for one:
-say, to the model provider whose key you set; update, to the npm registry and GitHub;
+say, to the model provider whose key you set; update, to the npm registry and GitHub; work warp, to Warp with your own key;
 init --from-org, to PromptCompute; and mcp --connect, to PromptReports. Only preview, init --from-org and
 mcp --connect need a PromptReports account.
 connect also calls PromptCompute, and in a repo it has connected the hook files the calls a
 require_approval rule holds there. Both need a PromptCompute key.`;
 
+/** A hook from a repository runs at that repository's root. Warp also names a project folder, for a hook that starts elsewhere. */
+const warpProjectDir = (file: string): string | undefined => (existsSync(join(process.cwd(), file)) ? process.cwd() : process.env.WARP_PROJECT_DIR || process.env.CURSOR_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR);
+
 const COMMANDS = ['init', 'scan', 'build', 'test', 'diff', 'watch', 'learn', 'coverage', 'sandbox', 'next', 'brief', 'plan', 'work', 'roles', 'setup', 'example', 'sources', 'service', 'update', 'migrate', 'doctor', 'say', 'conformance', 'validate', 'mcp', 'connect', 'hook', 'preview', 'help'];
 /** Commands with a short screen at a terminal, where --verbose prints every line. */
 const VERBOSE = ['init', 'scan', 'build', 'test', 'diff', 'validate', 'coverage', 'doctor', 'next', 'plan', 'work'];
-const HOOKS = ['claude-code', 'codex', 'cursor', 'droid'];
+const HOOKS = ['claude-code', 'codex', 'cursor', 'droid', 'warp'];
 
 /** Seams a test hands in so no command calls GitHub. */
 export interface MainDeps {
@@ -464,6 +476,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         bot: { type: 'boolean' },
         'bot-kind': { type: 'string' },
         task: { type: 'string', multiple: true },
+        factory: { type: 'string' },
         'no-github-checks': { type: 'boolean' },
         'no-pr': { type: 'boolean' },
         author: { type: 'string' },
@@ -528,7 +541,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       io.err(`error: name the hook to run: policyascode hook ${HOOKS.join('|')}`);
       return 1;
     }
-  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && !(command === 'service' && positionals.length === 2) && positionals.length > 1) {
+  } else if (command !== 'say' && command !== 'roles' && !(command === 'work' && (positionals.length === 2 || (positionals.length === 3 && (positionals[1] === 'probe' || positionals[1] === 'context' || positionals[1] === 'warp')) || (positionals[1] === 'record' && (positionals.length === 3 || (positionals.length === 4 && positionals[2] === 'hook'))))) && !(command === 'plan' && positionals.length <= 4) && command !== 'sources' && !(command === 'service' && positionals.length === 2) && positionals.length > 1) {
     io.err(`error: unexpected argument "${positionals[1]}"`);
     return 1;
   }
@@ -695,6 +708,10 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --org and --github work with plan build');
     return 1;
   }
+  if (values.factory !== undefined && !(command === 'work' && positionals[1] === 'warp')) {
+    io.err('error: --factory works with work warp send');
+    return 1;
+  }
   if ((values.workers !== undefined || (values.repos !== undefined && !planBuild) || values['repos-dir'] !== undefined || values.cap !== undefined || values['budget-minutes'] !== undefined || values.lease !== undefined || values['lease-remote'] !== undefined || values.coordination !== undefined || values.go || (values.task !== undefined && command !== 'brief') || values['no-github-checks'] || values['claude-command'] !== undefined || values['permission-mode'] !== undefined || values.author !== undefined || values.models !== undefined || values.probe || values.lean) && command !== 'work') {
     io.err('error: --workers, --repos, --repos-dir, --cap, --budget-minutes, --lease, --lease-remote, --coordination, --go, --task, --no-github-checks, --claude-command, --permission-mode, --author, --models, --probe and --lean work with work');
     return 1;
@@ -744,12 +761,12 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     io.err('error: --target works with build, diff, watch and conformance');
     return 1;
   }
-  // --hook-command <c> sets the claude-code command; codex=<c>, cursor=<c> and droid=<c> set theirs.
+  // --hook-command <c> sets the claude-code command; codex=<c>, cursor=<c>, droid=<c> and warp=<c> set theirs.
   let hookCommand: string | undefined;
-  const hookCommands: { codex?: string; cursor?: string; droid?: string } = {};
+  const hookCommands: { codex?: string; cursor?: string; droid?: string; warp?: string } = {};
   for (const v of values['hook-command'] ?? []) {
-    const m = /^(codex|cursor|droid)=([\s\S]*)$/.exec(v);
-    if (m) hookCommands[m[1] as 'codex' | 'cursor' | 'droid'] = m[2]!;
+    const m = /^(codex|cursor|droid|warp)=([\s\S]*)$/.exec(v);
+    if (m) hookCommands[m[1] as 'codex' | 'cursor' | 'droid' | 'warp'] = m[2]!;
     else hookCommand = v.replace(/^claude-code=/, '');
   }
   const opts = {
@@ -905,11 +922,11 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
     }
     case 'work': {
       const sub = positionals[1] ?? 'plan';
-      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions' && sub !== 'startup') {
-        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims, sessions or startup');
+      if (sub !== 'plan' && sub !== 'run' && sub !== 'up' && sub !== 'prompt' && sub !== 'record' && sub !== 'measures' && sub !== 'quality' && sub !== 'probe' && sub !== 'outcomes' && sub !== 'focus' && sub !== 'floor' && sub !== 'learn' && sub !== 'context' && sub !== 'suggest' && sub !== 'tune' && sub !== 'claims' && sub !== 'sessions' && sub !== 'startup' && sub !== 'warp') {
+        io.err('error: work takes plan, run, up, prompt, record, measures, quality, probe, outcomes, focus, floor, learn, context, suggest, tune, claims, sessions, startup or warp');
         return 1;
       }
-      if ((sub === 'run' && values.go) || sub === 'up') {
+      if (((sub === 'run' || sub === 'warp') && values.go) || sub === 'up') {
         const { workersRefusal } = await import('./setup/assistant.js');
         const typed = deps.workersConfirm ?? (process.stdin.isTTY && process.stdout.isTTY ? defaultConfirm : undefined);
         const refused = await workersRefusal(cwdForSetup, typed, deps.home);
@@ -932,7 +949,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       }
       if (sub === 'startup') return (await import('./commands/startup.js')).startupCommand({ ...opts, json: Boolean(values.json) });
       const { workCommand } = await import('./commands/work.js');
-      return workCommand({ ...opts, sub, ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.compare !== undefined ? { compare: Number(values.compare) } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
+      return workCommand({ ...opts, sub, ...(sub === 'warp' && positionals[2] ? { action: positionals[2] } : {}), ...(values.factory !== undefined ? { factory: values.factory } : {}), ...(sub === 'probe' && positionals[2] ? { adapterId: positionals[2] } : {}), ...(sub === 'context' && positionals[2] ? { logFile: positionals[2] } : {}), lean: Boolean(values.lean), ...(values.model !== undefined ? { model: values.model } : {}), json: Boolean(values.json), go: Boolean(values.go), noGithubChecks: Boolean(values['no-github-checks']), ...(values.compare !== undefined ? { compare: Number(values.compare) } : {}), ...(values.days !== undefined ? { days: Number(values.days) } : {}), ...(values.author !== undefined ? { author: values.author } : {}), ...(values.models !== undefined ? { models: values.models.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), probe: Boolean(values.probe), ...(values.workers !== undefined ? { workers: Number(values.workers) } : {}), ...(values.repos !== undefined ? { repos: values.repos.split(',').map((s: string) => s.trim()).filter(Boolean) } : {}), ...(values['repos-dir'] !== undefined ? { reposDir: values['repos-dir'] } : {}), ...(values.cap !== undefined ? { cap: Number(values.cap) } : {}), ...(values['budget-minutes'] !== undefined ? { budgetMinutes: Number(values['budget-minutes']) } : {}), ...(values.lease !== undefined ? { lease: values.lease as 'file' | 'git' } : {}), ...(values['lease-remote'] !== undefined ? { leaseRemote: values['lease-remote'] } : {}), ...(values.coordination !== undefined ? { coordination: values.coordination } : {}), ...(values.task !== undefined ? { tasks: values.task } : {}), ...(values['claude-command'] !== undefined ? { claude: values['claude-command'] } : {}), ...(values['permission-mode'] !== undefined ? { permissionMode: values['permission-mode'] } : {}) });
     }
     case 'plan': {
       const sub = positionals[1] ?? 'page';
@@ -996,7 +1013,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
       const name = positionals[1];
       // Claude Code and Cursor name the folder the session started in; Codex does not, and the
       // hook starts from the git root of the call's working folder.
-      const projectDir = name === 'cursor' ? process.env.CURSOR_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR : name === 'claude-code' ? process.env.CLAUDE_PROJECT_DIR : undefined;
+      const projectDir = name === 'cursor' ? process.env.CURSOR_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR : name === 'warp' ? warpProjectDir(opts.file ?? 'POLICY.md') : name === 'claude-code' ? process.env.CLAUDE_PROJECT_DIR : undefined;
       const hookOpts = {
         ...(values.cwd ? { cwd: opts.cwd } : {}),
         ...(opts.file ? { file: opts.file } : {}),
@@ -1026,6 +1043,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: MainDeps = 
         return run.code ?? 0;
       }
       if (name === 'codex') out = (await import('./hook/codex.js')).runCodexHook(stdin, hookOpts);
+      else if (name === 'warp') out = (await import('./hook/warp.js')).runWarpHook(stdin, hookOpts);
       else if (name === 'cursor') out = (await import('./hook/cursor.js')).runCursorHook(stdin, hookOpts);
       else {
         const cc = await import('./hook/claude-code.js');

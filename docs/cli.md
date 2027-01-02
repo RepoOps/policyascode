@@ -19,7 +19,7 @@ Claude Code hook run a local copy instead of npx, install it as a dev dependency
 npm install --save-dev policyascode
 ```
 
-No command sends telemetry. Six steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update`, to the npm registry and GitHub; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
+No command sends telemetry. Seven steps make a network call, and only when you run them or switch them on: `say`, to the model provider whose key you set; `update`, to the npm registry and GitHub; `init --from-org` and `connect`, to PromptCompute; `mcp --connect`, to PromptReports; `work warp`, to Warp with your own key; and `hook claude-code` with refusal reporting on, or in a repo that `connect` has connected, to PromptCompute. `scan` makes none. See [Trust](trust.md).
 
 The packages have no runtime dependencies: the CLI ships as one bundle, so `npx policyascode`
 downloads a single package.
@@ -213,8 +213,8 @@ policyascode build --target json
 
 | Flag | Meaning |
 |---|---|
-| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, `droid`, or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
-| `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=`, `cursor=` or `droid=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
+| `--target <names>` | Build only these targets, comma separated: `claude-code`, `codex`, `cursor`, `copilot`, `json`, `droid`, `warp`, `ofs`, or the name of a `policyascode-target-<name>` package in `node_modules`. A package is loaded only when `--target` or `applies_to` names it. |
+| `--hook-command <command>` | The command the Claude Code hook entry runs, instead of the one `build` picks. Prefix `codex=`, `cursor=`, `droid=` or `warp=` to set that target's command instead, and repeat the flag for more than one. See [The hook command](guides/claude-code.md#the-hook-command). |
 | `--cursor-hook` | Also install the experimental Cursor hooks in `.cursor/hooks.json`. Without it the cursor target writes only its rule file and every rule is advice for Cursor. See the [Cursor guide](guides/cursor.md). |
 | `--report-refusals` | Also run the claude-code hook on `Stop` and `SessionEnd` when `.claude/settings.json` has a `Read(...)` or `Edit(...)` deny entry, to report the calls those entries refused (see [`hook`](#hook)). It costs one hook run per turn. Later builds keep it; `--no-report-refusals` takes the entries out. Works with `build --managed` too. |
 | `--hook-fail-open` | Write hook entries that let tool calls through unchecked when the hook cannot run: no `"onFailure": "block"` for Claude Code and Droid, and no exit 2 fallback for Codex. Cursor entries always let calls through when the hook cannot run. |
@@ -628,6 +628,7 @@ What it reads:
 |---|---|---|
 | README and docs | `README.md` and `docs/**/*.md`: unchecked boxes, `TODO` lines and the bullets under a roadmap heading (Roadmap, Planned, Coming, Next, Not built) | none |
 | Decision records | `docs/decisions`, `docs/adr`, `docs/rfcs`, `adr`, `decisions`, `rfcs`: a proposed or draft record becomes an owner task to decide it, an accepted one a task to check it is carried out | none |
+| A factory definition | `factory.yaml`, `factory/factory.yaml` or `.warp/factory.yaml`: a missing worker or prompt file, no gate for a person, and no strict hook source each become a task ([Warp guide](guides/warp.md#read-a-factory-you-have)) | none |
 | The existing plan | a change under `openspec/changes` with a `proposal.md` and no `tasks.md` | none |
 | Issues and pull requests | `gh`, for the repos named with `--repos owner/name,...`, `--org <org>` (every repo of the organization) or `--github` (the origin of this clone) | only for those repos, read only |
 | Telemetry | the sources the `factory` section lists (below) | per source |
@@ -1314,7 +1315,12 @@ policyascode hook claude-code
 policyascode hook codex
 policyascode hook cursor
 policyascode hook droid
+policyascode hook warp
 ```
+
+`hook warp` is the hook of a Warp factory run that `build --target warp` writes. It always prints
+`allow` or `deny`, because a strict hook source reads no answer as a denial. It has not been run in
+Warp yet. See the [Warp guide](guides/warp.md).
 
 `hook droid` is the Factory Droid hook that `build --target droid` installs. It
 only denies, with a JSON decision, exit code 2 and the reason on stderr. See the
@@ -1546,6 +1552,8 @@ policyascode work suggest [--days n] [--json]       the ways to raise output the
 policyascode work claims [--json]                   who is working on what: live session claims of this repo and the workspace
 policyascode work sessions [--json]                 the assistant sessions and workers running on this machine, against the machine
 policyascode work tune [--json]                     one tick of the tuner: suggest, apply, keep or put back
+policyascode work warp send --task <ref> --factory <uid> [--go]   give one task to your Warp factory; a dry run without --go
+policyascode work warp sync [--json]                the result and cost of those runs, into the record
 ```
 
 `work` starts headless Claude sessions that each do one task from the plan, in their own git worktree. It takes from the same ranked list as `next`, and keeps only tasks a worker can do alone: an Agent task with a done-when, that names no secret, key, grant, approval, switch, migration, deploy, publish, billing or delete, and does not wait on an owner decision.
@@ -1736,6 +1744,7 @@ Every worker that `work run --go` starts appends one line to `openspec/factory/r
 | `costUsd`, `vendor`, `costEstimated` | Dollars as the assistant reported them, the vendor (`anthropic`), and true with a null `costUsd` when the output had no cost field. No price is guessed. |
 | `machine` | `cores`, `memoryTotalMb` and `memoryUsedMb` when the run ended. |
 | `factoryCredits` | Factory credits, as Droid reported them. Left out for any other assistant. |
+| `outside` | For a run in another service, such as a Warp factory: `{ system, runId, url, state, totalTokens, runs }`. Left out for a worker this machine ran. |
 | `adapter`, `route` | The adapter that ran the assistant, and the routing choice: `{ class, model, effort, provider, source }` where `source` is `floor`, `route`, `default` or `assistant`. Null on a line written before routing. |
 
 A failure to write the record never fails the run. A run that lost its lease did not start and writes no line.

@@ -14,6 +14,8 @@ export interface PromptOptions {
   date: string;
   /** The policy file, so the prompt names the right file as off limits. */
   policyFile?: string;
+  /** owner/name of the task's repository, for a worker that runs somewhere else (a Warp factory) and holds more than one. */
+  remoteRepo?: string;
   /** A plan the planning phase wrote. With it, the worker reads the plan and the files it names, and does not explore. */
   plan?: string;
   /** A lean worker's brief (lean.ts): the task, the slice of the plan it needs and the files it names. It replaces the task block and the reading steps. */
@@ -59,7 +61,7 @@ ${o.plan.trim()}
 
 ${task}
 
-You have ${o.budgetMinutes} minutes. You are in your own git worktree on branch ${o.branch}. Nobody else is working on this task.
+You have ${o.budgetMinutes} minutes. ${o.remoteRepo ? `Work in your own checkout of ${o.remoteRepo}. Make the branch ${o.branch} from its default branch and do everything on it.` : `You are in your own git worktree on branch ${o.branch}.`} Nobody else is working on this task.
 ${HANDOFF_NOTE(o)}
 ${before}
 Do the work:
