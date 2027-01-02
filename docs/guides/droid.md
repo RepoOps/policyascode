@@ -135,10 +135,15 @@ After `policyascode connect` in the repository, with `PROMPTCOMPUTE_API_KEY` (sc
 2. A person decides it there.
 3. Run the same call again. It passes once. The next time, it files a new request.
 
-The request holds the tool name, the rule's action key, the command, file path or URL (with what
-looks like a secret left out) and a SHA-256 of the whole tool input and working folder, never
-file contents. A changed argument is another request. The `summary` and `riskLevel` Droid words
-anew at each try do not count.
+The request holds the tool name, the rule's action key and a SHA-256 of the tool input and
+working folder. For Droid's built-in tools it also holds the command, file path or URL, and never
+file contents. For an MCP tool it holds the call's arguments, so the approver sees what the call
+would send; text over 1,000 characters is cut and marked. What looks like a secret is left out of both.
+
+A changed argument is another request. In the built-in tools, the `summary`, `description` and risk
+fields Droid words anew at each try do not count. In an MCP tool every argument counts, whatever its
+name, so a call the model words anew needs a new approval. In 0.10.0 those fields did not count in
+MCP tools either, and the request did not show the arguments.
 
 Only a person's approval passes: `auto_approved` and `approved_with_edits` stay denied, as does
 a rejection, which is remembered for a day. A built-in protection is never filed. With no key or

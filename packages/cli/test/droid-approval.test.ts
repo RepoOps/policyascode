@@ -25,6 +25,11 @@ default:
     action: shell.command.run
     when: "args.command.startsWith('npm publish')"
   effect: deny
+- id: ask-before-refund
+  match:
+    action: mcp.billing.refund
+  effect: require_approval
+  approvers: [role:maintainer]
 \`\`\`
 `;
 
@@ -90,12 +95,13 @@ function setup(connected = true) {
   }
   const pc = server();
   const ctx: DroidApprovalContext = { env: { PROMPTCOMPUTE_API_KEY: 'pc_test_abcdefghijklmnopqrstuvwxyz' }, home, fetch: pc.fetch, userAgent: 'test' };
-  const run = async (command: string, extra: Record<string, unknown> = {}, over: Partial<DroidApprovalContext> = {}) => {
-    const r = await runDroidHookWithApprovals(JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's-1', cwd: root, tool_name: 'Execute', tool_input: { command, ...extra } }), {}, { ...ctx, ...over });
+  const call = async (tool_name: string, tool_input: unknown, over: Partial<DroidApprovalContext> = {}) => {
+    const r = await runDroidHookWithApprovals(JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 's-1', cwd: root, tool_name, tool_input }), {}, { ...ctx, ...over });
     const out = r.out ? (JSON.parse(r.out) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } }).hookSpecificOutput : undefined;
     return { code: r.code ?? 0, decision: out?.permissionDecision, reason: out?.permissionDecisionReason ?? '' };
   };
-  return { root, home, pc, run };
+  const run = (command: string, extra: Record<string, unknown> = {}, over: Partial<DroidApprovalContext> = {}) => call('Execute', { command, ...extra }, over);
+  return { root, home, pc, run, call };
 }
 
 describe('a held Droid call in a connected repo', () => {
@@ -165,6 +171,24 @@ describe('a held Droid call in a connected repo', () => {
     expect(other.decision).toBe('deny');
     expect(pc.rows).toHaveLength(2);
     expect(Object.keys(pc.rows[0]!.args as object).sort()).toEqual(['command', 'input_sha256', 'tool']);
+  });
+
+  it('binds every argument of an MCP call, also one named description, summary or riskLevel', async () => {
+    for (const field of ['description', 'summary', 'riskLevel', 'risk_level', 'riskLevelReason']) {
+      const { pc, call } = setup();
+      await call('billing__refund', { amount: 5, [field]: 'order 1' });
+      pc.rows[0]!.status = 'approved';
+      expect((await call('billing__refund', { amount: 5, [field]: 'order 2' })).decision, field).toBe('deny');
+      expect(pc.rows, field).toHaveLength(2);
+      expect((await call('billing__refund', { amount: 5, [field]: 'order 1' })).decision, field).toBe('allow');
+    }
+  });
+
+  it('shows the approver the arguments of an MCP call, without secrets and with long text cut', async () => {
+    const { pc, call } = setup();
+    await call('billing__refund', { amount: 5, description: 'order 1', note: 'x'.repeat(5000), zone: { to: 'acct_9', apiKey: 'hunter2' }, hint: 'Bearer abcdefghijklmnop' });
+    const args = pc.rows[0]!.args as { arguments: string };
+    expect(JSON.parse(args.arguments)).toEqual({ amount: 5, description: 'order 1', note: `${'x'.repeat(1000)} [cut]`, zone: { to: 'acct_9', apiKey: '[redacted]' }, hint: '[redacted]' });
   });
 
   it('does not pass auto_approved, an edited approval, a rejection or an approval of another call', async () => {
