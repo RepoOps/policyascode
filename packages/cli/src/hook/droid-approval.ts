@@ -8,7 +8,9 @@
  * It uses the API the PromptCompute SDK uses, with the person's own key:
  * - `POST /v1/approvals` with an `Idempotency-Key` header (scope approvals:write), which answers the
  *   earlier request when the key was seen before;
- * - `GET /v1/approvals/{id}` (scope approvals:read).
+ * - `GET /v1/approvals/{id}` (scope approvals:read);
+ * - `POST /v1/approvals/{id}/use` with the action and args (scope approvals:write), which spends an
+ *   approval once across machines. A server that does not offer it yet answers 404.
  *
  * What makes it fail closed:
  * - Only the status `approved` passes. `auto_approved` does not: POLICY.md says a person decides.
@@ -16,8 +18,9 @@
  * - The request the server answers must hold the same action and arguments as the call, so a state
  *   file that points at another approval passes nothing.
  * - The arguments hold a SHA-256 of the whole tool input, so a changed argument is another request.
- * - A pass is used up by removing its state file before the answer is printed; only one process can.
- *   This is per machine: PromptCompute has no call that marks an approval used without a signed grant.
+ * - A pass is used up in PromptCompute before the call is allowed, and any answer but a plain success or
+ *   "no such route" keeps the call denied. Where the server does not offer that yet, removing the state
+ *   file uses the pass up, and only one process on this machine can.
  * - No connection, no key, no answer or an answer it cannot read: the call is denied as without this.
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -109,7 +112,21 @@ interface Answer {
   status?: unknown;
   action?: unknown;
   args?: unknown;
+  decide_url?: unknown;
 }
+
+/** The page where a person decides, when the server named one that is safe to repeat to the model. */
+function decideLink(v: unknown): string {
+  if (typeof v !== 'string' || v.length > 500 || !/^https:\/\/[\x21-\x7e]+$/.test(v)) return '';
+  try {
+    return new URL(v).username === '' ? ` A person decides it at ${v} .` : '';
+  } catch {
+    return '';
+  }
+}
+
+/** What spending an approval gave. `local` is a server that does not offer it yet. */
+type Used = 'spent' | 'local' | 'gone' | { refused: string };
 
 const allow = (reason: string): DroidRun => ({ out: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: reason } }) });
 
@@ -140,6 +157,22 @@ async function decideHeld(input: HookInput, v: HookVerdict & { rule: string; act
     });
     if (!res.ok) throw new Error(`PromptCompute answered ${res.status}${res.status === 403 ? ' (the key needs approvals:write and approvals:read)' : ''}`);
     return (await res.json()) as Answer;
+  };
+
+  const spend = async (id: string): Promise<Used> => {
+    const res = await f(`${host.base}/v1/approvals/${encodeURIComponent(id)}/use`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${clean.key}`, accept: 'application/json', 'user-agent': ctx.userAgent, 'content-type': 'application/json' },
+      body: JSON.stringify({ action: v.action, args }),
+      signal: AbortSignal.timeout(REQUEST_MS),
+    });
+    const body = (await res.json().catch(() => undefined)) as { id?: unknown; used_at?: unknown; error?: { message?: unknown; details?: { code?: unknown } } } | undefined;
+    if (res.ok) return body?.id === id && typeof body.used_at === 'string' ? 'spent' : { refused: 'gave an answer this version cannot read' };
+    // A request this key did not file is "gone" to it; any other 404 is a server without the route.
+    if (res.status === 404) return body?.error?.message === 'Approval request not found' ? 'gone' : 'local';
+    const code = typeof body?.error?.details?.code === 'string' ? body.error.details.code : undefined;
+    if (code === 'approval_used' || code === 'approval_expired') return 'gone';
+    return { refused: `answered ${res.status}${code ? ` (${safe(code)})` : ''}` };
   };
 
   const create = async (entry: Entry): Promise<Answer> => {
@@ -190,11 +223,22 @@ async function decideHeld(input: HookInput, v: HookVerdict & { rule: string; act
         save(entry, 'w');
       }
       switch (got.status) {
-        case 'approved':
-          return take(file) ? allow(`Approval ${id} in PromptCompute allows this call once (POLICY.md rule ${v.rule}).`) : no(`Approval ${id} was already used. Run the call again to file a new request.`);
+        case 'approved': {
+          const used = await spend(id);
+          if (used === 'gone') {
+            // Used, too old or filed with another key: this approval passes nothing, so ask again.
+            take(file);
+            entry = undefined;
+            continue;
+          }
+          if (typeof used === 'object') return no(`Request ${id} was approved, but PromptCompute ${used.refused} when asked to use it, so the call stays denied.`);
+          // Where PromptCompute recorded the use, only one call can get here. Elsewhere the state file decides.
+          const mine = take(file);
+          return used === 'spent' || mine ? allow(`Approval ${id} in PromptCompute allows this call once (POLICY.md rule ${v.rule}).`) : no(`Approval ${id} was already used. Run the call again to file a new request.`);
+        }
         case 'pending':
         case 'info_requested':
-          return no(`Approval request ${id} is ${got.status === 'pending' ? 'waiting for a person' : 'waiting for an answer to a question'} in PromptCompute. Once it is approved, run exactly the same call again.`);
+          return no(`Approval request ${id} is ${got.status === 'pending' ? 'waiting for a person' : 'waiting for an answer to a question'} in PromptCompute.${decideLink(got.decide_url)} Once it is approved, run exactly the same call again.`);
         case 'rejected':
           save({ ...entry, rejectedAt: entry.rejectedAt ?? now() }, 'w');
           return no(`Approval request ${id} was rejected. Do not try this call again.`);

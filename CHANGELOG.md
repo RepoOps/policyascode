@@ -6,6 +6,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The Droid hook asks PromptCompute to mark an approval used before it allows the held call, so one approval passes one call on any machine, and the refusal carries the link a person opens to decide it (PromptReports wp-201 44.33). PromptCompute answers that call only while its `SINGLE_USE_APPROVALS` switch is on; until then the pass is used up on the machine that filed the request, as before.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added
