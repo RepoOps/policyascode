@@ -169,8 +169,6 @@ The master plan page gains four things in 0.10.0. `policyascode plan build` also
 
 **Coming.** These are plans, not features. None is built yet and none has a date.
 
-- **A master plan in your own repo, as a choice on the first run.** `next` above reads a plan you already have; this would also write one. `npx policyascode` would ask whether to also collect what your machine and repo already hold (plans, decision records, documents, session metadata) and write an `openspec/` master plan from it: changes, design, task lists and a page you can open from disk. Every task would cite the file it came from, guesses would be marked, and nothing would be written until you accept a draft. It would work for any repo and any host, with no setup.
-- **Sessions that see each other.** The plan would be the shared record of history and of what each session is working on now. A session would claim a task through git, and a briefing at each prompt would name who holds what and warn of overlap, with no server.
 - **Billing costs in the plan.** The vendors you turn on (Vercel, GitHub, Railway, Claude, OpenAI, OpenRouter, and others added one file at a time) would be read from their own bills into the costs table of the plan, one combined number per window with each vendor on hover. The typed bills of the setup already show in the costs panel, marked approximate.
 - **A standard layout for the repo that holds the plan:** standards, strategy, mockups, tasks and manual work, with the standards your agents read first at the start of a session.
 - **More trust.** Rule packs for common stacks, signed policy bundles, an AuthZEN mapping, every approval logged and tracked over time, and protection so a learned rule cannot be poisoned by fetched text.
