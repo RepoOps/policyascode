@@ -16,7 +16,9 @@ const usage = { input_tokens: 10, cache_read_input_tokens: 100, cache_creation_i
 
 function world(branch = 'main') {
   const home = tempDir();
-  const root = tempDir();
+  // its own parent folder: the claims hook reads the repos next to this one, and another test file may be running beside it
+  const parent = tempDir();
+  const root = join(parent, 'repo');
   spawnSync('git', ['init', '-q', '-b', branch, root]);
   mkdirSync(join(root, 'openspec', 'changes', 'wp-1-thing'), { recursive: true });
   writeFileSync(join(root, 'openspec', 'changes', 'wp-1-thing', 'tasks.md'), '- [ ] 2.3 Agent: do it (done when done)\n- [x] 2.4 Agent: more (done when done)\n- [ ] 2.5 Agent: other (done when done)\n');
@@ -25,7 +27,7 @@ function world(branch = 'main') {
   const io = { out: [] as string[], err: [] as string[] };
   const sink = { out: (l: string) => io.out.push(l), err: (l: string) => io.err.push(l) };
   const record = (o: Partial<SessionRecordOptions> & Pick<SessionRecordOptions, 'action'>) => sessionRecordCommand({ cwd: root, io: sink, ...o } as SessionRecordOptions, { home, script: '/x/cli.js' });
-  return { home, root, proj, io, sink, record, done: () => { cleanup(home); cleanup(root); } };
+  return { home, root, proj, io, sink, record, done: () => { cleanup(home); cleanup(parent); } };
 }
 
 const log = (root: string, prompt: string, extra: object = {}) => [

@@ -29,7 +29,8 @@ models:
 `;
 
 function repo(): string {
-  const root = tempDir();
+  // its own parent folder: the claims hook reads the repos next to this one, and another test file may be running beside it
+  const root = join(tempDir(), 'repo');
   const put = (rel: string, text: string) => {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     writeFileSync(join(root, rel), text);
