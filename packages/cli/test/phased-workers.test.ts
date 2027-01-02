@@ -428,6 +428,48 @@ describe('the model learner (33.7)', () => {
   const apply = { ...FACTORY_DEFAULTS, tuner: 'apply' as const };
   const base = { models: m, vendor: 'anthropic', nowMs: Date.parse('2026-12-30T12:00:00Z') };
 
+  const same = (records: RunRecord[], over: Record<string, unknown> = {}) => learn({ ...base, models: models({ phases: undefined, ...over }), records, factory: apply, state: emptyState() }).report.sameMoney;
+
+  it('sets the strong model against cheaper ones for the same money and picks the one that merges most within the tolerance', () => {
+    const [c] = same([...runs(CLS, 'big-1', 10, 9, 4), ...runs(CLS, 'mid-1', 10, 9, 2), ...runs(CLS, 'small-1', 10, 9, 0.5)]);
+    expect(c).toMatchObject({ class: CLS, unit: 'dollars', pick: 'small-1', strong: { model: 'big-1', mergedForSameMoney: 1 } });
+    expect(c?.cheaper.map((x) => [x.model, x.mergedForSameMoney, x.withinTolerance])).toEqual([['mid-1', 2, true], ['small-1', 8, true]]);
+    expect(c?.reason).toContain('$4.00');
+  });
+  it('picks the strong model when the cheaper ones fall short on quality, on first checks or on cost per merged task', () => {
+    const failing = Array.from({ length: 10 }, (_x, i) => rec(CLS, 'small-1', { cost: 0.1, failed: i < 5 }));
+    expect(same([...runs(CLS, 'big-1', 10, 9, 4), ...runs(CLS, 'mid-1', 10, 5, 1), ...failing])[0]?.pick).toBe('big-1');
+    // cheaper per run, dearer per merged task
+    const closed = Array.from({ length: 9 }, () => rec(CLS, 'mid-1', { cost: 1, outcome: 'closed' }));
+    const [c] = same([...runs(CLS, 'big-1', 10, 10, 4), ...runs(CLS, 'mid-1', 1, 1, 1), ...closed]);
+    expect(c).toMatchObject({ pick: 'big-1' });
+    expect(c?.cheaper[0]).toMatchObject({ model: 'mid-1', mergedForSameMoney: 0.4 });
+    // enough runs and nothing merged is a result, not a thin sample
+    const none = Array.from({ length: 6 }, () => rec(CLS, 'mid-1', { cost: 1, outcome: 'closed' }));
+    expect(same([...runs(CLS, 'big-1', 10, 10, 4), ...none])[0]?.cheaper[0]).toMatchObject({ compared: true, mergedForSameMoney: 0, withinTolerance: false });
+  });
+  it('says there are too few runs and picks neither', () => {
+    const thinStrong = same([...runs(CLS, 'big-1', 4, 4, 4), ...runs(CLS, 'mid-1', 10, 9, 2)])[0];
+    expect(thinStrong).toMatchObject({ pick: null });
+    expect(thinStrong?.reason).toContain('big-1 has 4 runs of the 5 it needs');
+    const thinCheap = same([...runs(CLS, 'big-1', 10, 9, 4), ...runs(CLS, 'mid-1', 4, 4, 1)])[0];
+    expect(thinCheap).toMatchObject({ pick: null });
+    expect(thinCheap?.reason).toContain('Neither is picked');
+    // one cheaper model with enough runs is compared, and the thin one is named
+    const part = same([...runs(CLS, 'big-1', 10, 9, 4), ...runs(CLS, 'mid-1', 10, 9, 2), ...runs(CLS, 'small-1', 2, 2, 0.1)])[0];
+    expect(part).toMatchObject({ pick: 'mid-1' });
+    expect(part?.reason).toContain('small-1 (2 runs)');
+  });
+  it('compares low risk classes only, leaves out a provider not allowed and changes nothing', () => {
+    const both = (cls: string) => [...runs(cls, 'big-1', 10, 9, 4), ...runs(cls, 'small-1', 10, 9, 0.5)];
+    expect(same([...both('agent/small/medium/app'), ...both('agent/small/high/app')])).toEqual([]);
+    expect(same(both(CLS), { learner: { ladder: [{ model: 'big-1' }, { model: 'small-1', provider: 'openai' }] } })).toEqual([]);
+    expect(same(both(CLS), { learner: { ladder: [{ model: 'big-1', provider: 'openai' }, { model: 'mid-1' }, { model: 'small-1' }] } })).toEqual([]);
+    expect(same(both(CLS), { learner: undefined })).toEqual([]);
+    const { report, state } = learn({ ...base, records: [...runs(CLS, 'big-1', 10, 9, 4), ...runs(CLS, 'small-1', 3, 3, 0.5)], factory: apply, state: emptyState() });
+    expect(report.changed).toBe(false);
+    expect(state).toEqual(emptyState());
+  });
   it('suggests the cheapest model within the tolerance of the best, and applies nothing in suggest mode', () => {
     const records = [...runs(CLS, 'mid-1', 10, 9, 2), ...runs(CLS, 'small-1', 10, 9, 0.5)];
     const { report, state } = learn({ ...base, records, factory: { ...FACTORY_DEFAULTS, tuner: 'suggest' }, state: emptyState() });
@@ -532,6 +574,7 @@ describe('the model learner (33.7)', () => {
     expect(code).toBe(0);
     expect(out.join('\n')).toContain('SWITCH small-1');
     expect(out.join('\n')).toContain('Nothing was changed');
+    expect(out.join('\n')).toContain('agent/small/low/app: PICK small-1. for the $2.00 mid-1 spends');
     expect(existsSync(join(dir, 'openspec', 'factory', 'learner.json'))).toBe(false);
     cleanup(dir);
   });
