@@ -13,6 +13,19 @@ export function openFile(path: string): void {
   }
 }
 
+/** Opens a web address in the person's browser. Never throws: the caller prints the address too. */
+export function openInBrowser(url: string): void {
+  // explorer.exe loses an address with a query, so Windows asks its protocol handler. No shell on any system.
+  const [cmd, args] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]] as const : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]] as const;
+  try {
+    const child = spawn(cmd, [...args], { detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', () => undefined);
+    child.unref();
+  } catch {
+    // no program to open it: the address was printed
+  }
+}
+
 /** Whether a person can be shown a browser here: a terminal, and not a CI run. */
 export function canOpen(tty: boolean, env: NodeJS.ProcessEnv): boolean {
   return tty && !(env.CI !== undefined && env.CI !== '' && env.CI !== 'false' && env.CI !== '0');

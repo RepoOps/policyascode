@@ -208,10 +208,11 @@ Commands:
               policy://current resource. Read only. --connect answers from the live
               org policy in PromptReports (PROMPTREPORTS_TOKEN or --key), and from
               POLICY.md when PromptReports cannot answer.
-  connect     Connect this repo to the organization of a PromptCompute API key
-              (PROMPTCOMPUTE_API_KEY or --key). Says what it will send first, sends one
-              GET /v1/me, and writes .policyascode/connection.json with the org id and
-              never the key. Then a require_approval rule files its request in
+  connect     Connect this repo to your organization in PromptCompute. With no key set,
+              you sign in through the browser and pick the organization; else it uses
+              PROMPTCOMPUTE_API_KEY or --key. Says what it will send first, checks the key
+              with one GET /v1/me, and writes .policyascode/connection.json with the org id
+              and never a key. Then a require_approval rule files its request in
               PromptCompute, through "promptcompute hook claude-code", and waits.
   hook claude-code|codex|cursor|droid
               The hook for that tool: reads one tool call as JSON on stdin and prints

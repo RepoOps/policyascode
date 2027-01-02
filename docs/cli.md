@@ -1224,29 +1224,36 @@ The token is used for those calls only and never stored.
 ## connect
 
 ```sh
-PROMPTCOMPUTE_API_KEY=pc_live_... policyascode connect
+policyascode connect
 ```
 
-Connects this repo to the organization a PromptCompute API key belongs to, so a `require_approval`
-rule holds a call until a person decides it in PromptCompute. It first prints what it will do,
-then does it:
+Connects this repo to your organization in PromptCompute, so a `require_approval` rule holds a
+call until a person decides it there. It first prints what it will do, then does it:
 
+- With no key set, it opens your browser. You sign in, pick the organization and approve, and
+  nothing is pasted. The key that makes for this machine is kept in
+  `~/.promptcompute/credentials.json`, readable only by you. It is the file
+  `promptcompute connect` writes, so one sign-in serves both programs and `promptcompute disconnect`
+  revokes it. With `PROMPTCOMPUTE_API_KEY` or `--key` set, that key is used and none is kept.
 - It sends one request, `GET /v1/me`, with the key in the `authorization` header. No file of the
   repo and none of `POLICY.md` is sent.
 - It writes `.policyascode/connection.json` with your organization id and the environment name. It
-  never writes the key, to the repo or anywhere else.
+  never writes a key in the repo.
 
-With no key set, it prints the same plan, sends nothing and exits 1. Run it again and it reports
-that the repo is already connected. To disconnect, delete `.policyascode/connection.json`.
+The sign-in needs a person at a terminal. Anywhere else, with no key, it sends nothing and exits 1.
+PromptCompute refuses the sign-in of an organization that has no plan, and says so. Run it again and
+it reports that the repo is already connected. To disconnect, delete
+`.policyascode/connection.json`.
 
-The key stays in `PROMPTCOMPUTE_API_KEY` in the shell that starts the agent. The host is
+The hook uses `PROMPTCOMPUTE_API_KEY` when the shell that starts the agent sets it, else the key of
+your sign-in when it is for the connected organization. The host is
 `https://api.promptcompute.ai` unless your own `~/.policyascode/config.json` names another
 (`refusals_api_url`); the environment cannot change it, so a repo's settings cannot send your key
 elsewhere.
 
 | Flag | Meaning |
 |---|---|
-| `--key <key>` | The PromptCompute API key for this run. Default: `PROMPTCOMPUTE_API_KEY`. |
+| `--key <key>` | A PromptCompute API key for this run. Default: `PROMPTCOMPUTE_API_KEY`, else your sign-in. |
 
 ### What the hook does in a connected repo
 
