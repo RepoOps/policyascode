@@ -22,9 +22,9 @@ const base = REGISTRY[0] as PanelDef;
 const fake = (id: string, arrived: number, extra: Partial<PanelDef> = {}): PanelDef => ({ ...base, id, title: `The ${id} panel`, arrived, aliases: [], defaults: { ...base.defaults, id, title: `The ${id} panel`, section: 'plan', place: 'full', options: {} }, ...extra });
 // version 2: two panels are new, and for-a-person is now called owner-tasks
 const NEXT: PanelDef[] = [
-  ...REGISTRY.map((d) => (d.id === 'for-a-person' ? { ...d, id: 'owner-tasks', aliases: ['for-a-person'], renamedIn: 4, defaults: { ...d.defaults, id: 'owner-tasks' } } : d)),
-  fake('cost-by-model', 4),
-  fake('time-to-done', 4),
+  ...REGISTRY.map((d) => (d.id === 'for-a-person' ? { ...d, id: 'owner-tasks', aliases: ['for-a-person'], renamedIn: 5, defaults: { ...d.defaults, id: 'owner-tasks' } } : d)),
+  fake('cost-by-model', 5),
+  fake('time-to-done', 5),
 ];
 
 // the layout of a person who made version 1 their own: reordered, retitled, one panel hidden, one removed, one custom
@@ -44,7 +44,7 @@ function older() {
 
 describe('what a release changes in the page', () => {
   it('counts new panels, renamed panels and fixes between two renderer versions', () => {
-    const c = pageChanges(3, 4, NEXT, [{ renderer: 4, text: 'the burndown no longer rounds the last day' }, { renderer: 5, text: 'later' }]);
+    const c = pageChanges(4, 5, NEXT, [{ renderer: 5, text: 'the burndown no longer rounds the last day' }, { renderer: 6, text: 'later' }]);
     expect(c.added.map((a) => a.id)).toEqual(['cost-by-model', 'time-to-done']);
     expect(c.renamed).toEqual([{ from: 'for-a-person', to: 'owner-tasks' }]);
     expect(c.fixes).toEqual(['the burndown no longer rounds the last day']);
@@ -53,7 +53,7 @@ describe('what a release changes in the page', () => {
     expect(lines.join('\n')).toContain('fix: the burndown no longer rounds the last day');
     expect(lines.join('\n')).toContain('Your layout file is not touched by the update');
     // nothing for a page that is already at the release's version
-    expect(describeChanges(pageChanges(4, 4, NEXT, []))).toEqual([]);
+    expect(describeChanges(pageChanges(5, 5, NEXT, []))).toEqual([]);
     expect(pageChanges(1, 1).added).toEqual([]);
   });
 
@@ -71,7 +71,7 @@ describe('what a release changes in the page', () => {
 describe('migrate carries the layout forward', () => {
   it('adds the new panels at the end, marked New and hidden, renames through the alias in place, and keeps the arrangement', () => {
     const before = older();
-    const r = migrateLayout(before, { to: 4, registry: NEXT });
+    const r = migrateLayout(before, { to: 5, registry: NEXT });
     expect(r.changed).toBe(true);
     expect(r.added).toEqual(['cost-by-model', 'time-to-done']);
     expect(r.renamed).toEqual([{ from: 'for-a-person', to: 'owner-tasks' }]);
@@ -86,18 +86,18 @@ describe('migrate carries the layout forward', () => {
     expect(r.layout.panels.find((p) => p.id === 'mine')?.custom?.sources).toEqual(['plan:open']);
     expect(r.layout.notes).toEqual(before.notes);
     expect(r.layout.look).toEqual(before.look);
-    expect(r.layout.rendererVersion).toBe(4);
+    expect(r.layout.rendererVersion).toBe(5);
     // the panel the person removed before is not brought back, and the input is not changed
     expect(ids).not.toContain('timeline');
-    expect(before.rendererVersion).toBe(3);
+    expect(before.rendererVersion).toBe(4);
     expect(before.panels.some((p) => p.id === 'for-a-person')).toBe(true);
     // shown, when the person says so
-    expect(migrateLayout(before, { to: 4, registry: NEXT, state: 'visible' }).layout.panels.slice(-2).every((p) => p.visible && p.new)).toBe(true);
+    expect(migrateLayout(before, { to: 5, registry: NEXT, state: 'visible' }).layout.panels.slice(-2).every((p) => p.visible && p.new)).toBe(true);
   });
 
   it('does nothing to a layout that is already current, and a second run adds nothing', () => {
-    const once = migrateLayout(older(), { to: 4, registry: NEXT }).layout;
-    const twice = migrateLayout(once, { to: 4, registry: NEXT });
+    const once = migrateLayout(older(), { to: 5, registry: NEXT }).layout;
+    const twice = migrateLayout(once, { to: 5, registry: NEXT });
     expect(twice.changed).toBe(false);
     expect(twice.layout).toEqual(once);
     expect(migrateLayout(defaultLayout()).changed).toBe(false);
@@ -106,7 +106,7 @@ describe('migrate carries the layout forward', () => {
   it('a layout loaded after an update keeps its order, the renamed panel, and offers the new panels; the mark survives the file and clears with seen', () => {
     const dir = planFolder();
     try {
-      const r = migrateLayout(older(), { to: 4, registry: NEXT });
+      const r = migrateLayout(older(), { to: 5, registry: NEXT });
       const text = layoutText(r.layout);
       // read back through the real parser: the renamed panel is a registry alias here, the New mark is accepted
       const back = parseLayout(text);
@@ -146,7 +146,7 @@ describe('the migrate command, for the layout file', () => {
   };
   const run = async (dir: string, over: Partial<Parameters<typeof migrateCommand>[0]> = {}) => {
     const out: string[] = []; const err: string[] = [];
-    const code = await migrateCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => err.push(l) }, panelRegistry: NEXT, rendererTo: 4, ...over });
+    const code = await migrateCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => err.push(l) }, panelRegistry: NEXT, rendererTo: 5, ...over });
     return { code, out: out.join('\n'), err: err.join('\n') };
   };
 
@@ -176,7 +176,7 @@ describe('the migrate command, for the layout file', () => {
       expect(r.out).toContain('wrote     openspec/master-plan.layout.json');
       const after = readLayout(dir).layout;
       expect(after.panels.slice(-2).map((p) => [p.id, p.visible, p.new])).toEqual([['cost-by-model', true, true], ['time-to-done', true, true]]);
-      expect(after.rendererVersion).toBe(4);
+      expect(after.rendererVersion).toBe(5);
       const again = await run(dir, { yes: true });
       expect(again.out).toContain('The page layout is current. Nothing to migrate.');
     } finally { cleanup(dir); }
@@ -245,14 +245,14 @@ function registryWith(files: Record<string, string>): typeof fetch {
 const RELEASE = { 'CHANGELOG.md': '## [0.10.0] - 2027-01-02\n\n### Added\n\n- panels\n', 'README.md': '## What is built, and what is coming\n\nWritten for version 0.10.0.\n\n## Next\n' };
 const manifest2 = JSON.stringify({
   schema: 'policyascode-page-changes/v1',
-  renderer: 4,
+  renderer: 5,
   panels: NEXT.map((d) => ({ id: d.id, title: d.title, arrived: d.arrived, aliases: d.aliases, ...(d.renamedIn ? { renamedIn: d.renamedIn } : {}) })),
-  fixes: [{ renderer: 4, text: 'the burndown no longer rounds the last day' }],
+  fixes: [{ renderer: 5, text: 'the burndown no longer rounds the last day' }],
 });
 
 describe('update --check and the page', () => {
   it('reads the release manifest and lists new panels, a rename and a fix', async () => {
-    const r = await checkForUpdate({ installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith({ ...RELEASE, 'page-changes.json': manifest2 }), renderer: 3 });
+    const r = await checkForUpdate({ installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith({ ...RELEASE, 'page-changes.json': manifest2 }), renderer: 4 });
     expect(r.status).toBe('newer');
     if (r.status !== 'newer') return;
     expect(r.pageChanges?.added.map((a) => a.id)).toEqual(['cost-by-model', 'time-to-done']);
@@ -265,7 +265,7 @@ describe('update --check and the page', () => {
     try {
       const go = async (files: Record<string, string>) => {
         const out: string[] = [];
-        const code = await updateCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, check: true, installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith(files), renderer: 3 });
+        const code = await updateCommand({ cwd: dir, io: { out: (l) => out.push(l), err: (l) => out.push(l) }, check: true, installed: '0.9.0', registry: 'https://registry.test', fetch: registryWith(files), renderer: 4 });
         return { code, text: out.join('\n') };
       };
       const a = await go({ ...RELEASE, 'page-changes.json': manifest2 });

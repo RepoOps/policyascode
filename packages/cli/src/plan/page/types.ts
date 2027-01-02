@@ -1,10 +1,11 @@
+import type { BoardData } from './board.js';
 import type { PlanTask } from '../tasks.js';
 
 // The data the master plan page is drawn from. The page is a pure function of this object, so a build is repeatable and the
 // same object, embedded in the file, reproduces every figure on the page without the repo.
 
 /** Bumped when the page drawing changes in a way a reader of an old file should know about. */
-export const RENDERER_VERSION = 3;
+export const RENDERER_VERSION = 4;
 export const DATA_SCHEMA = 'policyascode-master-plan/v1';
 
 /** A panel a user adds without code: any plan field or factory measure shown as a table, a tile or a chart. */
@@ -279,6 +280,8 @@ export interface PlanData {
   designs?: Design[];
   /** What the person's assistants asked for, from accepted session logs. */
   behavior?: Behavior[];
+  /** The runs, measures, roles and workbench rows of the factory, models and roles panels. Absent when there are none. */
+  board?: BoardData;
   /** The first 12 hex digits of the hash, after "mp-". Present once the record is sealed. */
   snapshot?: string;
   /** sha256 of the canonical form of everything above. Present once the record is sealed. */

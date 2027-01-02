@@ -9,6 +9,7 @@ import { QUESTIONS, readInterview } from '../../sources/interview.js';
 import { readReadFile } from '../../sources/build.js';
 import { readSourcesFile, SOURCES_PATH } from '../../sources/store.js';
 import { KIND_LABEL, sourceId, sourceName } from '../../sources/types.js';
+import { readBoard, WORKBENCH_PATH } from './board.js';
 import { readFactory } from './factory.js';
 import { flowFromHistory } from './flow.js';
 import { embed, seal } from './record.js';
@@ -95,6 +96,9 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
   }
   const answers = readInterview(root);
   const strategy = readStrategy(root);
+  const { board, sample } = readBoard(root, tasks);
+  const factory = readFactory(root);
+  if (sample) factory.sample = [...factory.sample, WORKBENCH_PATH].sort();
   return {
     schema: DATA_SCHEMA,
     rendererVersion: RENDERER_VERSION,
@@ -102,7 +106,7 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     tasks,
     changes: changesOf(root, tasks),
     flow: history ? flowFromHistory(history) : null,
-    factory: readFactory(root),
+    factory,
     layout,
     files,
     omitted,
@@ -110,6 +114,7 @@ export function buildData(root: string, layout: Layout = readLayout(root).layout
     settings: readSettings(root),
     ...(o.claims ? { claims: o.claims } : {}),
     ...(Object.keys(dates).length ? { dates } : {}),
+    ...(board ? { board } : {}),
     setup: { files: setupFiles(root) },
     ...(sources ? { sources } : {}),
     ...sourceDetails(root),
