@@ -8,12 +8,12 @@
  * repository.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { openInBrowser } from '../shared/open.js';
+import { credentialsFile, type StoredKey } from './credentials.js';
 import { ConnectError } from './promptcompute.js';
 import { noRedirects } from './safe.js';
 
@@ -23,26 +23,6 @@ const CLIENT_ID = 'promptcompute-cli';
 const SCOPE = 'connect:cli';
 const WAIT_MS = 10 * 60_000;
 
-export const credentialsFile = (home: string): string => join(home, '.promptcompute', 'credentials.json');
-
-export interface StoredKey {
-  key: string;
-  org: string;
-  env: string;
-}
-
-/** The key kept by a sign-in, when it is for the host `base`. A key for another host is never sent to this one. */
-export function storedKey(home: string | undefined, base: string): StoredKey | undefined {
-  if (home === undefined) return undefined;
-  try {
-    const c = JSON.parse(readFileSync(credentialsFile(home), 'utf8').replace(/^\uFEFF/, '')) as Record<string, unknown>;
-    if (typeof c.api_key !== 'string' || !c.api_key || typeof c.api_url !== 'string' || c.api_url.replace(/\/+$/, '') !== base) return undefined;
-    return { key: c.api_key, org: typeof c.org_id === 'string' ? c.org_id : '', env: typeof c.env === 'string' ? c.env : '' };
-  } catch {
-    return undefined;
-  }
-}
-
 export interface SignInOptions {
   home: string;
   /** The API host the key will be used with. */
@@ -50,7 +30,8 @@ export interface SignInOptions {
   out: (line: string) => void;
   app?: string;
   fetch?: typeof fetch;
-  open?: (url: string) => void;
+  /** Opens the sign-in address in the person's browser. */
+  open: (url: string) => void;
   waitMs?: number;
 }
 
@@ -80,7 +61,7 @@ export async function signInForKey(o: SignInOptions): Promise<StoredKey> {
     }).toString()}`;
     o.out('Opening your browser to sign in. If it does not open, visit:');
     o.out(`  ${url}`);
-    (o.open ?? ((u) => { openInBrowser(u); }))(url);
+    o.open(url);
     const timeout = new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new ConnectError('no sign-in within 10 minutes. Nothing was written.')), o.waitMs ?? WAIT_MS); });
     const got = await Promise.race([callback, timeout]);
     const refused = got.get('error');

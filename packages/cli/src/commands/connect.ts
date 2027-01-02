@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { ConnectError, ENV } from '../connect/promptcompute.js';
-import { canOpen } from '../shared/open.js';
+import { canOpen, openInBrowser } from '../shared/open.js';
 import { cleanKey, hostProblem, noRedirects, withoutKey } from '../connect/safe.js';
-import { credentialsFile, SIGNIN_APP_URL, signInForKey, storedKey, type SignInOptions } from '../connect/signin.js';
+import { credentialsFile, storedKey } from '../connect/credentials.js';
+import type { SignInOptions } from '../connect/signin.js';
 import { CONNECTION_FILE, CONNECTION_FORMAT, readConnection, WAIT_ENV } from '../hook/approval.js';
 import { accountHome, refusalsHost } from '../hook/report.js';
 import { VERSION } from '../version.js';
@@ -20,7 +21,7 @@ export interface ConnectOptions extends CommandOptions {
   /** Whether a person is at a terminal to sign in. Default: both input and output are one. */
   interactive?: boolean;
   /** How the sign-in opens the browser and where it signs in; the tests replace them. */
-  signIn?: Pick<SignInOptions, 'open' | 'app' | 'waitMs'>;
+  signIn?: Partial<Pick<SignInOptions, 'open' | 'app' | 'waitMs'>>;
 }
 
 /**
@@ -56,7 +57,7 @@ export async function connectCommand(opts: ConnectOptions): Promise<number> {
   const interactive = opts.interactive ?? canOpen(Boolean(process.stdin.isTTY && process.stdout.isTTY), process.env);
   io.out('policyascode connect will do exactly this:');
   if (!fromFlag && !kept) {
-    io.out(`  sign in  you sign in at ${opts.signIn?.app ?? SIGNIN_APP_URL} in your browser and pick the organization. There is no key to paste.`);
+    io.out(`  sign in  you sign in at ${opts.signIn?.app ?? 'https://app.promptcompute.ai'} in your browser and pick the organization. There is no key to paste.`);
     if (home !== undefined) io.out(`  keep   the key that sign-in makes for this machine in ${credentialsFile(home)}, readable only by you. "promptcompute disconnect" revokes it.`);
   }
   io.out(`  send   one request, GET ${url}, with ${kept ? 'the key of your earlier sign-in' : 'that key'} in the authorization header.`);
@@ -76,7 +77,9 @@ export async function connectCommand(opts: ConnectOptions): Promise<number> {
       return 1;
     }
     try {
-      given = (await signInForKey({ home, base: host.base, out: io.out, ...(opts.fetch ? { fetch: opts.fetch } : {}), ...opts.signIn })).key;
+      // loaded on its own: it is the only part that listens for the browser
+      const { signInForKey } = await import('../connect/signin.js');
+      given = (await signInForKey({ home, base: host.base, out: io.out, open: openInBrowser, ...(opts.fetch ? { fetch: opts.fetch } : {}), ...opts.signIn })).key;
     } catch (e) {
       if (e instanceof ConnectError) {
         io.err(`error: ${e.message}`);

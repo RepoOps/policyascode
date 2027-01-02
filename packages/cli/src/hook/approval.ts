@@ -30,7 +30,7 @@ import { ENV } from '../connect/promptcompute.js';
 import { cleanKey, withoutKey } from '../connect/safe.js';
 import type { Held } from './claude-code.js';
 import { accountHome, refusalsHost, USER_CONFIG } from './report.js';
-import { storedKey } from '../connect/signin.js';
+import { storedKey } from '../connect/credentials.js';
 
 export const CONNECTION_FILE = join('.policyascode', 'connection.json');
 export const CONNECTION_FORMAT = 'policyascode-connection/v1';

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { connectCommand } from '../src/commands/connect.js';
-import { credentialsFile, storedKey } from '../src/connect/signin.js';
+import { credentialsFile, storedKey } from '../src/connect/credentials.js';
 import { approvalKey } from '../src/hook/approval.js';
 import { cleanup, tempDir } from './helpers.js';
 
