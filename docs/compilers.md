@@ -6,8 +6,9 @@ section: Reference
 ---
 
 A compiler, also called a target, turns the merged policy into the files one tool reads.
-`policyascode build` runs them. There are five targets for the agent rules, and one,
-`salesascode`, for the [gtm section](spec.md#the-gtm-section).
+`policyascode build` runs them. There are seven targets for the agent rules, one,
+`salesascode`, for the [gtm section](spec.md#the-gtm-section), and one, `ofs`, that starts a
+factory definition.
 
 ## Targets
 
@@ -19,6 +20,8 @@ A compiler, also called a target, turns the merged policy into the files one too
 | `copilot` | `.github/copilot-instructions.md` (managed block) | Prose and a rules summary |
 | `droid` | `AGENTS.md` (managed block, shared with `codex`), `.factory/hooks.json` (a `PreToolUse` hook entry), `.factory/settings.json` (`permissionRules`), `.policyascode/droid-rules.json` | Prose and a rules summary; a hook that denies what the policy stops, what it cannot read and tools it does not know; permission rules for shell prefixes. Not yet run in a live Droid session. See the [Droid guide](guides/droid.md) |
 | `json` | `.policyascode/policy.json` | The policy as JSON with a `$schema` link, for agents and frameworks that check actions themselves |
+| `warp` | `.policyascode/warp/hooks.json`, `.policyascode/warp/rules.md` | A hook for a Warp factory that checks shell commands, MCP calls, file reads and edits, and denies what the policy stops or what it cannot read; the lines to add to `factory.yaml`. Not yet run in Warp. See the [Warp guide](guides/warp.md) |
+| `ofs` | `factory.yaml` and two workers in `.policyascode/ofs/` and `.policyascode/ofs-warp/`, and `.policyascode/warp/hooks.json` | An [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) 0.2.0 definition, and the same one in the form Warp's service takes. Built only when `--target` or `applies_to` names it. Not yet run in Warp |
 | `salesascode` | `.policyascode/salesascode-rules.json` | The `gtm` section as the rule set the Sales as Code router reads before any model call, with each rule's id, version and fingerprint, described by [schema/gtm-v1.json](https://policyascode.com/schema/gtm-v1.json). None of the agent rules |
 
 ### The salesascode target

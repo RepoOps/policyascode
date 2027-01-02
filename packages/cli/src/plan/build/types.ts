@@ -10,7 +10,7 @@ export interface Proposal {
   key: string;
   /** The label shown on the line after "source:". */
   source: string;
-  group: 'issues' | 'pulls' | 'docs' | 'decisions' | 'plan' | 'sessions' | 'telemetry';
+  group: 'issues' | 'pulls' | 'docs' | 'decisions' | 'plan' | 'factory' | 'sessions' | 'telemetry';
   kind: 'Agent' | 'Operator' | 'Owner';
   repo: string;
   text: string;

@@ -78,7 +78,9 @@ note that PromptReports will still hold it for a person.
 
 Added after v0.1: `droid` (Factory Droid) writes the shared `AGENTS.md` block, a `PreToolUse`
 hook in `.factory/hooks.json` and `permissionRules` in `.factory/settings.json`. Its hook only
-denies, and denies what it cannot read and tools it does not know.
+denies, and denies what it cannot read and tools it does not know. `warp` writes a hook for a Warp
+factory in `.policyascode/warp/`, which always answers allow or deny. `ofs`, built only by name,
+writes an Open Factory Spec definition in `.policyascode/ofs/` and `.policyascode/ofs-warp/`.
 
 A managed block is delimited by `<!-- policyascode:begin -->` / `<!-- policyascode:end -->` and
 starts with a header naming the policy, the merged-policy sha256 digest and "edit POLICY.md,

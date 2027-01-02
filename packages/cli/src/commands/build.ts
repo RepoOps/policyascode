@@ -55,6 +55,9 @@ export async function buildCommand(opts: CommandOptions): Promise<number> {
     if (hooked('droid')) {
       opts.io.out('droid: a PreToolUse hook in .factory/hooks.json checks each tool call, and .factory/settings.json holds permission rules for shell command prefixes. The hook can only deny, so require_approval rules deny and name the approvers. Tested in a live Droid on Windows on 2026-12-31. With droid exec (1.44.1) the permission rule and the hook both refused a force push, a Task subagent was refused too, a require_approval rm -rf was denied, and an allowed file write worked. In an interactive session the permission rule blocked a force push, the hook denied rm -rf with no approval prompt first, and an allowed file write worked. MCP tools and other platforms are still untested.');
     }
+    if (hooked('warp')) {
+      opts.io.out('warp: a hook in .policyascode/warp/hooks.json checks shell commands, MCP calls, file reads and file edits inside a Warp factory run, once factory.yaml names that folder with strict: true. Nobody can answer in a run, so require_approval rules deny and name the approvers. It has not been run inside a Warp factory yet, and the Warp app on your machine runs no hooks: there every rule is advice.');
+    }
     if (hooked('cursor')) {
       opts.io.out('cursor (experimental, --cursor-hook): hooks in .cursor/hooks.json check shell commands, MCP calls and file reads. They have not been run in Cursor itself yet. Edits by Cursor\'s file edit tool are not checked, and a hook that cannot run lets the call through.');
     } else if (names.has('cursor')) {

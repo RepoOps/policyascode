@@ -13,8 +13,8 @@ export interface TargetContext {
   exists: (relPath: string) => boolean;
   /** claude-code: the command its PreToolUse hook entry runs, instead of the one it picks. */
   hookCommand?: string;
-  /** codex, cursor and droid: the command their hook entries run, instead of the one each picks. */
-  hookCommands?: { codex?: string; cursor?: string; droid?: string };
+  /** codex, cursor, droid and warp: the command their hook entries run, instead of the one each picks. */
+  hookCommands?: { codex?: string; cursor?: string; droid?: string; warp?: string };
   /** The names of the targets built together, for targets that share a file (AGENTS.md). */
   targets?: string[];
   /** Write hook entries that let calls through when the hook cannot run. */
@@ -27,6 +27,8 @@ export interface TargetContext {
    * keeps what the last build recorded.
    */
   reportRefusals?: boolean;
+  /** The owner and name of the repository, from the git remote called origin. */
+  origin?: () => { owner: string; name: string; codeForge?: string } | undefined;
   /** True when a program with this name is on PATH. */
   onPath?: (name: string) => boolean;
 }

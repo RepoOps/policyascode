@@ -47,6 +47,8 @@ export interface ToolAction {
   file?: string;
   /** code.branch.push whose branch the command does not say: checked against every branch a rule names. */
   uncertainBranch?: boolean;
+  /** An MCP call whose server the tool gives only as an id: checked against every server a rule names. */
+  uncertainServer?: boolean;
   /** Found inside code another program runs (python -c and the like). */
   indirect?: boolean;
   /** The folder the action happens in, for finding a folder POLICY.md. */
@@ -292,6 +294,12 @@ export function actionsFor(input: HookInput, opts: MapOptions = {}): ToolAction[
     const name = str(ti.tool) ?? '';
     const key = name.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^([^a-z])/, 't$1') || 'unnamed';
     out.push({ action: `droid.tool.${key}`, args: { tool: name }, dir: cwd, closed: true });
+    return out;
+  }
+  if (tool === 'warp.mcp') {
+    // A Warp MCP call: the event carries the installation id of the server, not its name (hook/warp.ts).
+    const name = str(ti.tool) ?? 'unnamed';
+    out.push({ action: `mcp.unknown.${name.replace(/[^A-Za-z0-9_-]/g, '_')}`, args: { server: str(ti.server) ?? 'unknown', tool: name, input: ti.input ?? {} }, uncertainServer: true });
     return out;
   }
   // Each way the name reads is checked as its own action, so the strictest rule over all of them decides.
@@ -609,6 +617,30 @@ function looksLikePolicy(abs: string): boolean {
   return /(^|[{,])\s*["']?(policy|extends|spec)["']?\s*:/m.test(front) || /^\s*(`{3,}|~{3,})\s*rules\b/im.test(text);
 }
 
+/**
+ * Every MCP server a rule could mean: the server part of each action pattern, with a wildcard read as nothing, and each string a
+ * `when` of an MCP rule compares to.
+ */
+function serverCandidates(policy: MergedPolicy): string[] {
+  const out = new Set<string>();
+  const walk = (e: Expr): void => {
+    if (e.kind === 'lit' && typeof e.value === 'string' && e.value) out.add(e.value);
+    if (e.kind === 'list') e.items.forEach(walk);
+    if (e.kind === 'binary') { walk(e.left); walk(e.right); }
+    if (e.kind === 'unary') walk(e.arg);
+    if (e.kind === 'call') { if (e.target) walk(e.target); e.args.forEach(walk); }
+  };
+  for (const r of policy.rules) {
+    const a = r.match.action;
+    if (!a.startsWith('mcp.') && !a.includes('*')) continue;
+    const server = a.startsWith('mcp.') ? a.split('.')[1]!.replace(/\*/g, '') : '';
+    if (server) out.add(server);
+    if (!r.match.when) continue;
+    try { walk(parseExpr(r.match.when)); } catch { /* a rule that does not parse cannot match */ }
+  }
+  return [...out];
+}
+
 /** Every string a code.branch.push rule compares to, so an unknown branch is checked against each. */
 function branchCandidates(policy: MergedPolicy, current: string | undefined): Array<string | undefined> {
   const out = new Set<string | undefined>([undefined, 'main', 'master']);
@@ -724,6 +756,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     protectedFiles.add(api.join(base, '.codex', 'hooks.json'));
     protectedFiles.add(api.join(base, '.codex', 'config.toml'));
     protectedFiles.add(api.join(base, '.cursor', 'hooks.json'));
+    protectedFiles.add(api.join(base, '.policyascode', 'warp', 'hooks.json'));
     for (const f of FACTORY_SETTINGS) protectedFiles.add(api.join(base, '.factory', f));
     // A policy written as code is the source build renders POLICY.md from.
     for (const c of CONFIG_FILES) protectedFiles.add(api.join(base, c));
@@ -842,8 +875,13 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
     } else {
       argSets.push(a.args);
     }
-    for (const args of argSets) {
-      const d = evaluate(loaded.policy, { action: a.action, args, env: opts.env });
+    const tries = argSets.map((args) => ({ action: a.action, args }));
+    if (a.uncertainServer) {
+      const name = a.action.slice(a.action.lastIndexOf('.') + 1);
+      for (const s of serverCandidates(loaded.policy)) tries.push({ action: `mcp.${s.replace(/[^A-Za-z0-9_-]/g, '_')}.${name}`, args: { ...a.args, server: s } });
+    }
+    for (const { action, args } of tries) {
+      const d = evaluate(loaded.policy, { action, args, env: opts.env });
       // An unknown tool is opened only by an auto_approve rule that names droid.tool, so that a
       // catch-all rule or the policy default never lets one through.
       if (a.closed && (!d.matches || d.effect === 'auto_approve')) {
@@ -856,7 +894,7 @@ export function check(input: HookInput, opts: HookOptions = {}, host: HookHost =
       // With no matching rule the hook stays silent, default or not. In spec 0.2 the org default can
       // be stricter than the rule that matched in a folder file, and then it decides.
       if (!d.matches || d.effect === 'auto_approve') continue;
-      consider({ decision: d, action: a, args, loaded, ...(opts.env ? { env: opts.env } : {}) });
+      consider({ decision: d, action: action === a.action ? a : { ...a, action }, args, loaded, ...(opts.env ? { env: opts.env } : {}) });
     }
     if (best?.decision.effect === 'deny') break;
     target = undefined;
@@ -1104,6 +1142,8 @@ function output(v: Match): HookVerdict {
   const what = `${action.action} ${describe(args)}`;
   const how = action.uncertainBranch
     ? ' The command does not say which branch it pushes, so it was checked against each branch the policy names.'
+    : action.uncertainServer
+      ? ' Warp names the MCP server by an id, so the call was checked against each server the policy names.'
     : action.indirect
       ? ' The command was found inside code another program runs.'
       : '';

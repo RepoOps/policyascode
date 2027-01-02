@@ -18,7 +18,7 @@ import { checkModels } from '../route/models.js';
 
 export { CRITICAL_PREFIXES, criticalClasses, criticalKeys, touchesCritical } from './critical.js';
 
-export const TARGET_NAMES = ['claude-code', 'codex', 'cursor', 'copilot', 'json', 'salesascode'] as const;
+export const TARGET_NAMES = ['claude-code', 'codex', 'cursor', 'copilot', 'json', 'droid', 'warp', 'salesascode', 'ofs'] as const;
 
 /** Path of the JSON Schema for the newest spec version, shipped with the package. */
 export const schemaPath = join(packageRoot(), 'policy.schema.json');
