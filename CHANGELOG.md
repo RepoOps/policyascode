@@ -14,6 +14,10 @@ All notable changes to this project are listed here. The format follows
 
 - The Droid hook asks PromptCompute to mark an approval used before it allows the held call, so one approval passes one call on any machine, and the refusal carries the link a person opens to decide it (PromptReports wp-201 44.33). PromptCompute answers that call only while its `SINGLE_USE_APPROVALS` switch is on; until then the pass is used up on the machine that filed the request, as before.
 
+### Fixed
+
+- A held Droid call to an MCP tool is bound to every argument. In 0.10.0 a changed `description`, `summary` or risk field passed on an approval given for another text. The request now shows the approver the call's arguments, with what looks like a secret left out.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added
