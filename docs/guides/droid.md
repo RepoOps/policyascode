@@ -131,7 +131,7 @@ After `policyascode connect` in the repository, with `PROMPTCOMPUTE_API_KEY` (sc
 `approvals:write` and `approvals:read`) set in the shell that starts Droid:
 
 1. A call a `require_approval` rule holds files one request in PromptCompute, and the refusal
-   names it. The hook does not wait.
+   names it, with the link a person opens to decide it. The hook does not wait.
 2. A person decides it there.
 3. Run the same call again. It passes once. The next time, it files a new request.
 
@@ -144,10 +144,13 @@ Only a person's approval passes: `auto_approved` and `approved_with_edits` stay 
 a rejection, which is remembered for a day. A built-in protection is never filed. With no key or
 no answer the call is denied, as in a repository that is not connected.
 
-"Once" is kept by a file under `~/.policyascode/held` on the machine that filed the request,
-which the hook protects from the agent. PromptCompute does not yet record that a plain approval
-was used, so it cannot hold "once" across machines. This has been tested against a stand-in for
-the API, not against PromptCompute itself or in a live Droid.
+The link and this step are not in 0.10.0. Before it allows the call, the hook asks PromptCompute to mark the approval used, which works
+once on any machine, within 24 hours of the decision, for the key that filed the request. If
+that call fails, the call stays denied. This is off in PromptCompute until its
+`SINGLE_USE_APPROVALS` switch is on. While it is off, "once" is kept by a file under
+`~/.policyascode/held` on the machine that filed the request, which the hook protects from the
+agent. This has been tested against a stand-in for the API, not against PromptCompute itself or
+in a live Droid.
 
 ## Which tool calls it maps
 

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HELD_DIR, runDroidHookWithApprovals, type DroidApprovalContext } from '../src/hook/droid-approval.js';
@@ -41,9 +41,26 @@ function server() {
   const keys = new Map<string, Row>();
   const calls: string[] = [];
   let down = false;
+  // POST /v1/approvals/{id}/use: 'off' is a server without the route, 'on' spends once, a number fails.
+  let single: 'off' | 'on' | number = 'off';
+  const used = new Set<string>();
+  const fail = (status: number, code: string, message: string, detail?: string) =>
+    new Response(JSON.stringify({ error: { code, message, ...(detail ? { details: { code: detail } } : {}) } }), { status });
   const fetcher = (async (url: string | URL, init?: RequestInit) => {
     calls.push(`${init?.method ?? 'GET'} ${new URL(String(url)).pathname}`);
     if (down) throw new Error('getaddrinfo ENOTFOUND api.promptcompute.ai');
+    const use = /\/v1\/approvals\/([^/]+)\/use$/.exec(String(url));
+    if (use) {
+      if (single === 'off') return fail(404, 'not_found', 'Not found');
+      if (typeof single === 'number') return fail(single, 'internal', 'boom');
+      const row = rows.find((r) => r.id === use[1]);
+      const body = JSON.parse(String(init!.body)) as { action: string; args: unknown };
+      if (!row) return fail(404, 'not_found', 'Approval request not found');
+      if (body.action !== row.action || JSON.stringify(body.args) !== JSON.stringify(row.args)) return fail(409, 'conflict', 'other call', 'approval_mismatch');
+      if (used.has(row.id)) return fail(409, 'conflict', 'used', 'approval_used');
+      used.add(row.id);
+      return new Response(JSON.stringify({ id: row.id, status: 'approved', used_at: '2027-01-01T00:00:00.000Z' }));
+    }
     if (init?.method === 'POST') {
       const key = (init.headers as Record<string, string>)['idempotency-key']!;
       let row = keys.get(key);
@@ -58,7 +75,7 @@ function server() {
     const row = rows.find((r) => String(url).endsWith(r.id));
     return row ? new Response(JSON.stringify(row)) : new Response('{}', { status: 404 });
   }) as typeof fetch;
-  return { rows, calls, fetch: fetcher, setDown: (v: boolean) => (down = v) };
+  return { rows, calls, used, fetch: fetcher, setDown: (v: boolean) => (down = v), setSingle: (v: 'off' | 'on' | number) => (single = v) };
 }
 
 function setup(connected = true) {
@@ -97,6 +114,47 @@ describe('a held Droid call in a connected repo', () => {
     expect(after).toMatchObject({ code: 2, decision: 'deny' });
     expect(after.reason).toContain('apr_2aaaa');
     expect(pc.rows).toHaveLength(2);
+  });
+
+  it('spends the approval in PromptCompute before it allows the call, and asks again once it is spent', async () => {
+    const { pc, home, run } = setup();
+    pc.setSingle('on');
+    await run('rm -rf dist');
+    pc.rows[0]!.status = 'approved';
+    // A copy of the state file, as on a second machine: the server has the last word.
+    const dir = join(home, HELD_DIR);
+    const name = readdirSync(dir)[0]!;
+    const copy = readFileSync(join(dir, name), 'utf8');
+    expect(await run('rm -rf dist')).toMatchObject({ code: 0, decision: 'allow' });
+    expect([...pc.used]).toEqual(['apr_1aaaa']);
+    writeFileSync(join(dir, name), copy);
+    const again = await run('rm -rf dist');
+    expect(again).toMatchObject({ code: 2, decision: 'deny' });
+    expect(again.reason).toContain('apr_2aaaa');
+    expect(pc.rows).toHaveLength(2);
+  });
+
+  it('stays denied, and keeps the approval, when the use call fails', async () => {
+    const { pc, run } = setup();
+    pc.setSingle(500);
+    await run('rm -rf dist');
+    pc.rows[0]!.status = 'approved';
+    const failed = await run('rm -rf dist');
+    expect(failed.decision).toBe('deny');
+    expect(failed.reason).toContain('answered 500');
+    pc.setSingle('on');
+    expect((await run('rm -rf dist')).decision).toBe('allow');
+    expect(pc.rows).toHaveLength(1);
+  });
+
+  it('names the page where a person decides, and no link that is not a plain https address', async () => {
+    const link = 'https://app.promptcompute.ai/approvals/apr_1aaaa';
+    for (const [url, shown] of [[link, true], ['javascript:alert(1)', false], ['https://x.example/a b', false], ['https://user@x.example/', false]] as const) {
+      const { pc, run } = setup();
+      await run('rm -rf dist');
+      Object.assign(pc.rows[0]!, { decide_url: url });
+      expect((await run('rm -rf dist')).reason.includes(url)).toBe(shown);
+    }
   });
 
   it('asks again when an argument changes, and keeps the file contents home', async () => {
