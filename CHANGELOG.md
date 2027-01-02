@@ -8,6 +8,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- `connect` needs no pasted key: with none set, you sign in through the browser and pick the organization, and the key for your machine is kept in `~/.promptcompute/credentials.json`, the file `promptcompute connect` uses. The approval hooks use it when `PROMPTCOMPUTE_API_KEY` is not set and it is for the connected organization (PromptReports wp-201 44.67).
 - The Droid hook asks PromptCompute to mark an approval used before it allows the held call, so one approval passes one call on any machine, and the refusal carries the link a person opens to decide it (PromptReports wp-201 44.33). PromptCompute answers that call only while its `SINGLE_USE_APPROVALS` switch is on; until then the pass is used up on the machine that filed the request, as before.
 
 ## [0.10.0] - 2027-01-01

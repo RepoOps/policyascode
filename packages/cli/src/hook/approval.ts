@@ -18,7 +18,8 @@
  * organization (`promptcompute policy push`) routes it to the approvers its rule names. A person
  * cannot approve their own request: PromptCompute decides who may.
  *
- * The key comes from PROMPTCOMPUTE_API_KEY in the environment of the hook and goes to the program
+ * The key comes from PROMPTCOMPUTE_API_KEY in the environment of the hook, else from the person's
+ * sign-in (see connect/signin.ts) when it is for the connected organization, and goes to the program
  * only. The host is the one refusal reports use: a repository's settings cannot change it.
  */
 import { spawnSync } from 'node:child_process';
@@ -29,6 +30,7 @@ import { ENV } from '../connect/promptcompute.js';
 import { cleanKey, withoutKey } from '../connect/safe.js';
 import type { Held } from './claude-code.js';
 import { accountHome, refusalsHost, USER_CONFIG } from './report.js';
+import { storedKey } from '../connect/signin.js';
 
 export const CONNECTION_FILE = join('.policyascode', 'connection.json');
 export const CONNECTION_FORMAT = 'policyascode-connection/v1';
@@ -58,6 +60,14 @@ export function readConnection(projectDir: string): Connection | { problem: stri
   } catch {
     return { problem: `${CONNECTION_FILE} is not valid JSON.` };
   }
+}
+
+/** The key a held call is filed with: the one the environment sets, else the sign-in's when it is for the connected organization. */
+export function approvalKey(env: Record<string, string | undefined>, home: string | undefined, base: string, org: string): string | undefined {
+  const set = env[ENV.apiKey];
+  if (set !== undefined && set.trim() !== '') return set;
+  const kept = storedKey(home, base);
+  return kept && kept.org === org ? kept.key : undefined;
 }
 
 /** What running the program gave. The tests replace the real one. */
@@ -123,12 +133,12 @@ export function fileApproval(stdin: string, held: Held, ctx: BridgeContext): str
   const why = `POLICY.md rule "${held.rule}" holds this call for approval in PromptCompute, and it was refused because`;
   if ('problem' in conn) return deny(`${why} ${conn.problem}`);
   const home = ctx.home ?? accountHome();
-  const rawKey = ctx.env[ENV.apiKey];
-  if (rawKey === undefined || rawKey.trim() === '') return deny(`${why} this repo is connected to ${conn.org} and ${ENV.apiKey} is not set, so no request could be filed. Set it in the shell that starts the agent.`);
-  const clean = cleanKey(rawKey, ENV.apiKey);
-  if ('problem' in clean) return deny(`${why} ${clean.problem}`);
   const host = refusalsHost(home);
   if ('problem' in host) return deny(`${why} ${host.problem}`);
+  const rawKey = approvalKey(ctx.env, home, host.base, conn.org);
+  if (rawKey === undefined) return deny(`${why} this repo is connected to ${conn.org}, ${ENV.apiKey} is not set and there is no sign-in for that organization, so no request could be filed. Run "policyascode connect".`);
+  const clean = cleanKey(rawKey, ENV.apiKey);
+  if ('problem' in clean) return deny(`${why} ${clean.problem}`);
   const prog = programFor(home);
   if ('problem' in prog) return deny(`${why} ${prog.problem}`);
   const wait = waitSeconds(ctx.env);
