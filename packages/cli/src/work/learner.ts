@@ -4,6 +4,7 @@ import { DEFAULT_THIN_BELOW, DEFAULT_TOLERANCE_POINTS, type ModelsSection } from
 import { parseClassKey, tableChoice } from '../route/route.js';
 import { computeQuality, type QualityRow } from './quality.js';
 import type { RunRecord } from './record.js';
+import { compareSameMoney, type SameMoney } from './same-money.js';
 import { ROUTE_SETTING, reviewTunerChange, type FactorySettings, type TunerDecision } from './section.js';
 
 /**
@@ -90,6 +91,8 @@ export interface LearnerReport {
   mode: FactorySettings['tuner'];
   tolerancePoints: number;
   classes: ClassReport[];
+  /** For each low risk class, the strongest ladder model against the cheaper ones for the same money. It changes nothing. */
+  sameMoney: SameMoney[];
   /** Overrides added or removed by this run (only when the tuner is on apply). */
   changed: boolean;
 }
@@ -203,5 +206,6 @@ export function learn(i: LearnInput): { report: LearnerReport; state: LearnerSta
       changed = true;
     }
   }
-  return { report: { mode: f.tuner, tolerancePoints: tol * 100, classes: out, changed }, state };
+  const sameMoney = compareSameMoney({ quality, models: m, tolerancePoints: tol * 100, vendor: i.vendor, providerFor: i.providerFor });
+  return { report: { mode: f.tuner, tolerancePoints: tol * 100, classes: out, sameMoney, changed }, state };
 }

@@ -690,6 +690,8 @@ function learnCommand(opts: WorkCommandOptions, root: string, models: ModelsSect
   if (report.mode === 'off') io.out('  The tuner is off, so nothing is suggested or changed and no model is explored.');
   if (report.classes.length === 0) io.out('  No class has runs yet.');
   for (const c of report.classes) io.out(`  ${c.class} (${c.current ?? "the assistant's own model"}): ${c.verdict.toUpperCase()}${c.to ? ` ${c.to}` : ''}. ${c.reason}${c.decision && c.decision.action !== 'refused' && c.verdict !== 'keep' && c.verdict !== 'kept' ? ` [${c.decision.action}]` : ''}`);
+  if (report.sameMoney.length) io.out('The strong model against the cheaper ones, low risk classes, for the same money:');
+  for (const c of report.sameMoney) io.out(`  ${c.class}: ${c.pick ? `PICK ${c.pick}` : 'NEITHER'}. ${c.reason}.`);
   if (report.mode === 'suggest' && report.classes.some((c) => c.verdict === 'switch' || c.verdict === 'revert')) io.out('Nothing was changed: set factory.tuner to apply in POLICY.md to let the learner move a class inside these bounds.');
   return 0;
 }
